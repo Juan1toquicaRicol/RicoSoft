@@ -1219,7 +1219,11 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
                                   value={item.referencia ?? ""}
                                   onChange={(e) => {
                                     const next = [...items];
-                                    next[idx] = { ...next[idx], referencia: e.target.value, itemRowId: null };
+                                    next[idx] = {
+                                      ...next[idx],
+                                      referencia: e.target.value,
+                                      itemRowId: null,
+                                    };
                                     setItems(next);
                                   }}
                                   className="h-8 text-[11px] border-slate-300"
@@ -1280,7 +1284,11 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
                                   disabled={cargandoUnidadesMedida}
                                   onValueChange={(val) => {
                                     const next = [...items];
-                                    next[idx] = { ...next[idx], unidadMedida: val, itemRowId: null };
+                                    next[idx] = {
+                                      ...next[idx],
+                                      unidadMedida: val,
+                                      itemRowId: null,
+                                    };
                                     setItems(next);
                                   }}
                                 >

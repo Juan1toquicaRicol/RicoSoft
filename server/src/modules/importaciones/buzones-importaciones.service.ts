@@ -34,7 +34,8 @@ export type ErrorBuzon =
   | { codigo: "GMAIL_NO_DISPONIBLE"; mensaje: string }
   | { codigo: "ETIQUETA_INVALIDA"; mensaje: string };
 
-export type ResultadoBuzon = { ok: true; buzon: BuzonImportaciones } | { ok: false; error: ErrorBuzon };
+export type ResultadoBuzon =
+  { ok: true; buzon: BuzonImportaciones } | { ok: false; error: ErrorBuzon };
 
 /** Proveedor de un buzón: la interfaz de lectura más, opcionalmente, listar etiquetas. */
 export type ProveedorBuzon = EmailProvider & {
@@ -96,7 +97,10 @@ export async function registrarBuzon(
 ): Promise<ResultadoBuzon> {
   const direccion = validarDireccionBuzon(datos.direccion);
   if (!direccion.ok || !direccion.direccion) {
-    return { ok: false, error: { codigo: "VALIDACION", mensaje: direccion.mensaje ?? "Dirección inválida." } };
+    return {
+      ok: false,
+      error: { codigo: "VALIDACION", mensaje: direccion.mensaje ?? "Dirección inválida." },
+    };
   }
   const limites = {
     correosPorCiclo: datos.correosPorCiclo ?? LIMITES_BUZON.correosPorCiclo.defecto,
@@ -107,17 +111,26 @@ export async function registrarBuzon(
   if (!validacionLimites.ok) {
     return { ok: false, error: { codigo: "VALIDACION", mensaje: validacionLimites.mensaje! } };
   }
-  if (datos.responsableUsuarioId && !(await responsableValido(actor.tenantId, datos.responsableUsuarioId))) {
+  if (
+    datos.responsableUsuarioId &&
+    !(await responsableValido(actor.tenantId, datos.responsableUsuarioId))
+  ) {
     return {
       ok: false,
-      error: { codigo: "VALIDACION", mensaje: "El responsable debe estar activo y pertenecer a la empresa del buzón." },
+      error: {
+        codigo: "VALIDACION",
+        mensaje: "El responsable debe estar activo y pertenecer a la empresa del buzón.",
+      },
     };
   }
-  const existente = await prisma.buzonImportaciones.findUnique({ where: { direccion: direccion.direccion } });
+  const existente = await prisma.buzonImportaciones.findUnique({
+    where: { direccion: direccion.direccion },
+  });
   if (existente) {
-    const mensaje = existente.tenantId === actor.tenantId && existente.estado === "RETIRADO"
-      ? "Ese buzón está retirado. Puedes restaurarlo desde Buzones retirados."
-      : "Ese buzón ya está registrado.";
+    const mensaje =
+      existente.tenantId === actor.tenantId && existente.estado === "RETIRADO"
+        ? "Ese buzón está retirado. Puedes restaurarlo desde Buzones retirados."
+        : "Ese buzón ya está registrado.";
     return { ok: false, error: { codigo: "CONFLICTO", mensaje } };
   }
 
@@ -155,7 +168,12 @@ async function cambiarEstado(
 ): Promise<ResultadoBuzon> {
   const actualizado = await prisma.$transaction(async (tx) => {
     const cambio = await tx.buzonImportaciones.updateMany({
-      where: { id: buzon.id, tenantId: actor.tenantId, estado: buzon.estado, etiquetaId: buzon.etiquetaId },
+      where: {
+        id: buzon.id,
+        tenantId: actor.tenantId,
+        estado: buzon.estado,
+        etiquetaId: buzon.etiquetaId,
+      },
       data: { estado: destino, ...datos },
     });
     if (!cambio.count) return null;
@@ -173,22 +191,39 @@ async function cambiarEstado(
   });
   return actualizado
     ? { ok: true, buzon: actualizado }
-    : { ok: false, error: { codigo: "CONFLICTO", mensaje: "El buzón cambió. Actualiza su estado." } };
+    : {
+        ok: false,
+        error: { codigo: "CONFLICTO", mensaje: "El buzón cambió. Actualiza su estado." },
+      };
 }
 
-export async function aprobarBuzon(buzon: BuzonImportaciones, actor: ActorBuzon): Promise<ResultadoBuzon> {
+export async function aprobarBuzon(
+  buzon: BuzonImportaciones,
+  actor: ActorBuzon,
+): Promise<ResultadoBuzon> {
   if (!puedeAprobar(buzon.estado as EstadoBuzon)) {
     return { ok: false, error: errorEstado("Solo se aprueban buzones registrados.") };
   }
-  return cambiarEstado(buzon, actor, "APROBADO", { aprobadoPorId: actor.id }, "IMPORTACION_BUZON_APROBADO");
+  return cambiarEstado(
+    buzon,
+    actor,
+    "APROBADO",
+    { aprobadoPorId: actor.id },
+    "IMPORTACION_BUZON_APROBADO",
+  );
 }
 
 /** Consulta Gmail para este buzón. Solo tras la aprobación de Sistemas. */
 export async function probarConexionBuzon(
   buzon: BuzonImportaciones,
-): Promise<{ ok: true; etiquetas: { id: string; nombre: string }[] } | { ok: false; error: ErrorBuzon }> {
+): Promise<
+  { ok: true; etiquetas: { id: string; nombre: string }[] } | { ok: false; error: ErrorBuzon }
+> {
   if (!puedeConsultarGmail(buzon.estado as EstadoBuzon)) {
-    return { ok: false, error: errorEstado("El buzón debe estar aprobado antes de probar la conexión.") };
+    return {
+      ok: false,
+      error: errorEstado("El buzón debe estar aprobado antes de probar la conexión."),
+    };
   }
   try {
     const proveedor = proveedorParaBuzon(buzon.direccion);
@@ -218,11 +253,22 @@ export async function elegirEtiquetaBuzon(
   if (!conexion.ok) return conexion;
   const etiqueta = conexion.etiquetas.find((e) => e.id === etiquetaId);
   if (!etiqueta) {
-    return { ok: false, error: { codigo: "ETIQUETA_INVALIDA", mensaje: "Selecciona una etiqueta existente del buzón." } };
+    return {
+      ok: false,
+      error: {
+        codigo: "ETIQUETA_INVALIDA",
+        mensaje: "Selecciona una etiqueta existente del buzón.",
+      },
+    };
   }
   const actualizado = await prisma.$transaction(async (tx) => {
     const cambio = await tx.buzonImportaciones.updateMany({
-      where: { id: buzon.id, tenantId: actor.tenantId, estado: buzon.estado, etiquetaId: buzon.etiquetaId },
+      where: {
+        id: buzon.id,
+        tenantId: actor.tenantId,
+        estado: buzon.estado,
+        etiquetaId: buzon.etiquetaId,
+      },
       data: { etiquetaId: etiqueta.id, etiquetaNombre: etiqueta.nombre },
     });
     if (!cambio.count) return null;
@@ -240,42 +286,65 @@ export async function elegirEtiquetaBuzon(
   });
   return actualizado
     ? { ok: true, buzon: actualizado }
-    : { ok: false, error: { codigo: "CONFLICTO", mensaje: "El buzón cambió. Actualiza su estado." } };
+    : {
+        ok: false,
+        error: { codigo: "CONFLICTO", mensaje: "El buzón cambió. Actualiza su estado." },
+      };
 }
 
-export async function activarBuzon(buzon: BuzonImportaciones, actor: ActorBuzon): Promise<ResultadoBuzon> {
+export async function activarBuzon(
+  buzon: BuzonImportaciones,
+  actor: ActorBuzon,
+): Promise<ResultadoBuzon> {
   if (!puedeActivar(buzon.estado as EstadoBuzon, buzon.etiquetaId)) {
     return {
       ok: false,
-      error: errorEstado("Para activar, el buzón debe estar aprobado y tener una etiqueta elegida."),
+      error: errorEstado(
+        "Para activar, el buzón debe estar aprobado y tener una etiqueta elegida.",
+      ),
     };
   }
   return cambiarEstado(buzon, actor, "ACTIVO", {}, "IMPORTACION_BUZON_ACTIVADO");
 }
 
-export async function pausarBuzon(buzon: BuzonImportaciones, actor: ActorBuzon): Promise<ResultadoBuzon> {
+export async function pausarBuzon(
+  buzon: BuzonImportaciones,
+  actor: ActorBuzon,
+): Promise<ResultadoBuzon> {
   if (!puedePausar(buzon.estado as EstadoBuzon)) {
     return { ok: false, error: errorEstado("Solo se pausan buzones activos.") };
   }
   return cambiarEstado(buzon, actor, "PAUSADO", {}, "IMPORTACION_BUZON_PAUSADO");
 }
 
-export async function retirarBuzon(buzon: BuzonImportaciones, actor: ActorBuzon): Promise<ResultadoBuzon> {
+export async function retirarBuzon(
+  buzon: BuzonImportaciones,
+  actor: ActorBuzon,
+): Promise<ResultadoBuzon> {
   if (buzon.estado === "RETIRADO") {
     return { ok: false, error: errorEstado("El buzón ya está retirado.") };
   }
   return cambiarEstado(buzon, actor, "RETIRADO", {}, "IMPORTACION_BUZON_RETIRADO");
 }
 
-export async function restaurarBuzon(buzon: BuzonImportaciones, actor: ActorBuzon): Promise<ResultadoBuzon> {
+export async function restaurarBuzon(
+  buzon: BuzonImportaciones,
+  actor: ActorBuzon,
+): Promise<ResultadoBuzon> {
   if (buzon.estado !== "RETIRADO") {
     return { ok: false, error: errorEstado("Solo se restauran buzones retirados.") };
   }
-  return cambiarEstado(buzon, actor, "REGISTRADO", {
-    aprobadoPorId: null,
-    etiquetaId: null,
-    etiquetaNombre: null,
-  }, "IMPORTACION_BUZON_RESTAURADO");
+  return cambiarEstado(
+    buzon,
+    actor,
+    "REGISTRADO",
+    {
+      aprobadoPorId: null,
+      etiquetaId: null,
+      etiquetaNombre: null,
+    },
+    "IMPORTACION_BUZON_RESTAURADO",
+  );
 }
 
 export async function cambiarResponsableBuzon(
@@ -289,7 +358,10 @@ export async function cambiarResponsableBuzon(
   if (usuarioId && !(await responsableValido(actor.tenantId, usuarioId))) {
     return {
       ok: false,
-      error: { codigo: "VALIDACION", mensaje: "El responsable debe estar activo y pertenecer a la empresa del buzón." },
+      error: {
+        codigo: "VALIDACION",
+        mensaje: "El responsable debe estar activo y pertenecer a la empresa del buzón.",
+      },
     };
   }
   const actualizado = await prisma.$transaction(async (tx) => {

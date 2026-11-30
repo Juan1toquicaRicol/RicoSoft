@@ -26,16 +26,24 @@ const m = vi.hoisted(() => ({
 
 vi.mock("../../config/prisma", () => ({
   prisma: {
-    importacionCorreo: { findMany: m.correoFindMany, update: m.correoUpdate,
-      updateMany: m.correoUpdateMany },
-    $transaction: async (fn: (tx: unknown) => unknown) => fn({
-      $queryRaw: m.bloquearOrden,
-      ordenCompraIntl: { count: async () => 1 },
-      importacionCorreo: { update: m.correoUpdate, updateMany: m.correoUpdateMany },
-      importacionExcepcion: { create: m.excepcionCreate, count: m.excepcionCount, updateMany: m.excepcionUpdateMany },
-      importacionExtraccion: { deleteMany: m.extraccionDeleteMany },
-      importacionCorreoAdjunto: { updateMany: m.adjuntoUpdateMany },
-    }),
+    importacionCorreo: {
+      findMany: m.correoFindMany,
+      update: m.correoUpdate,
+      updateMany: m.correoUpdateMany,
+    },
+    $transaction: async (fn: (tx: unknown) => unknown) =>
+      fn({
+        $queryRaw: m.bloquearOrden,
+        ordenCompraIntl: { count: async () => 1 },
+        importacionCorreo: { update: m.correoUpdate, updateMany: m.correoUpdateMany },
+        importacionExcepcion: {
+          create: m.excepcionCreate,
+          count: m.excepcionCount,
+          updateMany: m.excepcionUpdateMany,
+        },
+        importacionExtraccion: { deleteMany: m.extraccionDeleteMany },
+        importacionCorreoAdjunto: { updateMany: m.adjuntoUpdateMany },
+      }),
     importacionExtraccion: {
       deleteMany: m.extraccionDeleteMany,
       createMany: m.extraccionCreateMany,
@@ -283,7 +291,9 @@ describe("procesamiento de correos", () => {
     expect(m.excepcionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({ tenantId: "ten-1", tipo: "OTRO" }),
     });
-    const estados = [...m.correoUpdate.mock.calls, ...m.correoUpdateMany.mock.calls].map((c) => c[0].data.estadoProcesamiento);
+    const estados = [...m.correoUpdate.mock.calls, ...m.correoUpdateMany.mock.calls].map(
+      (c) => c[0].data.estadoProcesamiento,
+    );
     expect(estados).toContain("REQUIERE_REVISION");
     expect(estados).not.toContain("RESUELTO");
   });

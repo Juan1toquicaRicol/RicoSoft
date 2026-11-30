@@ -1,4 +1,8 @@
-import { SelectorResponsable, rutaOperacionCorreo, type ResponsableCorreo } from "@/components/importaciones/panel-correo";
+import {
+  SelectorResponsable,
+  rutaOperacionCorreo,
+  type ResponsableCorreo,
+} from "@/components/importaciones/panel-correo";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, FileText, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -195,11 +199,20 @@ function ContenidoCorreo({ id }: { id: string }) {
       }
     >
       <section className="mb-4 space-y-2 rounded-lg border bg-white p-4">
-        <p className="text-sm"><strong>Buzones de origen</strong> · {correo.origenes?.map((o) => o.buzon.direccion).join(" · ") || "Origen anterior"}</p>
-        <p className="text-sm"><strong>Responsable</strong> · {correo.responsable?.nombre ?? "Sin asignar"}</p>
+        <p className="text-sm">
+          <strong>Buzones de origen</strong> ·{" "}
+          {correo.origenes?.map((o) => o.buzon.direccion).join(" · ") || "Origen anterior"}
+        </p>
+        <p className="text-sm">
+          <strong>Responsable</strong> · {correo.responsable?.nombre ?? "Sin asignar"}
+        </p>
         {hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_CONFIGURAR) && (
-          <ReasignarCorreo key={correo.responsable?.id ?? "sin-responsable"} id={id}
-            responsableId={correo.responsable?.id ?? ""} onGuardado={refresh} />
+          <ReasignarCorreo
+            key={correo.responsable?.id ?? "sin-responsable"}
+            id={id}
+            responsableId={correo.responsable?.id ?? ""}
+            onGuardado={refresh}
+          />
         )}
       </section>
       <div className="grid gap-4 lg:grid-cols-4">
@@ -483,7 +496,11 @@ function ContenidoCorreo({ id }: { id: string }) {
   );
 }
 
-function ReasignarCorreo({ id, responsableId, onGuardado }: {
+function ReasignarCorreo({
+  id,
+  responsableId,
+  onGuardado,
+}: {
   id: string;
   responsableId: string;
   onGuardado: () => Promise<void>;
@@ -495,9 +512,13 @@ function ReasignarCorreo({ id, responsableId, onGuardado }: {
   useEffect(() => {
     let vigente = true;
     fetchAuth(rutaOperacionCorreo + "/responsables")
-      .then((data) => { if (vigente) setUsuarios(data.usuarios); })
+      .then((data) => {
+        if (vigente) setUsuarios(data.usuarios);
+      })
       .catch(() => undefined);
-    return () => { vigente = false; };
+    return () => {
+      vigente = false;
+    };
   }, []);
 
   async function guardar() {
@@ -505,7 +526,8 @@ function ReasignarCorreo({ id, responsableId, onGuardado }: {
     setMensaje("");
     try {
       await fetchAuth("/importaciones/bandeja/correos/" + id + "/responsable", {
-        method: "PUT", body: JSON.stringify({ responsableUsuarioId: responsable || null }),
+        method: "PUT",
+        body: JSON.stringify({ responsableUsuarioId: responsable || null }),
       });
       await onGuardado();
     } catch (error) {
@@ -519,10 +541,19 @@ function ReasignarCorreo({ id, responsableId, onGuardado }: {
   return (
     <fieldset disabled={ocupado} className="flex flex-wrap items-center gap-2">
       <SelectorResponsable usuarios={usuarios} valor={responsable} onChange={setResponsable} />
-      <Button size="sm" variant="outline" disabled={responsable === responsableId} onClick={guardar}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={responsable === responsableId}
+        onClick={guardar}
+      >
         Guardar responsable
       </Button>
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+      {mensaje && (
+        <p role="status" className="text-sm">
+          {mensaje}
+        </p>
+      )}
     </fieldset>
   );
 }

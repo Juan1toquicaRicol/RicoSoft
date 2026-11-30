@@ -56,10 +56,15 @@ export async function ejecutarCicloProcesamientoCorreos(): Promise<void> {
       ingestaCompleta: true,
       OR: [
         { origenes: { some: {} } },
-        ...(process.env.IMPORTACIONES_SISTEMAS_TENANT_ID ? [{
-          reprocesoHistorico: true, tenantId: process.env.IMPORTACIONES_SISTEMAS_TENANT_ID,
-          origenes: { none: {} },
-        }] : []),
+        ...(process.env.IMPORTACIONES_SISTEMAS_TENANT_ID
+          ? [
+              {
+                reprocesoHistorico: true,
+                tenantId: process.env.IMPORTACIONES_SISTEMAS_TENANT_ID,
+                origenes: { none: {} },
+              },
+            ]
+          : []),
       ],
     },
     include: { adjuntos: true },
@@ -102,14 +107,19 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
   });
   const reclamado = await prisma.$transaction(async (tx) => {
     const cambio = await tx.importacionCorreo.updateMany({
-      where: { id: correo.id, ordenCompraId: correo.ordenCompraId, estadoProcesamiento: "PENDIENTE" },
+      where: {
+        id: correo.id,
+        ordenCompraId: correo.ordenCompraId,
+        estadoProcesamiento: "PENDIENTE",
+      },
       data: { clasificacion, estadoProcesamiento: "CLASIFICADO", reprocesoHistorico: false },
     });
     if (cambio.count !== 1) return false;
     // Solo quien tomó el correo reemplaza las extracciones y excepciones abiertas.
     await tx.importacionExtraccion.deleteMany({ where: { adjunto: { correoId: correo.id } } });
     await tx.importacionCorreoAdjunto.updateMany({
-      where: { correoId: correo.id }, data: { estadoExtraccion: "PENDIENTE" },
+      where: { correoId: correo.id },
+      data: { estadoExtraccion: "PENDIENTE" },
     });
     await tx.importacionExcepcion.updateMany({
       where: { correoId: correo.id, estado: "ABIERTA" },
@@ -176,7 +186,11 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
     }
   }
   const extraido = await prisma.importacionCorreo.updateMany({
-    where: { id: correo.id, ordenCompraId: correo.ordenCompraId, estadoProcesamiento: "CLASIFICADO" },
+    where: {
+      id: correo.id,
+      ordenCompraId: correo.ordenCompraId,
+      estadoProcesamiento: "CLASIFICADO",
+    },
     data: { estadoProcesamiento: "EXTRAIDO" },
   });
   if (extraido.count !== 1) return;
@@ -264,7 +278,11 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
   // proveedor) se suelta: el correo queda libre para elegir otra orden.
   if (correo.ordenCompraId && !ordenFijada) {
     const libre = await prisma.importacionCorreo.updateMany({
-      where: { id: correo.id, ordenCompraId: correo.ordenCompraId, estadoProcesamiento: "EXTRAIDO" },
+      where: {
+        id: correo.id,
+        ordenCompraId: correo.ordenCompraId,
+        estadoProcesamiento: "EXTRAIDO",
+      },
       data: { ordenCompraId: null },
     });
     if (libre.count !== 1) return;
@@ -288,14 +306,17 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
           tenantId,
           correoId: correo.id,
           tipo: "ORDEN_NO_IDENTIFICADA",
-          descripcion: resultadoOrden.tipo === "AMBIGUO"
-            ? `Varias órdenes de "${proveedor.nombre}" podrían corresponder a este correo.`
-            : referenciasAmbiguas
-              ? "Los documentos contienen varias referencias de compra. Confirma la orden."
-              : numeroOrdenExtraido
-                ? "La referencia del documento no coincide con una orden. Selecciona la orden o crea una nueva."
-                : "No se encontró ninguna orden abierta para este correo.",
-          candidatos: JSON.stringify(resultadoOrden.tipo === "AMBIGUO" ? resultadoOrden.candidatos : []),
+          descripcion:
+            resultadoOrden.tipo === "AMBIGUO"
+              ? `Varias órdenes de "${proveedor.nombre}" podrían corresponder a este correo.`
+              : referenciasAmbiguas
+                ? "Los documentos contienen varias referencias de compra. Confirma la orden."
+                : numeroOrdenExtraido
+                  ? "La referencia del documento no coincide con una orden. Selecciona la orden o crea una nueva."
+                  : "No se encontró ninguna orden abierta para este correo.",
+          candidatos: JSON.stringify(
+            resultadoOrden.tipo === "AMBIGUO" ? resultadoOrden.candidatos : [],
+          ),
         },
       });
       return true;
@@ -318,24 +339,33 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
   const faltantes = requisitosFaltantes(estadosRequisitos);
   const resultado = await prisma.$transaction(async (tx) => {
     const ordenId = resultadoOrden.valor.id;
-    const vigente = await bloquearOrdenVigente(tx, tenantId, ordenId)
-      && await tx.ordenCompraIntl.count({ where: { id: ordenId, tenantId, proveedorId: proveedor.id } });
-    const filtro = { id: correo.id, tenantId, estadoProcesamiento: "EXTRAIDO",
-      ordenCompraId: ordenFijada?.id ?? null };
+    const vigente =
+      (await bloquearOrdenVigente(tx, tenantId, ordenId)) &&
+      (await tx.ordenCompraIntl.count({
+        where: { id: ordenId, tenantId, proveedorId: proveedor.id },
+      }));
+    const filtro = {
+      id: correo.id,
+      tenantId,
+      estadoProcesamiento: "EXTRAIDO",
+      ordenCompraId: ordenFijada?.id ?? null,
+    };
     const correoActual = await tx.importacionCorreo.updateMany({
       where: filtro,
       data: { ordenCompraId: vigente ? ordenId : null, estadoProcesamiento: "REQUIERE_REVISION" },
     });
     if (correoActual.count !== 1) return "SIN_CAMBIOS";
     if (!vigente || faltantes.length) {
-      await tx.importacionExcepcion.create({ data: {
-        tenantId,
-        correoId: correo.id,
-        tipo: vigente ? "REQUISITO_FALTANTE" : "ORDEN_NO_IDENTIFICADA",
-        descripcion: vigente
-          ? `Requisitos obligatorios pendientes de "${proveedor.nombre}": ${faltantes.map((f) => f.nombre).join(", ")}.`
-          : "La orden dejó de estar vigente. Selecciona otra orden o crea una nueva.",
-      } });
+      await tx.importacionExcepcion.create({
+        data: {
+          tenantId,
+          correoId: correo.id,
+          tipo: vigente ? "REQUISITO_FALTANTE" : "ORDEN_NO_IDENTIFICADA",
+          descripcion: vigente
+            ? `Requisitos obligatorios pendientes de "${proveedor.nombre}": ${faltantes.map((f) => f.nombre).join(", ")}.`
+            : "La orden dejó de estar vigente. Selecciona otra orden o crea una nueva.",
+        },
+      });
     }
     const abiertas = await tx.importacionExcepcion.count({
       where: { correoId: correo.id, tenantId, estado: "ABIERTA" },

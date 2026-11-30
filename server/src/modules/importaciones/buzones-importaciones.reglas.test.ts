@@ -32,14 +32,24 @@ describe("direcciones de buzón", () => {
 
 describe("límites por buzón", () => {
   it("acepta los valores iniciales de 25 correos, 50 adjuntos y 120 segundos", () => {
-    expect(validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok).toBe(true);
+    expect(
+      validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok,
+    ).toBe(true);
   });
 
   it("rechaza valores fuera de rango o no enteros", () => {
-    expect(validarLimitesBuzon({ correosPorCiclo: 0, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok).toBe(false);
-    expect(validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 501, timeoutSegundos: 120 }).ok).toBe(false);
-    expect(validarLimitesBuzon({ correosPorCiclo: 2.5, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok).toBe(false);
-    expect(validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 50, timeoutSegundos: 5 }).ok).toBe(false);
+    expect(
+      validarLimitesBuzon({ correosPorCiclo: 0, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok,
+    ).toBe(false);
+    expect(
+      validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 501, timeoutSegundos: 120 }).ok,
+    ).toBe(false);
+    expect(
+      validarLimitesBuzon({ correosPorCiclo: 2.5, adjuntosPorCiclo: 50, timeoutSegundos: 120 }).ok,
+    ).toBe(false);
+    expect(
+      validarLimitesBuzon({ correosPorCiclo: 25, adjuntosPorCiclo: 50, timeoutSegundos: 5 }).ok,
+    ).toBe(false);
   });
 });
 
