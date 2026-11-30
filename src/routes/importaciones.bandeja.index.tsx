@@ -42,12 +42,20 @@ const ESTADOS_FILTRO = [
   "ERROR",
 ] as const;
 
+const LECTURA_FILTRO = [
+  { valor: "todos", etiqueta: "Todos", leido: undefined },
+  { valor: "leidos", etiqueta: "Leídos en Gmail", leido: true },
+  { valor: "no-leidos", etiqueta: "No leídos en Gmail", leido: false },
+] as const;
+
 function BandejaCorreosPage() {
+  const [lecturaSel, setLecturaSel] = useState<(typeof LECTURA_FILTRO)[number]["valor"]>("todos");
   const [estadoSel, setEstadoSel] = useState<(typeof ESTADOS_FILTRO)[number]>("Todos");
 
-  const { correos, loading, error } = useCorreosBandeja(
-    estadoSel === "Todos" ? {} : { estado: estadoSel },
-  );
+  const { correos, loading, error } = useCorreosBandeja({
+    ...(estadoSel === "Todos" ? {} : { estado: estadoSel }),
+    leido: LECTURA_FILTRO.find((l) => l.valor === lecturaSel)?.leido,
+  });
 
   return (
     <AppShell
@@ -75,6 +83,20 @@ function BandejaCorreosPage() {
               }`}
             >
               {e === "Todos" ? "Todos" : e.replace(/_/g, " ")}
+            </button>
+          ))}
+          <span className="mx-1 self-stretch border-l border-slate-300" />
+          {LECTURA_FILTRO.map((l) => (
+            <button
+              key={l.valor}
+              onClick={() => setLecturaSel(l.valor)}
+              className={`rounded-md border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                lecturaSel === l.valor
+                  ? "border-blue-700 bg-blue-800 text-white shadow-2xs"
+                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {l.etiqueta}
             </button>
           ))}
         </div>
@@ -129,6 +151,11 @@ function BandejaCorreosPage() {
                       className="block max-w-xs"
                     >
                       <p className="text-xs font-bold text-slate-900 truncate">{c.asunto}</p>
+                      {c.leidoEnGmail !== null && c.leidoEnGmail !== undefined && (
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          {c.leidoEnGmail ? "Leído en Gmail" : "No leído en Gmail"}
+                        </p>
+                      )}
                       <p className="text-[11px] text-slate-500 truncate">{c.remitente}</p>
                       <p className="text-[11px] text-slate-600">
                         {c.origenes?.map((o) => o.buzon.direccion).join(" · ") || "Origen anterior"}

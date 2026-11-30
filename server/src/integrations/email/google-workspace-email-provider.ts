@@ -288,5 +288,7 @@ function mapearMensajeGmail(mensaje: gmail_v1.Schema$Message): EmailMessage | nu
     bodyText: acc.textoPlano.length > 0 ? acc.textoPlano.join("\n") : null,
     bodyHtml: acc.html.length > 0 ? acc.html.join("\n") : null,
     attachments: acc.adjuntos,
+    // Gmail marca los no leídos con la etiqueta de sistema UNREAD.
+    ...(mensaje.labelIds ? { leido: !mensaje.labelIds.includes("UNREAD") } : {}),
   };
 }

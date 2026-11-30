@@ -178,10 +178,21 @@ async function persistirMensajeDeBuzon(
 ): Promise<void> {
   const existente = await prisma.importacionCorreo.findUnique({
     where: { messageId: mensaje.messageId },
-    select: { id: true, tenantId: true },
+    select: { id: true, tenantId: true, leidoEnGmail: true },
   });
 
   if (existente) {
+    if (
+      existente.tenantId === buzon.tenantId &&
+      existente.leidoEnGmail === null &&
+      mensaje.leido !== undefined
+    ) {
+      // Correo anterior a la marca de lectura: se completa una sola vez.
+      await prisma.importacionCorreo.updateMany({
+        where: { id: existente.id, tenantId: buzon.tenantId, leidoEnGmail: null },
+        data: { leidoEnGmail: mensaje.leido },
+      });
+    }
     if (existente.tenantId !== buzon.tenantId) {
       // Otro tenant ya tiene este correo: no se agrega origen ni se cambia de empresa.
       await registrarOmitido(buzon.id, mensaje.providerMessageId);
@@ -209,6 +220,7 @@ async function persistirMensajeDeBuzon(
           asunto: mensaje.subject,
           fechaRecibido: mensaje.date,
           cuerpoTexto: mensaje.bodyText,
+          leidoEnGmail: mensaje.leido ?? null,
           estadoProcesamiento: "PENDIENTE",
           ingestaCompleta: mensaje.attachments.length === 0,
         },

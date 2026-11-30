@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   correoFindUnique: vi.fn(),
   correoCreate: vi.fn(),
   correoUpdate: vi.fn(),
+  correoUpdateMany: vi.fn(),
   adjuntoFindUnique: vi.fn(),
   adjuntoCreate: vi.fn(),
   userFindFirst: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("../../config/prisma", () => {
       importacionCorreo: {
         findUnique: m.correoFindUnique,
         update: m.correoUpdate,
+        updateMany: m.correoUpdateMany,
         create: m.correoCreate,
       },
       importacionCorreoAdjunto: { findUnique: m.adjuntoFindUnique, create: m.adjuntoCreate },
@@ -228,6 +230,34 @@ describe("ingesta por buzón", () => {
     expect(m.origenCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({ correoId: "existente", buzonId: "logistica" }),
     });
+  });
+
+  it("un correo existente de la misma empresa sin estado de lectura lo recibe una sola vez", async () => {
+    m.correoFindUnique.mockResolvedValueOnce({
+      id: "existente",
+      tenantId: TENANT,
+      leidoEnGmail: null,
+    });
+    _establecerFabricaProveedorIngestaParaTests(
+      fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }),
+    );
+    await ejecutarCicloIngestaCorreos();
+    expect(m.correoUpdateMany).toHaveBeenCalledWith({
+      where: { id: "existente", tenantId: TENANT, leidoEnGmail: null },
+      data: { leidoEnGmail: true },
+    });
+
+    m.correoUpdateMany.mockClear();
+    m.correoFindUnique.mockResolvedValueOnce({
+      id: "existente",
+      tenantId: TENANT,
+      leidoEnGmail: false,
+    });
+    _establecerFabricaProveedorIngestaParaTests(
+      fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }),
+    );
+    await ejecutarCicloIngestaCorreos();
+    expect(m.correoUpdateMany).not.toHaveBeenCalled();
   });
 
   it("un mensaje de otra empresa no recibe origen ni cambia de tenant", async () => {

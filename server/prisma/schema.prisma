@@ -2214,6 +2214,8 @@ model ImportacionMensajeOmitido {
 model ImportacionCorreo {
   ingestaCompleta Boolean @default(true)
   reprocesoHistorico Boolean @default(false)
+  /// Estado de lectura en Gmail al momento de la ingesta (foto, no se sincroniza). null = desconocido (histórico).
+  leidoEnGmail Boolean?
   etiquetaPiloto String? @db.VarChar(128)
   gmailId String? @db.VarChar(128)
   id                  String                     @id @default(uuid()) @db.UniqueIdentifier
