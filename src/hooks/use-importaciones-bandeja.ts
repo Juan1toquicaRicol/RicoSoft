@@ -21,6 +21,8 @@ export interface CorreoBandejaResumen {
   remitente: string;
   asunto: string;
   fechaRecibido: string;
+  /** Estado de lectura en Gmail al ingerir. null = desconocido (correo anterior). */
+  leidoEnGmail: boolean | null;
   estadoProcesamiento: EstadoCorreoBandeja;
   clasificacion: string | null;
   proveedor: { id: string; nombre: string } | null;
@@ -89,6 +91,7 @@ export interface FiltrosBandeja {
   ordenCompraId?: string;
   clasificacion?: string;
   requiereRevision?: boolean;
+  leido?: boolean;
 }
 
 export function useCorreosBandeja(filtros: FiltrosBandeja = {}) {
@@ -106,6 +109,7 @@ export function useCorreosBandeja(filtros: FiltrosBandeja = {}) {
       if (filtros.ordenCompraId) params.set("ordenCompraId", filtros.ordenCompraId);
       if (filtros.clasificacion) params.set("clasificacion", filtros.clasificacion);
       if (filtros.requiereRevision) params.set("requiereRevision", "true");
+      if (filtros.leido !== undefined) params.set("leido", String(filtros.leido));
       const qs = params.toString();
       const data = await fetchAuth(`/importaciones/bandeja/correos${qs ? `?${qs}` : ""}`);
       setCorreos(data);
@@ -120,6 +124,7 @@ export function useCorreosBandeja(filtros: FiltrosBandeja = {}) {
     filtros.ordenCompraId,
     filtros.clasificacion,
     filtros.requiereRevision,
+    filtros.leido,
   ]);
 
   useEffect(() => {

@@ -45,11 +45,13 @@ function correoReprocesable(correo: { estadoProcesamiento: string; ingestaComple
 export const listarCorreosBandeja = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const tenantId = req.user!.tenantId;
-    const { estado, proveedorId, ordenCompraId, clasificacion, requiereRevision } = req.query;
+    const { estado, proveedorId, ordenCompraId, clasificacion, requiereRevision, leido } = req.query;
 
     const correos = await prisma.importacionCorreo.findMany({
       where: {
         tenantId,
+        ...(leido === "true" ? { leidoEnGmail: true } : {}),
+        ...(leido === "false" ? { leidoEnGmail: false } : {}),
         ...(typeof estado === "string" ? { estadoProcesamiento: estado } : {}),
         ...(typeof proveedorId === "string" ? { proveedorId } : {}),
         ...(typeof ordenCompraId === "string" ? { ordenCompraId } : {}),
@@ -61,6 +63,7 @@ export const listarCorreosBandeja = async (req: AuthenticatedRequest, res: Respo
         remitente: true,
         asunto: true,
         fechaRecibido: true,
+        leidoEnGmail: true,
         estadoProcesamiento: true,
         clasificacion: true,
         proveedor: { select: { id: true, nombre: true } },

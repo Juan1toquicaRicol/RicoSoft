@@ -271,6 +271,23 @@ it("filtra por ID de etiqueta incluso sin cursor y descarta mensajes que pierden
   }
 });
 
+it("estado de lectura: incluye los correos leídos (sin UNREAD) y marca los no leídos", async () => {
+  vi.stubEnv("IMPORTACIONES_EMAIL_SERVICE_ACCOUNT_JSON", SERVICE_ACCOUNT_JSON);
+  try {
+    usersMessagesList.mockResolvedValue({ data: { messages: [{ id: "uno" }] } });
+    const proveedor = () => new GoogleWorkspaceEmailProvider("importaciones@ricol.com.co");
+    usersMessagesGet.mockResolvedValue({ data: { ...mensajeGmailFalso(), labelIds: ["Label_qa"] } });
+    const leido = await proveedor().listNewMessages(null, 25, { etiqueta: "Label_qa" });
+    expect(leido.messages).toHaveLength(1);
+    expect(leido.messages[0].leido).toBe(true);
+    usersMessagesGet.mockResolvedValue({ data: { ...mensajeGmailFalso(), labelIds: ["Label_qa", "UNREAD"] } });
+    const noLeido = await proveedor().listNewMessages(null, 25, { etiqueta: "Label_qa" });
+    expect(noLeido.messages[0].leido).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("propaga la cancelación al transporte de listado y de adjuntos", async () => {
   vi.stubEnv("IMPORTACIONES_EMAIL_SERVICE_ACCOUNT_JSON", SERVICE_ACCOUNT_JSON);
   try {

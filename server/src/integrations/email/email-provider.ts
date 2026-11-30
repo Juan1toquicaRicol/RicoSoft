@@ -34,6 +34,8 @@ export interface EmailMessage {
   bodyText: string | null;
   bodyHtml: string | null;
   attachments: EmailAttachment[];
+  /** Estado de lectura en el proveedor al momento de la lectura. Ausente si el proveedor no lo informa. */
+  leido?: boolean;
 }
 
 export interface ListNewMessagesResult {
