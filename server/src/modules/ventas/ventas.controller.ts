@@ -88,7 +88,10 @@ export const obtenerDisponibilidadComercial = async (req: AuthenticatedRequest, 
       bom,
     );
     const ingresosImportacion = await consultarIngresosImportacion(
-      tenantId, siesaCiaId, resultado.itemRowId, resultado.unidadMedida,
+      tenantId,
+      siesaCiaId,
+      resultado.itemRowId,
+      resultado.unidadMedida,
     );
     return res.json({ disponible: true, resultado: { ...resultado, ingresosImportacion } });
   } catch (error) {

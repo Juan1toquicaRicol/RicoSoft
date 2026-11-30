@@ -4,10 +4,7 @@ import { z } from "zod";
 import { prisma } from "../../config/prisma";
 import { type AuthenticatedRequest, requirePermission } from "../../middleware/auth.middleware";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
-import {
-  aplicarPiloto,
-  pilotoInicial,
-} from "../../integrations/email/config";
+import { aplicarPiloto, pilotoInicial } from "../../integrations/email/config";
 import {
   detenerSchedulerIngestaCorreos,
   iniciarSchedulerIngestaCorreos,
@@ -32,11 +29,13 @@ import {
   type ErrorBuzon,
 } from "./buzones-importaciones.service";
 
-const esquema = z.object({
-  lectura: z.boolean(),
-  procesamiento: z.boolean(),
-  minutos: z.union([z.literal(1), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]),
-}).strict();
+const esquema = z
+  .object({
+    lectura: z.boolean(),
+    procesamiento: z.boolean(),
+    minutos: z.union([z.literal(1), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]),
+  })
+  .strict();
 
 export function operadorBandeja(user: { id: string; tenantId: string }) {
   return (
@@ -217,7 +216,9 @@ operacionBandeja.get("/buzones", async (req: AuthenticatedRequest, res, next) =>
 operacionBandeja.post("/buzones", async (req: AuthenticatedRequest, res, next) => {
   const datos = crearBuzonEsquema.safeParse(req.body);
   if (!datos.success) {
-    res.status(400).json({ message: "Revisa la dirección, el responsable y los límites del buzón." });
+    res
+      .status(400)
+      .json({ message: "Revisa la dirección, el responsable y los límites del buzón." });
     return;
   }
   try {
@@ -257,7 +258,10 @@ operacionBandeja.post("/buzones/:id/conexion", async (req: AuthenticatedRequest,
 });
 
 operacionBandeja.put("/buzones/:id/etiqueta", async (req: AuthenticatedRequest, res, next) => {
-  const cuerpo = z.object({ etiquetaId: z.string().trim().min(1).max(128) }).strict().safeParse(req.body);
+  const cuerpo = z
+    .object({ etiquetaId: z.string().trim().min(1).max(128) })
+    .strict()
+    .safeParse(req.body);
   if (!cuerpo.success) {
     res.status(400).json({ message: "Selecciona una etiqueta." });
     return;
@@ -265,7 +269,11 @@ operacionBandeja.put("/buzones/:id/etiqueta", async (req: AuthenticatedRequest, 
   try {
     const buzon = await cargarBuzonDelOperador(req, res);
     if (!buzon) return;
-    const resultado = await elegirEtiquetaBuzon(buzon, { id: req.user!.id, tenantId: req.user!.tenantId }, cuerpo.data.etiquetaId);
+    const resultado = await elegirEtiquetaBuzon(
+      buzon,
+      { id: req.user!.id, tenantId: req.user!.tenantId },
+      cuerpo.data.etiquetaId,
+    );
     if (!resultado.ok) return responderErrorBuzon(res, resultado.error);
     res.json({ buzon: vistaBuzon(resultado.buzon) });
   } catch (e) {

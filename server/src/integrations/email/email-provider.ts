@@ -64,7 +64,11 @@ export interface EmailProvider {
 
   /** Contenido binario (base64 estándar, ya decodificado a Buffer) de un
    * adjunto concreto de un mensaje concreto. */
-  getAttachmentContent(providerMessageId: string, providerAttachmentId: string, signal?: AbortSignal): Promise<Buffer>;
+  getAttachmentContent(
+    providerMessageId: string,
+    providerAttachmentId: string,
+    signal?: AbortSignal,
+  ): Promise<Buffer>;
 }
 
 /** Error específico para que el llamador distinga "el proveedor de correo

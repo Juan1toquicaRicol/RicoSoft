@@ -177,11 +177,17 @@ describe.skipIf(!RUN)(
 
     it("retira los endpoints de Analítica y mantiene el listado de órdenes disponible", async () => {
       const autorizacion = "Bearer " + tokenAAdmin;
-      expect((await request(app).get("/api/importaciones")
-        .set("Authorization", autorizacion)).status).toBe(200);
+      expect(
+        (await request(app).get("/api/importaciones").set("Authorization", autorizacion)).status,
+      ).toBe(200);
       for (const ruta of ["resumen", "operaciones"]) {
-        expect((await request(app).get("/api/importaciones/analitica/" + ruta)
-          .set("Authorization", autorizacion)).status).toBe(404);
+        expect(
+          (
+            await request(app)
+              .get("/api/importaciones/analitica/" + ruta)
+              .set("Authorization", autorizacion)
+          ).status,
+        ).toBe(404);
       }
     });
 

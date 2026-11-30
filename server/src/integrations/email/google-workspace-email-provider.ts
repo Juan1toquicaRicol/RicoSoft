@@ -91,10 +91,7 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
   async probarConexion() {
     const gmail = await this.obtenerCliente();
     const perfil = await gmail.users.getProfile({ userId: "me", fields: "emailAddress" });
-    if (
-      perfil.data.emailAddress?.toLowerCase() !==
-      this.buzon.toLowerCase()
-    )
+    if (perfil.data.emailAddress?.toLowerCase() !== this.buzon.toLowerCase())
       throw new EmailProviderError("El perfil no coincide con el buzón autorizado.");
     const labels = await gmail.users.labels.list({ userId: "me", fields: "labels(id,name,type)" });
     return (labels.data.labels ?? [])
@@ -135,13 +132,16 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
     let paginas = 0;
     try {
       do {
-        const respuesta = await gmail.users.messages.list({
-          userId: "me",
-          maxResults: 100,
-          q: etiqueta ? undefined : query,
-          ...(etiqueta ? { labelIds: [etiqueta] } : {}),
-          pageToken,
-        }, ...(signal ? [{ signal, retry: false }] : []));
+        const respuesta = await gmail.users.messages.list(
+          {
+            userId: "me",
+            maxResults: 100,
+            q: etiqueta ? undefined : query,
+            ...(etiqueta ? { labelIds: [etiqueta] } : {}),
+            pageToken,
+          },
+          ...(signal ? [{ signal, retry: false }] : []),
+        );
         for (const m of respuesta.data.messages ?? []) {
           if (m.id) idsTodos.push(m.id);
         }
@@ -170,7 +170,10 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
       let detalle: gmail_v1.Schema$Message;
       try {
         signal?.throwIfAborted();
-        const respuesta = await gmail.users.messages.get({ userId: "me", id, format: "full" }, ...(signal ? [{ signal, retry: false }] : []));
+        const respuesta = await gmail.users.messages.get(
+          { userId: "me", id, format: "full" },
+          ...(signal ? [{ signal, retry: false }] : []),
+        );
         detalle = respuesta.data;
       } catch (error) {
         throw new EmailProviderError(`Error al obtener el mensaje Gmail ${id}.`, error);
@@ -199,11 +202,14 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
     const gmail = await this.obtenerCliente();
     try {
       signal?.throwIfAborted();
-      const respuesta = await gmail.users.messages.attachments.get({
-        userId: "me",
-        messageId: providerMessageId,
-        id: providerAttachmentId,
-      }, ...(signal ? [{ signal, retry: false }] : []));
+      const respuesta = await gmail.users.messages.attachments.get(
+        {
+          userId: "me",
+          messageId: providerMessageId,
+          id: providerAttachmentId,
+        },
+        ...(signal ? [{ signal, retry: false }] : []),
+      );
       const data = respuesta.data.data;
       if (!data) throw new Error("Gmail no devolvió contenido para el adjunto.");
       // Gmail usa base64url (RFC 4648 §5), no base64 estándar.

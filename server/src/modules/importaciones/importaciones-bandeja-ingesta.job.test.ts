@@ -27,7 +27,12 @@ vi.mock("../../config/prisma", () => {
       buzonImportaciones: { findMany: m.buzonFindMany, update: m.buzonUpdate },
       importacionCorreoOrigen: { findMany: m.origenFindMany, create: m.origenCreate },
       importacionMensajeOmitido: { findMany: m.omitidoFindMany, create: m.omitidoCreate },
-      importacionCorreo: { findUnique: m.correoFindUnique, update: m.correoUpdate, updateMany: m.correoUpdateMany, create: m.correoCreate },
+      importacionCorreo: {
+        findUnique: m.correoFindUnique,
+        update: m.correoUpdate,
+        updateMany: m.correoUpdateMany,
+        create: m.correoCreate,
+      },
       importacionCorreoAdjunto: { findUnique: m.adjuntoFindUnique, create: m.adjuntoCreate },
       user: { findFirst: m.userFindFirst },
       $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
@@ -156,12 +161,16 @@ describe("ingesta por buzón", () => {
   it("solo consulta buzones ACTIVOS con etiqueta", async () => {
     _establecerFabricaProveedorIngestaParaTests(fabrica({ logistica: proveedor([]) }));
     await ejecutarCicloIngestaCorreos();
-    expect(m.buzonFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { estado: "ACTIVO" } }));
+    expect(m.buzonFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { estado: "ACTIVO" } }),
+    );
   });
 
   it("un adjunto que falla deja el correo en ERROR con el detalle", async () => {
     _establecerFabricaProveedorIngestaParaTests(
-      fabrica({ logistica: proveedor([mensaje(1, ["a.pdf", "b.pdf"])], { fallanAdjuntos: ["a1-1"] }) }),
+      fabrica({
+        logistica: proveedor([mensaje(1, ["a.pdf", "b.pdf"])], { fallanAdjuntos: ["a1-1"] }),
+      }),
     );
     await ejecutarCicloIngestaCorreos();
 
@@ -196,12 +205,16 @@ describe("ingesta por buzón", () => {
 
   it("si falla la escritura del correo, el buzón se registra con error y no salta a mensajes más nuevos", async () => {
     m.correoCreate.mockRejectedValueOnce(new Error("BD caída"));
-    _establecerFabricaProveedorIngestaParaTests(fabrica({ logistica: proveedor([mensaje(1), mensaje(2)]) }));
+    _establecerFabricaProveedorIngestaParaTests(
+      fabrica({ logistica: proveedor([mensaje(1), mensaje(2)]) }),
+    );
     await ejecutarCicloIngestaCorreos();
 
     expect(m.correoCreate).toHaveBeenCalledTimes(1);
     expect(m.buzonUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ ultimoError: "Falló la lectura del buzón." }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ ultimoError: "Falló la lectura del buzón." }),
+      }),
     );
   });
 
@@ -220,8 +233,14 @@ describe("ingesta por buzón", () => {
   });
 
   it("un correo existente de la misma empresa sin estado de lectura lo recibe una sola vez", async () => {
-    m.correoFindUnique.mockResolvedValueOnce({ id: "existente", tenantId: TENANT, leidoEnGmail: null });
-    _establecerFabricaProveedorIngestaParaTests(fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }));
+    m.correoFindUnique.mockResolvedValueOnce({
+      id: "existente",
+      tenantId: TENANT,
+      leidoEnGmail: null,
+    });
+    _establecerFabricaProveedorIngestaParaTests(
+      fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }),
+    );
     await ejecutarCicloIngestaCorreos();
     expect(m.correoUpdateMany).toHaveBeenCalledWith({
       where: { id: "existente", tenantId: TENANT, leidoEnGmail: null },
@@ -229,8 +248,14 @@ describe("ingesta por buzón", () => {
     });
 
     m.correoUpdateMany.mockClear();
-    m.correoFindUnique.mockResolvedValueOnce({ id: "existente", tenantId: TENANT, leidoEnGmail: false });
-    _establecerFabricaProveedorIngestaParaTests(fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }));
+    m.correoFindUnique.mockResolvedValueOnce({
+      id: "existente",
+      tenantId: TENANT,
+      leidoEnGmail: false,
+    });
+    _establecerFabricaProveedorIngestaParaTests(
+      fabrica({ logistica: proveedor([{ ...mensaje(1), leido: true }]) }),
+    );
     await ejecutarCicloIngestaCorreos();
     expect(m.correoUpdateMany).not.toHaveBeenCalled();
   });

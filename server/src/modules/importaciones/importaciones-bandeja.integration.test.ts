@@ -24,17 +24,29 @@ import { recuperarCorreosConOrdenAnulada } from "./importaciones-bandeja-vinculo
  * transacción. Sin `forzar`, delega en la implementación real sin cambios.
  */
 const itemSiesaPrueba = vi.hoisted(() => ({
-  itemRowId: 1800123, descripcion: "Carbonato simulado", referencia: "HUNH1024",
-  unidadMedida: "KG", esVendible: true, naturaleza: "producto",
-  cantidadExistente: 3000, cantidadComprometida: 500, cantidadPendienteEntrar: 10000,
-  valorTotal: 0, fechaUltimaVenta: null,
+  itemRowId: 1800123,
+  descripcion: "Carbonato simulado",
+  referencia: "HUNH1024",
+  unidadMedida: "KG",
+  esVendible: true,
+  naturaleza: "producto",
+  cantidadExistente: 3000,
+  cantidadComprometida: 500,
+  cantidadPendienteEntrar: 10000,
+  valorTotal: 0,
+  fechaUltimaVenta: null,
 }));
 vi.mock("../integraciones-siesa/siesa-inventario.service", async (original) => ({
   ...(await original<typeof import("../integraciones-siesa/siesa-inventario.service")>()),
   leerExistenciasSiesa: async () => [itemSiesaPrueba],
-  listarItemsMaestroSiesa: async (cia: number, opciones: { itemRowIdsFiltro: { ids: number[] } }) => ({
-    items: cia === 901 && opciones.itemRowIdsFiltro.ids.includes(itemSiesaPrueba.itemRowId)
-      ? [itemSiesaPrueba] : [],
+  listarItemsMaestroSiesa: async (
+    cia: number,
+    opciones: { itemRowIdsFiltro: { ids: number[] } },
+  ) => ({
+    items:
+      cia === 901 && opciones.itemRowIdsFiltro.ids.includes(itemSiesaPrueba.itemRowId)
+        ? [itemSiesaPrueba]
+        : [],
     total: 1,
   }),
 }));
@@ -191,10 +203,14 @@ describe.skipIf(!RUN)(
       });
       tenantBId = tenantB.id;
       await prisma.buzonImportaciones.create({
-        data: { tenantId: tenantAId, direccion: `bandeja-${sufijo}@ricol.com.co`,
-          etiquetaId: "Label_Bandeja", estado: "ACTIVO", registradoPorId: randomUUID() },
+        data: {
+          tenantId: tenantAId,
+          direccion: `bandeja-${sufijo}@ricol.com.co`,
+          etiquetaId: "Label_Bandeja",
+          estado: "ACTIVO",
+          registradoPorId: randomUUID(),
+        },
       });
-
 
       await prisma.user.create({
         data: {
@@ -290,7 +306,9 @@ describe.skipIf(!RUN)(
       await prisma.importacionCorreoAdjunto.deleteMany({
         where: { correo: { OR: [{ tenantId: { in: tenantIds } }, { tenantId: null }] } },
       });
-      await prisma.importacionCorreoOrigen.deleteMany({ where: { buzon: { tenantId: tenantAId } } });
+      await prisma.importacionCorreoOrigen.deleteMany({
+        where: { buzon: { tenantId: tenantAId } },
+      });
       await prisma.buzonImportaciones.deleteMany({ where: { tenantId: tenantAId } });
       await prisma.importacionCorreo.deleteMany({
         where: { OR: [{ tenantId: { in: tenantIds } }, { tenantId: null }] },
@@ -314,7 +332,9 @@ describe.skipIf(!RUN)(
 
     beforeEach(async () => {
       fakeProvider.mensajes = [];
-      await prisma.importacionCorreoOrigen.deleteMany({ where: { buzon: { tenantId: tenantAId } } });
+      await prisma.importacionCorreoOrigen.deleteMany({
+        where: { buzon: { tenantId: tenantAId } },
+      });
       await prisma.importacionExtraccion.deleteMany({
         where: { adjunto: { correo: { OR: [{ tenantId: tenantAId }, { tenantId: null }] } } },
       });
@@ -965,9 +985,9 @@ describe.skipIf(!RUN)(
         });
         expect(intacto.ordenCompraId).toBe(anulada.id);
         expect(intacto.estadoProcesamiento).toBe("RESUELTO");
-        expect(
-          await prisma.auditoria.count({ where: { entidadId: correoOtraEmpresa.id } }),
-        ).toBe(0);
+        expect(await prisma.auditoria.count({ where: { entidadId: correoOtraEmpresa.id } })).toBe(
+          0,
+        );
 
         // La orden anulada ya no se ofrece ni se acepta; otra vigente sí.
         const opciones = await request(app)
@@ -997,7 +1017,8 @@ describe.skipIf(!RUN)(
       const correo = await correoEnRevision();
       const [vinculo, anulacion] = await Promise.all([
         vincularOrden(correo.id, orden.id),
-        request(app).delete("/api/importaciones/" + orden.id)
+        request(app)
+          .delete("/api/importaciones/" + orden.id)
           .set("Authorization", "Bearer " + tokenSuperadminA)
           .send({ motivo: "Prueba de concurrencia" }),
       ]);
@@ -1010,10 +1031,14 @@ describe.skipIf(!RUN)(
 
     it("vincula un ítem histórico con Siesa y conserva la referencia de la orden", async () => {
       const orden = await crearOrdenA();
-      const item = await prisma.itemOrdenCompraIntl.findFirstOrThrow({ where: { ordenCompraId: orden.id } });
+      const item = await prisma.itemOrdenCompraIntl.findFirstOrThrow({
+        where: { ordenCompraId: orden.id },
+      });
       const vincular = (token: string, itemRowId: number) =>
-        request(app).put("/api/importaciones/items/" + item.id + "/vinculo-siesa")
-          .set("Authorization", "Bearer " + token).send({ itemRowId });
+        request(app)
+          .put("/api/importaciones/items/" + item.id + "/vinculo-siesa")
+          .set("Authorization", "Bearer " + token)
+          .send({ itemRowId });
       await prisma.tenant.update({ where: { id: tenantAId }, data: { siesaCiaId: 901 } });
       try {
         expect((await vincular(tokenB, itemSiesaPrueba.itemRowId)).status).toBe(404);
@@ -1021,7 +1046,9 @@ describe.skipIf(!RUN)(
         expect((await vincular(tokenSuperadminA, itemSiesaPrueba.itemRowId)).status).toBe(204);
         const fila = await prisma.itemOrdenCompraIntl.findUniqueOrThrow({ where: { id: item.id } });
         expect(fila).toMatchObject({
-          itemRowId: itemSiesaPrueba.itemRowId, siesaCiaId: 901, referencia: item.referencia,
+          itemRowId: itemSiesaPrueba.itemRowId,
+          siesaCiaId: 901,
+          referencia: item.referencia,
         });
       } finally {
         await prisma.tenant.update({ where: { id: tenantAId }, data: { siesaCiaId: null } });
@@ -1035,21 +1062,39 @@ describe.skipIf(!RUN)(
       await prisma.tenant.update({ where: { id: tenantBId }, data: { siesaCiaId: 902 } });
       const payload = ordenNueva();
       const itemRowId = itemSiesaPrueba.itemRowId;
-      const orden = await request(app).post("/api/importaciones").set("Authorization", headersA)
+      const orden = await request(app)
+        .post("/api/importaciones")
+        .set("Authorization", headersA)
         .send({ ...payload, items: [{ ...payload.items[0], itemRowId, cantidad: 10000 }] });
       expect(orden.status).toBe(201);
       const ordenId: string = orden.body.id;
       const itemId: string = orden.body.items[0].id;
       expect(orden.body.items[0].itemRowId).toBe(itemRowId);
-      const cruzada = await request(app).post("/api/importaciones").set("Authorization", headersB)
-        .send({ ...payload, proveedorId: undefined, proveedorExtranjero: "Prueba",
-          items: [{ ...payload.items[0], itemRowId, cantidad: 10000 }] });
+      const cruzada = await request(app)
+        .post("/api/importaciones")
+        .set("Authorization", headersB)
+        .send({
+          ...payload,
+          proveedorId: undefined,
+          proveedorExtranjero: "Prueba",
+          items: [{ ...payload.items[0], itemRowId, cantidad: 10000 }],
+        });
       expect(cruzada.status).toBe(400);
-      await prisma.ordenCompraIntl.update({ where: { id: ordenId }, data: { estado: "Confirmada" } });
-      const crearLote = (blAwb: string, eta: string) => prisma.loteImportacion.create({ data: {
-        tenantId: tenantAId, ordenCompraId: ordenId, blAwb,
-        puertoOrigen: "Origen", puertoDestino: "Destino", fechaLlegadaEstimada: new Date(eta),
-      } });
+      await prisma.ordenCompraIntl.update({
+        where: { id: ordenId },
+        data: { estado: "Confirmada" },
+      });
+      const crearLote = (blAwb: string, eta: string) =>
+        prisma.loteImportacion.create({
+          data: {
+            tenantId: tenantAId,
+            ordenCompraId: ordenId,
+            blAwb,
+            puertoOrigen: "Origen",
+            puertoDestino: "Destino",
+            fechaLlegadaEstimada: new Date(eta),
+          },
+        });
       const primero = await crearLote("SIM-1", "2099-04-01");
       const segundo = await crearLote("SIM-2", "2099-05-01");
       await prisma.loteImportacion.update({
@@ -1057,19 +1102,36 @@ describe.skipIf(!RUN)(
         data: { proveedorTracking: "mock", etaTrackingActual: new Date("2099-05-10") },
       });
       const asignar = (lote: string, cambios: object, auth = headersA) =>
-        request(app).put(`/api/importaciones/lotes/${lote}/asignaciones/${itemId}`)
+        request(app)
+          .put(`/api/importaciones/lotes/${lote}/asignaciones/${itemId}`)
           .set("Authorization", auth)
-          .send({ cantidad: 0, recibida: 0, conciliada: 0, fechaDisponibilidad: null,
-            evidenciaFecha: null, documentoSiesa: null, actualizadoEn: null, ...cambios });
+          .send({
+            cantidad: 0,
+            recibida: 0,
+            conciliada: 0,
+            fechaDisponibilidad: null,
+            evidenciaFecha: null,
+            documentoSiesa: null,
+            actualizadoEn: null,
+            ...cambios,
+          });
       const consultar = (auth = headersA) =>
-        request(app).get("/api/ventas/disponibilidad").set("Authorization", auth)
+        request(app)
+          .get("/api/ventas/disponibilidad")
+          .set("Authorization", auth)
           .query({ itemRowId, cantidad: 5000 });
       try {
         expect((await asignar(primero.id, { cantidad: 6000 }, headersB)).status).toBe(404);
-        expect((await asignar(primero.id, { cantidad: 6000 }, "Bearer " + tokenASinPermiso)).status).toBe(403);
+        expect(
+          (await asignar(primero.id, { cantidad: 6000 }, "Bearer " + tokenASinPermiso)).status,
+        ).toBe(403);
         expect((await asignar(primero.id, { cantidad: 6000, conciliada: 5 })).status).toBe(400);
         const [a, b] = await Promise.all([
-          asignar(primero.id, { cantidad: 6000, fechaDisponibilidad: "2099-04-20", evidenciaFecha: "Plan de recepción confirmado" }),
+          asignar(primero.id, {
+            cantidad: 6000,
+            fechaDisponibilidad: "2099-04-20",
+            evidenciaFecha: "Plan de recepción confirmado",
+          }),
           asignar(segundo.id, { cantidad: 5000 }),
         ]);
         expect([a.status, b.status].sort()).toEqual([204, 409]);
@@ -1077,49 +1139,97 @@ describe.skipIf(!RUN)(
           const version = await prisma.importacionAsignacionEmbarque.findUniqueOrThrow({
             where: { loteId_itemId: { loteId: segundo.id, itemId } },
           });
-          expect((await asignar(segundo.id, {
-            cantidad: 4000, actualizadoEn: version.actualizadoEn.toISOString(),
-          })).status).toBe(204);
-          expect((await asignar(primero.id, {
-            cantidad: 6000, fechaDisponibilidad: "2099-04-20", evidenciaFecha: "Plan de recepción confirmado",
-          })).status).toBe(204);
+          expect(
+            (
+              await asignar(segundo.id, {
+                cantidad: 4000,
+                actualizadoEn: version.actualizadoEn.toISOString(),
+              })
+            ).status,
+          ).toBe(204);
+          expect(
+            (
+              await asignar(primero.id, {
+                cantidad: 6000,
+                fechaDisponibilidad: "2099-04-20",
+                evidenciaFecha: "Plan de recepción confirmado",
+              })
+            ).status,
+          ).toBe(204);
         } else {
           expect((await asignar(segundo.id, { cantidad: 4000 })).status).toBe(204);
         }
         const antes = await consultar();
         expect(antes.status).toBe(200);
         expect(antes.body.resultado.disponibleLibre).toBe(2500);
-        expect(antes.body.resultado.ingresosImportacion).toEqual(expect.arrayContaining([
-          expect.objectContaining({ loteId: primero.id, cantidadPendiente: 6000, fechaDisponibilidad: "2099-04-20" }),
-          expect.objectContaining({ loteId: segundo.id, cantidadPendiente: 4000, fechaDisponibilidad: null, fuenteEta: "Proveedor" }),
-        ]));
+        expect(antes.body.resultado.ingresosImportacion).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              loteId: primero.id,
+              cantidadPendiente: 6000,
+              fechaDisponibilidad: "2099-04-20",
+            }),
+            expect.objectContaining({
+              loteId: segundo.id,
+              cantidadPendiente: 4000,
+              fechaDisponibilidad: null,
+              fuenteEta: "Proveedor",
+            }),
+          ]),
+        );
         const version = await prisma.importacionAsignacionEmbarque.findUniqueOrThrow({
           where: { loteId_itemId: { loteId: primero.id, itemId } },
         });
         const versionSegundo = await prisma.importacionAsignacionEmbarque.findUniqueOrThrow({
           where: { loteId_itemId: { loteId: segundo.id, itemId } },
         });
-        expect((await asignar(segundo.id, {
-          cantidad: 4000, fechaDisponibilidad: "2099-05-20", evidenciaFecha: "Fecha validada por Comercio Exterior",
-          actualizadoEn: versionSegundo.actualizadoEn.toISOString(),
-        })).status).toBe(204);
-        const parcial = { cantidad: 6000, recibida: 3000, conciliada: 2000, documentoSiesa: "SIM-ING-001",
-          fechaDisponibilidad: "2099-04-20", evidenciaFecha: "Plan de recepción confirmado",
-          actualizadoEn: version.actualizadoEn.toISOString() };
+        expect(
+          (
+            await asignar(segundo.id, {
+              cantidad: 4000,
+              fechaDisponibilidad: "2099-05-20",
+              evidenciaFecha: "Fecha validada por Comercio Exterior",
+              actualizadoEn: versionSegundo.actualizadoEn.toISOString(),
+            })
+          ).status,
+        ).toBe(204);
+        const parcial = {
+          cantidad: 6000,
+          recibida: 3000,
+          conciliada: 2000,
+          documentoSiesa: "SIM-ING-001",
+          fechaDisponibilidad: "2099-04-20",
+          evidenciaFecha: "Plan de recepción confirmado",
+          actualizadoEn: version.actualizadoEn.toISOString(),
+        };
         expect((await asignar(primero.id, parcial)).status).toBe(204);
         expect((await asignar(primero.id, parcial)).status).toBe(409);
         const despues = await consultar();
         expect(despues.body.resultado.disponibleLibre).toBe(2500);
-        expect(despues.body.resultado.ingresosImportacion).toEqual(expect.arrayContaining([
-          expect.objectContaining({ loteId: primero.id, porRecibir: 3000, recibidaSinConciliar: 1000, cantidadPendiente: 4000 }),
-          expect.objectContaining({ loteId: segundo.id, cantidadPendiente: 4000, fechaDisponibilidad: "2099-05-20" }),
-        ]));
+        expect(despues.body.resultado.ingresosImportacion).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              loteId: primero.id,
+              porRecibir: 3000,
+              recibidaSinConciliar: 1000,
+              cantidadPendiente: 4000,
+            }),
+            expect.objectContaining({
+              loteId: segundo.id,
+              cantidadPendiente: 4000,
+              fechaDisponibilidad: "2099-05-20",
+            }),
+          ]),
+        );
         expect((await consultar(headersB)).body.resultado.ingresosImportacion).toEqual([]);
       } finally {
         await prisma.importacionAsignacionEmbarque.deleteMany({ where: { itemId } });
-        await prisma.loteImportacion.deleteMany({ where: { id: { in: [primero.id, segundo.id] }, tenantId: tenantAId } });
+        await prisma.loteImportacion.deleteMany({
+          where: { id: { in: [primero.id, segundo.id] }, tenantId: tenantAId },
+        });
         await prisma.tenant.updateMany({
-          where: { id: { in: [tenantAId, tenantBId] } }, data: { siesaCiaId: null },
+          where: { id: { in: [tenantAId, tenantBId] } },
+          data: { siesaCiaId: null },
         });
       }
     });
@@ -1162,8 +1272,11 @@ describe.skipIf(!RUN)(
           [],
         );
         expect(
-          (await prisma.importacionCorreo.findUniqueOrThrow({ where: { id: correoOtraEmpresa.id } }))
-            .ordenCompraId,
+          (
+            await prisma.importacionCorreo.findUniqueOrThrow({
+              where: { id: correoOtraEmpresa.id },
+            })
+          ).ordenCompraId,
         ).toBe(orden.id);
         expect((await vincularOrden(correo.id, nueva.id)).status).toBe(204);
       } finally {

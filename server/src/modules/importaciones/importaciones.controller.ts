@@ -41,7 +41,10 @@ import {
   type TipoHitoLote,
 } from "../../domain/importaciones/hitos-lote";
 import { obtenerTrmOficial } from "../../integrations/trm/trm.service";
-import { buscarItemsSiesa, listarItemsMaestroSiesa } from "../integraciones-siesa/siesa-inventario.service";
+import {
+  buscarItemsSiesa,
+  listarItemsMaestroSiesa,
+} from "../integraciones-siesa/siesa-inventario.service";
 import { obtenerClavesActivasCatalogo } from "../catalogos/catalogos.controller";
 import { buscarItemsOrdenSchema } from "./importaciones.schemas";
 import { aplicarNovedadAutomatica } from "./importaciones-novedades-automaticas";
@@ -549,9 +552,13 @@ const serializarLote = (l: LoteConDetalle) => {
       : null;
 
   return {
-    asignacionesEmbarque: l.asignacionesEmbarque?.map((a) => ({
-      ...a, cantidad: Number(a.cantidad), recibida: Number(a.recibida), conciliada: Number(a.conciliada),
-    })) ?? [],
+    asignacionesEmbarque:
+      l.asignacionesEmbarque?.map((a) => ({
+        ...a,
+        cantidad: Number(a.cantidad),
+        recibida: Number(a.recibida),
+        conciliada: Number(a.conciliada),
+      })) ?? [],
     id: l.id,
     ordenCompraId: l.ordenCompraId,
     blAwb: l.blAwb,
@@ -1122,11 +1129,14 @@ export const crearOrdenCompraIntl = async (req: AuthenticatedRequest, res: Respo
     let companiaItems: number | null = null;
     if (itemsVinculados.length) {
       companiaItems = await resolverCiaSiesa(tenantId);
-      if (!companiaItems) return res.status(409).json({ message: "Configura la compañía de Siesa." });
+      if (!companiaItems)
+        return res.status(409).json({ message: "Configura la compañía de Siesa." });
       const ids = [...new Set(itemsVinculados.map((item) => item.itemRowId!))];
       try {
         const { items: maestro } = await listarItemsMaestroSiesa(companiaItems, {
-          page: 1, pageSize: ids.length, itemRowIdsFiltro: { modo: "incluir", ids },
+          page: 1,
+          pageSize: ids.length,
+          itemRowIdsFiltro: { modo: "incluir", ids },
         });
         const porId = new Map(maestro.map((item) => [item.itemRowId, item]));
         for (const item of itemsVinculados) {

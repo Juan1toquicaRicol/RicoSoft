@@ -10,7 +10,11 @@ import {
   reportarFalloEnCorrida,
 } from "../../lib/job-registry";
 import { prisma } from "../../config/prisma";
-import { EmailProviderError, type EmailMessage, type EmailProvider } from "../../integrations/email/email-provider";
+import {
+  EmailProviderError,
+  type EmailMessage,
+  type EmailProvider,
+} from "../../integrations/email/email-provider";
 import {
   leerConfigEmailImportaciones,
   leerConfigProcesamientoImportaciones,
@@ -96,7 +100,10 @@ export async function ingerirBuzon(buzon: BuzonImportaciones): Promise<void> {
   const cancelacion = new AbortController();
   const errorTiempo = new Error("El buzón no respondió en el tiempo permitido.");
   errorTiempo.name = "TimeoutBuzon";
-  const temporizador = setTimeout(() => cancelacion.abort(errorTiempo), buzon.timeoutSegundos * 1000);
+  const temporizador = setTimeout(
+    () => cancelacion.abort(errorTiempo),
+    buzon.timeoutSegundos * 1000,
+  );
   const { signal } = cancelacion;
   try {
     const conocidos = await prisma.importacionCorreoOrigen.findMany({
@@ -106,12 +113,18 @@ export async function ingerirBuzon(buzon: BuzonImportaciones): Promise<void> {
     const omitirIds = new Set(conocidos.map((f) => f.gmailId!));
 
     const omitidos = await prisma.importacionMensajeOmitido.findMany({
-      where: { buzonId: buzon.id }, select: { gmailId: true },
+      where: { buzonId: buzon.id },
+      select: { gmailId: true },
     });
     for (const omision of omitidos) omitirIds.add(omision.gmailId);
-    const resultado = await esperarGmail(provider.listNewMessages(null, buzon.correosPorCiclo, {
-      etiqueta: buzon.etiquetaId!, omitirIds, signal,
-    }), signal);
+    const resultado = await esperarGmail(
+      provider.listNewMessages(null, buzon.correosPorCiclo, {
+        etiqueta: buzon.etiquetaId!,
+        omitirIds,
+        signal,
+      }),
+      signal,
+    );
     signal.throwIfAborted();
 
     const responsableVigente = await responsableVigenteDelBuzon(buzon);
@@ -131,11 +144,17 @@ export async function ingerirBuzon(buzon: BuzonImportaciones): Promise<void> {
       data: { ultimaEjecucion: new Date(), ultimoError: null },
     });
   } catch (error) {
-    console.error(`[bandeja-ingesta] Buzón ${buzon.direccion}:`, error instanceof Error ? error.name : "error");
+    console.error(
+      `[bandeja-ingesta] Buzón ${buzon.direccion}:`,
+      error instanceof Error ? error.name : "error",
+    );
     reportarFalloEnCorrida("bandeja-ingesta", "Falló la lectura de un buzón.");
     await prisma.buzonImportaciones.update({
       where: { id: buzon.id },
-      data: { ultimaEjecucion: new Date(), ultimoError: mensajeDeFallo(signal.aborted ? signal.reason : error) },
+      data: {
+        ultimaEjecucion: new Date(),
+        ultimoError: mensajeDeFallo(signal.aborted ? signal.reason : error),
+      },
     });
   } finally {
     clearTimeout(temporizador);
@@ -145,8 +164,9 @@ export async function ingerirBuzon(buzon: BuzonImportaciones): Promise<void> {
 /** El responsable del buzón solo se usa si sigue activo y es de la empresa del buzón. */
 async function responsableVigenteDelBuzon(buzon: BuzonImportaciones): Promise<string | null> {
   if (!buzon.responsableUsuarioId) return null;
-  return await responsableValido(buzon.tenantId, buzon.responsableUsuarioId)
-    ? buzon.responsableUsuarioId : null;
+  return (await responsableValido(buzon.tenantId, buzon.responsableUsuarioId))
+    ? buzon.responsableUsuarioId
+    : null;
 }
 
 async function persistirMensajeDeBuzon(
@@ -162,7 +182,11 @@ async function persistirMensajeDeBuzon(
   });
 
   if (existente) {
-    if (existente.tenantId === buzon.tenantId && existente.leidoEnGmail === null && mensaje.leido !== undefined) {
+    if (
+      existente.tenantId === buzon.tenantId &&
+      existente.leidoEnGmail === null &&
+      mensaje.leido !== undefined
+    ) {
       // Correo anterior a la marca de lectura: se completa una sola vez.
       await prisma.importacionCorreo.updateMany({
         where: { id: existente.id, tenantId: buzon.tenantId, leidoEnGmail: null },
@@ -172,7 +196,9 @@ async function persistirMensajeDeBuzon(
     if (existente.tenantId !== buzon.tenantId) {
       // Otro tenant ya tiene este correo: no se agrega origen ni se cambia de empresa.
       await registrarOmitido(buzon.id, mensaje.providerMessageId);
-      console.warn(`[bandeja-ingesta] Correo ${mensaje.messageId} pertenece a otra empresa; omitido en ${buzon.direccion}.`);
+      console.warn(
+        `[bandeja-ingesta] Correo ${mensaje.messageId} pertenece a otra empresa; omitido en ${buzon.direccion}.`,
+      );
       return;
     }
     await agregarOrigen(existente.id, buzon, mensaje);
@@ -234,7 +260,11 @@ async function registrarOmitido(buzonId: string, gmailId: string): Promise<void>
   }
 }
 
-async function agregarOrigen(correoId: string, buzon: BuzonImportaciones, mensaje: EmailMessage): Promise<void> {
+async function agregarOrigen(
+  correoId: string,
+  buzon: BuzonImportaciones,
+  mensaje: EmailMessage,
+): Promise<void> {
   try {
     await prisma.importacionCorreoOrigen.create({
       data: {
@@ -251,18 +281,28 @@ async function agregarOrigen(correoId: string, buzon: BuzonImportaciones, mensaj
 }
 
 function esViolacionUnica(error: unknown): boolean {
-  return typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002";
+  return (
+    typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002"
+  );
 }
 
-async function guardarAdjuntos(correoId: string, provider: EmailProvider, mensaje: EmailMessage, signal: AbortSignal): Promise<void> {
+async function guardarAdjuntos(
+  correoId: string,
+  provider: EmailProvider,
+  mensaje: EmailMessage,
+  signal: AbortSignal,
+): Promise<void> {
   const adjuntosFallidos: string[] = [];
   for (const adjunto of mensaje.attachments) {
     try {
-      const contenido = await esperarGmail(provider.getAttachmentContent(
-        mensaje.providerMessageId,
-        adjunto.providerAttachmentId,
+      const contenido = await esperarGmail(
+        provider.getAttachmentContent(
+          mensaje.providerMessageId,
+          adjunto.providerAttachmentId,
+          signal,
+        ),
         signal,
-      ), signal);
+      );
       signal.throwIfAborted();
       const hash = crypto.createHash("sha256").update(contenido).digest("hex");
 
@@ -284,7 +324,10 @@ async function guardarAdjuntos(correoId: string, provider: EmailProvider, mensaj
         },
       });
     } catch (error) {
-      console.error(`[bandeja-ingesta] Error al descargar adjunto "${adjunto.filename}" del correo ${mensaje.messageId}:`, error);
+      console.error(
+        `[bandeja-ingesta] Error al descargar adjunto "${adjunto.filename}" del correo ${mensaje.messageId}:`,
+        error,
+      );
       adjuntosFallidos.push(adjunto.filename);
       if (signal.aborted) break;
     }
@@ -306,12 +349,27 @@ async function guardarAdjuntos(correoId: string, provider: EmailProvider, mensaj
     });
     signal.throwIfAborted();
   } else {
-    await prisma.importacionCorreo.update({ where: { id: correoId }, data: { ingestaCompleta: true } });
+    await prisma.importacionCorreo.update({
+      where: { id: correoId },
+      data: { ingestaCompleta: true },
+    });
   }
 }
 
-function guardarAdjuntoEnDisco(correoId: string, nombreOriginal: string, contenido: Buffer): string {
-  const dirDefinitivo = path.join(__dirname, "..", "..", "..", "uploads", UPLOADS_DIR_CORREOS, correoId);
+function guardarAdjuntoEnDisco(
+  correoId: string,
+  nombreOriginal: string,
+  contenido: Buffer,
+): string {
+  const dirDefinitivo = path.join(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "uploads",
+    UPLOADS_DIR_CORREOS,
+    correoId,
+  );
   fs.mkdirSync(dirDefinitivo, { recursive: true });
   const nombreSeguro = `${crypto.randomUUID()}-${path.basename(nombreOriginal)}`;
   const destino = path.join(dirDefinitivo, nombreSeguro);
@@ -347,7 +405,9 @@ export function iniciarSchedulerIngestaCorreos(): ScheduledTask | null {
     { noOverlap: true, name: "bandeja-ingesta-correos" },
   );
   registrarScheduler("bandeja-ingesta", configProcesamiento.cronIngesta, tareaProgramada);
-  console.log(`[bandeja-ingesta] Scheduler iniciado (expresión cron: "${configProcesamiento.cronIngesta}").`);
+  console.log(
+    `[bandeja-ingesta] Scheduler iniciado (expresión cron: "${configProcesamiento.cronIngesta}").`,
+  );
   return tareaProgramada;
 }
 
