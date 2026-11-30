@@ -8,6 +8,12 @@ import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
 import { getTenantPrisma } from "../../lib/tenant-prisma";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import {
+  condicionBusquedaCorreos,
+  consultaListaCorreosSchema,
+  ordenamientoCorreos,
+} from "./importaciones-bandeja-consulta";
 import { ConflictoVinculoCorreo, vincularOrdenCorreo } from "./importaciones-bandeja-vinculo";
 import { sugerirProveedores } from "./importaciones-bandeja-matching.service";
 import { resolverItemDeTrabajo } from "../../lib/inbox";
@@ -51,42 +57,72 @@ function correoReprocesable(
 export const listarCorreosBandeja = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const tenantId = req.user!.tenantId;
-    const { estado, proveedorId, ordenCompraId, clasificacion, requiereRevision, leido } =
-      req.query;
+    const consulta = consultaListaCorreosSchema.safeParse(req.query);
+    if (!consulta.success) {
+      return res.status(400).json({
+        message: consulta.error.issues[0]?.message ?? "Parámetros de consulta inválidos.",
+        errores: consulta.error.issues.map((i) => ({
+          campo: i.path.join("."),
+          mensaje: i.message,
+        })),
+      });
+    }
+    const {
+      q,
+      estado,
+      proveedorId,
+      ordenCompraId,
+      clasificacion,
+      requiereRevision,
+      leido,
+      page,
+      pageSize,
+      sort,
+      order,
+    } = consulta.data;
 
-    const correos = await prisma.importacionCorreo.findMany({
-      where: {
-        tenantId,
-        ...(leido === "true" ? { leidoEnGmail: true } : {}),
-        ...(leido === "false" ? { leidoEnGmail: false } : {}),
-        ...(typeof estado === "string" ? { estadoProcesamiento: estado } : {}),
-        ...(typeof proveedorId === "string" ? { proveedorId } : {}),
-        ...(typeof ordenCompraId === "string" ? { ordenCompraId } : {}),
-        ...(typeof clasificacion === "string" ? { clasificacion } : {}),
-        ...(requiereRevision === "true" ? { estadoProcesamiento: "REQUIERE_REVISION" } : {}),
-      },
-      select: {
-        id: true,
-        remitente: true,
-        asunto: true,
-        fechaRecibido: true,
-        leidoEnGmail: true,
-        estadoProcesamiento: true,
-        clasificacion: true,
-        proveedor: { select: { id: true, nombre: true } },
-        ordenCompra: { select: { id: true, numeroOrden: true } },
-        responsable: { select: { id: true, nombre: true } },
-        origenes: {
-          where: { buzon: { tenantId } },
-          select: { buzon: { select: { direccion: true } } },
-          orderBy: { detectadoEn: "asc" },
+    // El tenant sale SIEMPRE de la sesión; la búsqueda solo restringe más.
+    const where: Prisma.ImportacionCorreoWhereInput = {
+      tenantId,
+      ...(leido === "true" ? { leidoEnGmail: true } : {}),
+      ...(leido === "false" ? { leidoEnGmail: false } : {}),
+      ...(estado ? { estadoProcesamiento: estado } : {}),
+      ...(proveedorId ? { proveedorId } : {}),
+      ...(ordenCompraId ? { ordenCompraId } : {}),
+      ...(clasificacion ? { clasificacion } : {}),
+      ...(requiereRevision === "true" ? { estadoProcesamiento: "REQUIERE_REVISION" } : {}),
+      ...(q ? condicionBusquedaCorreos(q) : {}),
+    };
+
+    const [total, correos] = await Promise.all([
+      prisma.importacionCorreo.count({ where }),
+      prisma.importacionCorreo.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: ordenamientoCorreos(sort, order),
+        select: {
+          id: true,
+          remitente: true,
+          asunto: true,
+          fechaRecibido: true,
+          leidoEnGmail: true,
+          estadoProcesamiento: true,
+          clasificacion: true,
+          proveedor: { select: { id: true, nombre: true } },
+          ordenCompra: { select: { id: true, numeroOrden: true } },
+          responsable: { select: { id: true, nombre: true } },
+          origenes: {
+            where: { buzon: { tenantId } },
+            select: { buzon: { select: { direccion: true } } },
+            orderBy: { detectadoEn: "asc" },
+          },
+          _count: { select: { adjuntos: true, excepciones: true } },
         },
-        _count: { select: { adjuntos: true, excepciones: true } },
-      },
-      orderBy: { fechaRecibido: "desc" },
-    });
+      }),
+    ]);
 
-    return res.json(correos);
+    return res.json({ items: correos, total, page, pageSize });
   } catch (error) {
     console.error("Error al listar correos de la Bandeja:", error);
     return res.status(500).json({ message: "Error al obtener los correos." });
