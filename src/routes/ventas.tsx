@@ -253,7 +253,9 @@ function PanelDisponibilidad() {
       }
     } catch (error) {
       if (itemActual.current === itemSeleccionado.itemRowId) {
-        setMotivo(error instanceof Error ? error.message : "No se pudo consultar la disponibilidad.");
+        setMotivo(
+          error instanceof Error ? error.message : "No se pudo consultar la disponibilidad.",
+        );
       }
     }
   };
@@ -356,19 +358,40 @@ function PanelDisponibilidad() {
 
           <section className="mt-3 space-y-2" aria-label="Próximos ingresos de importación">
             <h3 className="text-xs font-bold">Próximos ingresos de importación</h3>
-            {resultado.ingresosImportacion?.length ? resultado.ingresosImportacion.map((fila) => (
-              <div key={fila.loteId + fila.itemId} className="rounded-md bg-white/70 p-2 text-xs">
-                <p className="font-semibold">{fila.orden} · {fila.embarque}</p>
-                <p>Por recibir {formatCantidad(fila.porRecibir, resultado.unidadMedida)}
-                  {" · "}Recibido pendiente de registrar en Siesa {formatCantidad(fila.recibidaSinConciliar, resultado.unidadMedida)}
-                </p>
-                <p>{fila.fechaDisponibilidad
-                  ? `Disponible estimado el ${fila.fechaDisponibilidad} · ${fila.evidenciaFecha}`
-                  : "Fecha de disponibilidad por confirmar"}</p>
-                {fila.etaPuerto && <p>ETA puerto {new Date(fila.etaPuerto).toLocaleDateString("es-CO", { timeZone: "UTC" })} · {fila.fuenteEta}</p>}
-                <p>Actualizado {new Date(fila.actualizadoEn).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</p>
-              </div>
-            )) : <p className="text-xs">Sin ingresos pendientes registrados para este producto.</p>}
+            {resultado.ingresosImportacion?.length ? (
+              resultado.ingresosImportacion.map((fila) => (
+                <div key={fila.loteId + fila.itemId} className="rounded-md bg-white/70 p-2 text-xs">
+                  <p className="font-semibold">
+                    {fila.orden} · {fila.embarque}
+                  </p>
+                  <p>
+                    Por recibir {formatCantidad(fila.porRecibir, resultado.unidadMedida)}
+                    {" · "}Recibido pendiente de registrar en Siesa{" "}
+                    {formatCantidad(fila.recibidaSinConciliar, resultado.unidadMedida)}
+                  </p>
+                  <p>
+                    {fila.fechaDisponibilidad
+                      ? `Disponible estimado el ${fila.fechaDisponibilidad} · ${fila.evidenciaFecha}`
+                      : "Fecha de disponibilidad por confirmar"}
+                  </p>
+                  {fila.etaPuerto && (
+                    <p>
+                      ETA puerto{" "}
+                      {new Date(fila.etaPuerto).toLocaleDateString("es-CO", { timeZone: "UTC" })} ·{" "}
+                      {fila.fuenteEta}
+                    </p>
+                  )}
+                  <p>
+                    Actualizado{" "}
+                    {new Date(fila.actualizadoEn).toLocaleString("es-CO", {
+                      timeZone: "America/Bogota",
+                    })}
+                  </p>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs">Sin ingresos pendientes registrados para este producto.</p>
+            )}
           </section>
 
           {resultado.necesidadesCompra.length > 0 && (

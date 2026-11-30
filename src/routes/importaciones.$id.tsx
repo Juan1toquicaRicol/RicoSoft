@@ -1,4 +1,7 @@
-import { AsignacionesEmbarque, VincularItemSiesa } from "@/components/importaciones/asignaciones-embarque";
+import {
+  AsignacionesEmbarque,
+  VincularItemSiesa,
+} from "@/components/importaciones/asignaciones-embarque";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -648,9 +651,15 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   <TableRow key={item.id}>
                     <TableCell className="px-4 py-2.5">
                       {item.descripcion}
-                      {puedeCrear && orden.estado !== "Anulada" && !item.itemRowId && item.unidadMedida && (
-                        <VincularItemSiesa item={item} onGuardado={() => refresh({ silencioso: true })} />
-                      )}
+                      {puedeCrear &&
+                        orden.estado !== "Anulada" &&
+                        !item.itemRowId &&
+                        item.unidadMedida && (
+                          <VincularItemSiesa
+                            item={item}
+                            onGuardado={() => refresh({ silencioso: true })}
+                          />
+                        )}
                     </TableCell>
                     <TableCell className="px-4 py-2.5 text-slate-500">
                       {item.referenciaProveedor ?? "—"}

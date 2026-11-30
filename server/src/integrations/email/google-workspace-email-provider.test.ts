@@ -256,7 +256,9 @@ it("filtra por ID de etiqueta incluso sin cursor y descarta mensajes que pierden
   try {
     usersMessagesList.mockResolvedValue({ data: { messages: [{ id: "uno" }] } });
     usersMessagesGet.mockResolvedValue({ data: { ...mensajeGmailFalso(), labelIds: ["INBOX"] } });
-    const respuesta = await new GoogleWorkspaceEmailProvider("importaciones@ricol.com.co").listNewMessages("1700000000000", 25, { etiqueta: "Label_qa" });
+    const respuesta = await new GoogleWorkspaceEmailProvider(
+      "importaciones@ricol.com.co",
+    ).listNewMessages("1700000000000", 25, { etiqueta: "Label_qa" });
     expect(usersMessagesList).toHaveBeenCalledWith(
       expect.objectContaining({ labelIds: ["Label_qa"], q: undefined }),
     );
@@ -264,7 +266,9 @@ it("filtra por ID de etiqueta incluso sin cursor y descarta mensajes que pierden
     usersMessagesGet.mockResolvedValue({
       data: { ...mensajeGmailFalso(), labelIds: ["Label_qa"] },
     });
-    const incluido = await new GoogleWorkspaceEmailProvider("importaciones@ricol.com.co").listNewMessages(null, 25, { etiqueta: "Label_qa" });
+    const incluido = await new GoogleWorkspaceEmailProvider(
+      "importaciones@ricol.com.co",
+    ).listNewMessages(null, 25, { etiqueta: "Label_qa" });
     expect(incluido.messages).toHaveLength(1);
   } finally {
     vi.unstubAllEnvs();
@@ -277,13 +281,18 @@ it("propaga la cancelación al transporte de listado y de adjuntos", async () =>
     const provider = new GoogleWorkspaceEmailProvider("logistica@ricol.com.co");
     const { signal } = new AbortController();
     usersMessagesList.mockResolvedValue({ data: { messages: [{ id: "uno" }] } });
-    usersMessagesGet.mockResolvedValue({ data: { ...mensajeGmailFalso(), labelIds: ["Label_qa"] } });
+    usersMessagesGet.mockResolvedValue({
+      data: { ...mensajeGmailFalso(), labelIds: ["Label_qa"] },
+    });
     await provider.listNewMessages(null, 1, { etiqueta: "Label_qa", signal });
     expect(usersMessagesList).toHaveBeenLastCalledWith(expect.anything(), { signal, retry: false });
     expect(usersMessagesGet).toHaveBeenLastCalledWith(expect.anything(), { signal, retry: false });
     usersMessagesAttachmentsGet.mockResolvedValueOnce({ data: { data: base64Url("archivo") } });
     await provider.getAttachmentContent("uno", "adjunto", signal);
-    expect(usersMessagesAttachmentsGet).toHaveBeenLastCalledWith(expect.anything(), { signal, retry: false });
+    expect(usersMessagesAttachmentsGet).toHaveBeenLastCalledWith(expect.anything(), {
+      signal,
+      retry: false,
+    });
   } finally {
     vi.unstubAllEnvs();
   }

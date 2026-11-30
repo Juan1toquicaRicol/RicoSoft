@@ -175,7 +175,6 @@ export function useDocumentosComerciales(params: {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipo, search, estado, incluirCompromiso, page, pageSize]);
 
   useEffect(() => {

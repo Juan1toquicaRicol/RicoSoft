@@ -33,8 +33,9 @@ export async function vincularOrdenCorreo(
   },
 ): Promise<void> {
   const { correoId, tenantId, proveedorId, ordenId, usuarioId, excepcionId } = datos;
-  const ordenVigente = await bloquearOrdenVigente(tx, tenantId, ordenId)
-    && await tx.ordenCompraIntl.count({ where: { id: ordenId, tenantId, proveedorId } });
+  const ordenVigente =
+    (await bloquearOrdenVigente(tx, tenantId, ordenId)) &&
+    (await tx.ordenCompraIntl.count({ where: { id: ordenId, tenantId, proveedorId } }));
   if (ordenVigente !== 1) {
     throw new ConflictoVinculoCorreo(
       "La orden ya no está disponible para vincular. Actualiza la Bandeja.",
@@ -50,8 +51,14 @@ export async function vincularOrdenCorreo(
       estadoProcesamiento: "REQUIERE_REVISION",
       proveedor: { activo: true, tenantId },
     },
-    data: { ordenCompraId: ordenId, estadoProcesamiento: "PENDIENTE", ultimoError: null,
-      ...(tenantId === process.env.IMPORTACIONES_SISTEMAS_TENANT_ID ? { reprocesoHistorico: true } : {}) },
+    data: {
+      ordenCompraId: ordenId,
+      estadoProcesamiento: "PENDIENTE",
+      ultimoError: null,
+      ...(tenantId === process.env.IMPORTACIONES_SISTEMAS_TENANT_ID
+        ? { reprocesoHistorico: true }
+        : {}),
+    },
   });
   if (vinculado.count !== 1) {
     throw new ConflictoVinculoCorreo(
