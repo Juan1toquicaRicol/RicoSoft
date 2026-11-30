@@ -155,6 +155,8 @@ describe.skipIf(!RUN)("Bandeja — búsqueda y paginación de la lista (BD real)
     });
     await prisma.importacionCorreo.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.ordenCompraIntl.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    // El login deja filas de auditoría que referencian al tenant.
+    await prisma.auditoria.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.proveedor.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.user.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.rol.deleteMany({ where: { tenantId: { in: tenantIds } } });
