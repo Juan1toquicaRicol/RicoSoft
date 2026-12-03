@@ -9,6 +9,8 @@ import {
   calcularResumenCartera,
   DIAS_ALERTA_POR_VENCER,
 } from "../../domain/creditos/clasificacion";
+import { construirDocumentosCartera } from "../../domain/creditos/documentos-cartera";
+import type { SaldoAbiertoSiesa } from "../integraciones-siesa/siesa-financiero.service";
 
 const ESTADOS_VALIDOS = ["Al día", "Por vencer", "Vencido", "Paz y Salvo"];
 const ESTADOS_FILTRO_VALIDOS = [...ESTADOS_VALIDOS, "Todos"];
@@ -205,6 +207,8 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
       alDia: number;
       proximoVencimiento: Date;
       diasMora: number;
+      /** Saldos abiertos del cliente, para el detalle documento por documento. */
+      saldos: SaldoAbiertoSiesa[];
     }
     const porCliente = new Map<string, ClienteAgregado>();
     for (const s of saldos) {
@@ -221,8 +225,10 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
           alDia: c.alDia,
           proximoVencimiento: s.vence,
           diasMora: c.diasMora,
+          saldos: [s],
         });
       } else {
+        actual.saldos.push(s);
         actual.saldo += s.saldo;
         actual.vencido += c.vencido;
         actual.porVencer += c.porVencer;
@@ -250,6 +256,9 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
 
     const total = clientes.length;
     const pagina = clientes.slice((page - 1) * pageSize, page * pageSize);
+    // `documentos`: detalle factura por factura del "Desglose de cartera".
+    // Solo para los clientes de la página (nunca la cartera completa) y
+    // armado con los saldos ya leídos arriba: no hay consulta extra a Siesa.
     const items = pagina.map((c) => ({
       cliente: c.cliente,
       nit: c.nit,
@@ -260,6 +269,7 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
       diasMora: c.diasMora,
       vence: c.proximoVencimiento,
       estado: c.estado,
+      documentos: construirDocumentosCartera(c.saldos),
     }));
 
     return res.json({
@@ -560,10 +570,10 @@ export const obtenerCarteraCliente = async (req: AuthenticatedRequest, res: Resp
       })),
     );
 
-    const items = saldos.map((s) => {
-      const c = clasificarMonto(s.saldo, s.vence, null);
-      return { saldo: s.saldo, vence: s.vence, diasMora: c.diasMora, estado: c.estado };
-    });
+    // Mismos campos de antes (saldo, vence, diasMora, estado) + identificación
+    // del documento (tipo, prefijo, consecutivo, cuota, fecha), ordenados
+    // del vencimiento más antiguo al más reciente.
+    const items = construirDocumentosCartera(saldos);
 
     return res.json({ disponible: true, items, resumen });
   } catch (error) {

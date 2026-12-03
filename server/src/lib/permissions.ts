@@ -68,6 +68,10 @@ export const PERMISOS_SISTEMA = {
   CREDITOS_VER: "creditos.ver",
   CREDITOS_GESTIONAR: "creditos.gestionar",
   CREDITOS_ELIMINAR: "creditos.eliminar",
+  // Conciliación bancaria de cartera (copia de trabajo de la cartera de SIESA).
+  // Exige además creditos.ver (ver la sección "creditos_conciliacion" en
+  // catalogo-permisos.ts): sin ver no se puede operar.
+  CREDITOS_CONCILIAR: "creditos.conciliar",
   EMPLEADOS_VER: "empleados.ver",
   EMPLEADOS_CREAR: "empleados.crear",
   EMPLEADOS_EDITAR_SALARIO: "empleados.editar_salario",

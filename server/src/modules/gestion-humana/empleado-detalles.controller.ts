@@ -142,7 +142,14 @@ function puedeVerDocumentos(req: AuthenticatedRequest): boolean {
 
 function borrarArchivoSilencioso(ruta: string | undefined | null) {
   if (!ruta) return;
-  fs.unlink(ruta, () => {});
+  // Síncrono a propósito: con fs.unlink asíncrono la respuesta salía mientras el
+  // archivo seguía en disco (carrera observada en CI). Mejor esfuerzo: si ya no
+  // existe, no hay nada que limpiar.
+  try {
+    fs.unlinkSync(ruta);
+  } catch {
+    /* ya no existe */
+  }
 }
 
 /** Ruta absoluta dentro de la carpeta privada, o null si intentara salirse de ella. */

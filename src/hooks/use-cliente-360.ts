@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { fetchAuth } from "@/lib/session";
+import type { DocumentoCarteraSiesa } from "@/hooks/use-creditos";
 
 /** Ficha 360 del cliente — cada hook consulta SOLO cuando se le pide
  * explícitamente (nunca en un useEffect automático), para que abrir la
@@ -250,12 +251,8 @@ export function useDetalleRemision() {
   return { consultar, loading, error };
 }
 
-export interface ItemCarteraCliente {
-  saldo: number;
-  vence: string;
-  diasMora: number;
-  estado: string;
-}
+/** Un documento abierto de cartera del cliente (mismo contrato que Créditos > Cartera Siesa). */
+export type ItemCarteraCliente = DocumentoCarteraSiesa;
 
 export interface RespuestaCarteraCliente {
   disponible: boolean;

@@ -82,7 +82,22 @@ export const CATALOGO_MODULOS: ModuloDef[] = [
   {
     clave: "creditos",
     nombre: "Créditos de Clientes",
-    secciones: [{ clave: "creditos", nombre: "Créditos", prefijo: "creditos" }],
+    secciones: [
+      { clave: "creditos", nombre: "Créditos", prefijo: "creditos" },
+      {
+        // Permiso del prefijo "creditos" (creditos.conciliar) que SÍ exige
+        // creditos.ver, sin tocar el comportamiento de las rutas actuales de
+        // Créditos: la sección "creditos" de arriba sigue sin `exigeVer`. Mismo
+        // patrón que "proformas_aceptacion": las secciones con `sufijos` se
+        // resuelven primero.
+        clave: "creditos_conciliacion",
+        nombre: "Conciliación bancaria",
+        prefijo: "creditos",
+        sufijos: ["conciliar"],
+        exigeVer: true,
+        verDe: "creditos.ver",
+      },
+    ],
   },
   {
     clave: "facturacion",

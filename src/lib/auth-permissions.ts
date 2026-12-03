@@ -102,6 +102,7 @@ export const PERMISOS_SISTEMA = {
   CREDITOS_VER: "creditos.ver",
   CREDITOS_GESTIONAR: "creditos.gestionar",
   CREDITOS_ELIMINAR: "creditos.eliminar",
+  CREDITOS_CONCILIAR: "creditos.conciliar",
 
   // Módulo Gestión Humana
   EMPLEADOS_VER: "empleados.ver",
@@ -635,6 +636,13 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
     modulo: "Créditos",
     nombre: "Eliminar créditos",
     descripcion: "Permite eliminar un crédito de cliente registrado.",
+  },
+  {
+    id: PERMISOS_SISTEMA.CREDITOS_CONCILIAR,
+    modulo: "Créditos",
+    nombre: "Conciliar cartera con extractos bancarios",
+    descripcion:
+      "Permite sincronizar la copia de trabajo de la cartera de clientes desde SIESA y operar la conciliación bancaria. Requiere también ver créditos.",
   },
 
   // Gestión Humana
