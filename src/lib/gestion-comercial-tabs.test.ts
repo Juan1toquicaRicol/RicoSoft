@@ -9,15 +9,21 @@ const con =
 const valores = (visibles: ReturnType<typeof tabsVisibles>) => visibles.map((t) => t.value);
 
 describe("pestañas de Gestión Comercial", () => {
-  it("solo existe la pestaña Proformas y exige proformas.ver", () => {
-    const conProformas = tabsVisibles(con(PERMISOS_SISTEMA.PROFORMAS_VER));
-    expect(valores(conProformas)).toEqual(["proforma"]);
-    expect(conProformas.map((t) => t.label)).toEqual(["Proformas"]);
-
-    const sinProformas = tabsVisibles(
-      con(PERMISOS_SISTEMA.COTIZACIONES_VER, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
+  it("existen Proformas y Pedidos, cada una con su permiso", () => {
+    const ambas = tabsVisibles(
+      con(PERMISOS_SISTEMA.PROFORMAS_VER, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
     );
-    expect(valores(sinProformas)).toEqual([]);
+    expect(valores(ambas)).toEqual(["proforma", "pedido"]);
+    expect(ambas.map((t) => t.label)).toEqual(["Proformas", "Pedidos"]);
+
+    expect(valores(tabsVisibles(con(PERMISOS_SISTEMA.PROFORMAS_VER)))).toEqual(["proforma"]);
+    expect(valores(tabsVisibles(con(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER)))).toEqual([
+      "pedido",
+    ]);
+  });
+
+  it("sin proformas.ver ni pedidos_comerciales.ver no hay pestañas (cotizaciones ya no existe)", () => {
+    expect(valores(tabsVisibles(con(PERMISOS_SISTEMA.COTIZACIONES_VER)))).toEqual([]);
   });
 
   it("?tab= (URL) se interpreta; valores desconocidos se ignoran", () => {
@@ -27,11 +33,14 @@ describe("pestañas de Gestión Comercial", () => {
     expect(tabDesdeUrl(undefined)).toBeUndefined();
   });
 
-  it("un enlace a una pestaña que ya no existe (?tab=pedidos, cotizaciones, todos) cae a 'proforma'", () => {
-    const visibles = tabsVisibles(con(PERMISOS_SISTEMA.PROFORMAS_VER));
-    expect(tabEfectiva("pedido", visibles)).toBe("proforma");
-    expect(tabEfectiva("cotizacion", visibles)).toBe("proforma");
-    expect(tabEfectiva("todos", visibles)).toBe("proforma");
-    expect(tabEfectiva("proforma", visibles)).toBe("proforma");
+  it("una pestaña no visible cae a la primera visible", () => {
+    const soloProformas = tabsVisibles(con(PERMISOS_SISTEMA.PROFORMAS_VER));
+    expect(tabEfectiva("pedido", soloProformas)).toBe("proforma");
+    expect(tabEfectiva("cotizacion", soloProformas)).toBe("proforma");
+    expect(tabEfectiva("todos", soloProformas)).toBe("proforma");
+
+    const soloPedidos = tabsVisibles(con(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER));
+    expect(tabEfectiva("proforma", soloPedidos)).toBe("pedido");
+    expect(tabEfectiva("pedido", soloPedidos)).toBe("pedido");
   });
 });

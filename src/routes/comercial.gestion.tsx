@@ -32,11 +32,13 @@ import { estadoBandejaPedido } from "@/lib/estado-pedido-bandeja";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 
-// Basta con VER de UNA de las 3 secciones que agrega esta bandeja
-// (Cotizaciones, Proformas, Pedidos comerciales) — cada sección se filtra
-// aparte más abajo, tanto en las pestañas visibles como en lo que devuelve
-// el backend (ver documentos.controller.ts).
-const PERMISOS_SECCION_COMERCIAL = [PERMISOS_SISTEMA.PROFORMAS_VER];
+// Basta con VER de UNA de las secciones que agrega esta bandeja (Proformas,
+// Pedidos comerciales) — cada sección se filtra aparte más abajo, tanto en las
+// pestañas visibles como en lo que devuelve el backend (ver documentos.controller.ts).
+const PERMISOS_SECCION_COMERCIAL = [
+  PERMISOS_SISTEMA.PROFORMAS_VER,
+  PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER,
+];
 
 export const Route = createFileRoute("/comercial/gestion")({
   beforeLoad: requireAnyPermisoGuard(PERMISOS_SECCION_COMERCIAL),
@@ -50,7 +52,7 @@ export const Route = createFileRoute("/comercial/gestion")({
       { title: "Gestión Comercial | RicoSoft" },
       {
         name: "description",
-        content: "Bandeja de Proformas.",
+        content: "Bandeja de Proformas y Pedidos comerciales.",
       },
     ],
   }),
@@ -217,13 +219,13 @@ function GestionComercial() {
   const [tab, setTab] = useState<TabGestion>(tabDesdeUrl(tabUrl) ?? "proforma");
 
   // Si el tab activo deja de ser válido para este usuario (p. ej. un enlace
-  // ?tab=pedidos sin pedidos_comerciales.ver) se cae de vuelta a "proforma".
+  // ?tab=pedidos sin pedidos_comerciales.ver) se cae a la primera pestaña visible.
   const tabEfectivo = tabEfectiva(tab, tabsVisibles);
 
   return (
     <AppShell
       title="Gestión Comercial"
-      description="Proformas comerciales."
+      description="Proformas y Pedidos comerciales."
       actions={<NuevoDocumentoMenu />}
     >
       <div className="flex flex-wrap gap-1">
