@@ -40,7 +40,7 @@ import {
 /** Defaults de ConfiguracionComercial cuando el tenant todavía no configuró
  * nada — mismos valores que el default de la columna en Prisma, mismo
  * patrón que UMBRALES_*_DEFECTO en inventario.controller.ts. */
-const RETENCIONES_DEFECTO = {
+export const RETENCIONES_DEFECTO = {
   retencionFuentePct: 2.5,
   retencionIvaPct: 15,
   retencionIcaPct: 0.7,

@@ -19,11 +19,25 @@ import {
 } from "./pedidos-consecutivo";
 import { ESTADO_PROFORMA, puedeCrearPedidoDesdeProforma } from "../proformas/proformas-estados";
 import {
+  avanzarContadorProforma,
+  siguienteNumeroProforma,
+} from "../proformas/proformas-consecutivo";
+import {
   obtenerCompromisoInventarioPedidos,
   SiesaConsultaError,
   SiesaNoConfiguradoError,
 } from "./pedidos-compromiso.service";
 import { obtenerEstadoPedidoUnoee } from "./pedidos-estado-unoee.service";
+import { obtenerDespachoPedido } from "./pedidos-despacho.service";
+import { leerAplicaRetencionesCliente, leerCotizacionOrigenPdv } from "./pedidos-siesa.service";
+import { leerLineasPdv } from "./pedidos-estado-unoee.service";
+import { editarProformaPedidoSchema } from "./comercial.schemas";
+import {
+  cantidadesAFacturar,
+  cantidadesRemisionadas,
+  retencionesDeCliente,
+} from "./pedidos-proforma";
+import { RETENCIONES_DEFECTO } from "../proformas/proformas.controller";
 import { adjuntarActores } from "../../lib/auditoria-usuarios";
 import { construirSeguimiento, ENTIDAD_AUDITORIA_PEDIDO } from "./pedidos-seguimiento";
 
@@ -209,6 +223,366 @@ export const obtenerPedido = async (req: AuthenticatedRequest, res: Response) =>
     return res.status(404).json({ message: "Pedido no encontrado." });
   }
   return res.json(serializarPedido(pedido));
+};
+
+class PedidoYaTieneProformaError extends Error {}
+
+/**
+ * POST /comercial/pedidos/:id/proforma — crea la proforma de un pedido que no
+ * tiene (p. ej. uno sincronizado desde el CRM) con sus datos e ítems, en estado
+ * PEDIDO_CREADO, y la vincula al pedido. Si el pedido está vinculado a Siesa se
+ * toma de allí el número de cotización del CRM; si Siesa no responde no se crea
+ * nada, para no dejar la proforma sin ese dato.
+ */
+export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = idParamSchema.safeParse(req.params);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+
+  const pedido = await prisma.pedidoComercial.findFirst({
+    where: { id: parseo.data.id, tenantId },
+    include: { items: { orderBy: { orden: "asc" } } },
+  });
+  if (!pedido) return res.status(404).json({ message: "Pedido no encontrado." });
+  if (pedido.proformaId) {
+    return res.status(409).json({ message: "Este pedido ya tiene una proforma." });
+  }
+
+  const ciaId = await resolverCiaSiesa(tenantId);
+  if (!ciaId) {
+    return res.status(400).json({
+      message: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+
+  let datosSiesa;
+  try {
+    datosSiesa = await Promise.all([
+      leerAplicaRetencionesCliente(ciaId, pedido.clienteRowId),
+      pedido.erpRowId !== null
+        ? leerCotizacionOrigenPdv(ciaId, pedido.erpRowId)
+        : Promise.resolve(null),
+      pedido.erpRowId !== null ? leerLineasPdv(ciaId, pedido.erpRowId) : Promise.resolve(null),
+    ]);
+  } catch (error) {
+    console.error("Error leyendo el pedido en Siesa para crear la proforma:", error);
+    return res.status(502).json({
+      message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+  const [aplicaPorClase, cotizacionNumero, lineasSiesa] = datosSiesa;
+
+  const remisionadas =
+    lineasSiesa === null
+      ? null
+      : cantidadesRemisionadas(
+          pedido.items,
+          lineasSiesa.map((l) => ({
+            itemRowId: l.item.itemRowId,
+            cantidadRemisionada: l.item.cantidadRemisionada,
+          })),
+        );
+  if (lineasSiesa !== null && remisionadas === null) {
+    return res.status(409).json({
+      message:
+        "Las líneas del pedido no coinciden con las de Siesa. Revísalo antes de crear la proforma.",
+    });
+  }
+  const cantidades = cantidadesAFacturar(
+    pedido.items.map((it) => Number(it.cantidad)),
+    remisionadas,
+  );
+  const itemsProforma = pedido.items
+    .map((it, i) => ({ it, cantidad: cantidades[i] }))
+    .filter((x) => x.cantidad > 0);
+  if (itemsProforma.length === 0) {
+    return res.status(409).json({ message: "El pedido no tiene cantidades para facturar." });
+  }
+
+  const config = await prisma.configuracionComercial.findFirst({
+    where: { tenantId },
+    select: { retencionFuentePct: true, retencionIvaPct: true, retencionIcaPct: true },
+  });
+  const retenciones = retencionesDeCliente(
+    aplicaPorClase,
+    config
+      ? {
+          retencionFuentePct: Number(config.retencionFuentePct),
+          retencionIvaPct: Number(config.retencionIvaPct),
+          retencionIcaPct: Number(config.retencionIcaPct),
+        }
+      : RETENCIONES_DEFECTO,
+  );
+
+  const crearEnTransaccion = () =>
+    prisma.$transaction(async (tx) => {
+      const numero = await siguienteNumeroProforma(tx, tenantId);
+      const proforma = await tx.proforma.create({
+        data: {
+          tenantId,
+          numero,
+          clienteRowId: pedido.clienteRowId,
+          clienteNombre: pedido.clienteNombre,
+          clienteNit: pedido.clienteNit,
+          vendedorNombre: pedido.vendedorNombre,
+          moneda: pedido.moneda,
+          observaciones: pedido.observaciones,
+          estado: ESTADO_PROFORMA.PEDIDO_CREADO,
+          cotizacionOrigen: cotizacionNumero ? "siesa" : null,
+          cotizacionNumero,
+          erpDocumentoNumero: pedido.erpNumero,
+          ...retenciones,
+          creadoPorId: req.user!.id,
+          creadoPorNombre: req.user!.nombre,
+          items: {
+            create: itemsProforma.map(({ it, cantidad }, orden) => ({
+              orden,
+              itemRowId: it.itemRowId,
+              referencia: it.referencia,
+              descripcion: it.descripcion,
+              bodegaRowId: it.bodegaRowId,
+              bodega: it.bodega,
+              unidadMedida: it.unidadMedida,
+              cantidad,
+              precioUnitario: it.precioUnitario,
+              descuentoPct: it.descuentoPct,
+              ivaPct: it.ivaPct,
+            })),
+          },
+        },
+        select: { id: true, numero: true },
+      });
+
+      // Solo si el pedido sigue sin proforma: cierra la carrera con otra petición igual.
+      const { count } = await tx.pedidoComercial.updateMany({
+        where: { id: pedido.id, tenantId, proformaId: null },
+        data: { proformaId: proforma.id },
+      });
+      if (count === 0) throw new PedidoYaTieneProformaError();
+
+      await avanzarContadorProforma(tx, tenantId, numero);
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "PROFORMA_CREADA_DESDE_PEDIDO",
+          detalle: `${req.user!.nombre} creó la proforma ${proforma.numero} desde el pedido ${formatearNumeroPedido(pedido.numero)}.`,
+          entidadTipo: "Proforma",
+          entidadId: proforma.id,
+        },
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "PEDIDO_COMERCIAL_PROFORMA_VINCULADA",
+          detalle: `${req.user!.nombre} vinculó el pedido ${formatearNumeroPedido(pedido.numero)} con la proforma ${proforma.numero}.`,
+          entidadTipo: "PedidoComercial",
+          entidadId: pedido.id,
+          datosNuevos: JSON.stringify({ proformaId: proforma.id, proformaNumero: proforma.numero }),
+        },
+      });
+      return proforma;
+    });
+
+  try {
+    // El número es automático: si otra creación tomó el mismo, se reintenta con el máximo actualizado.
+    let creada;
+    for (let intento = 1; ; intento++) {
+      try {
+        creada = await crearEnTransaccion();
+        break;
+      } catch (error) {
+        if (intento < MAX_INTENTOS_CONSECUTIVO_PEDIDO && esViolacionUnicidad(error, "Proforma")) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return res.status(201).json({ id: creada.id, numero: creada.numero });
+  } catch (error) {
+    if (error instanceof PedidoYaTieneProformaError) {
+      return res.status(409).json({ message: "Este pedido ya tiene una proforma." });
+    }
+    throw error;
+  }
+};
+
+/**
+ * PATCH /comercial/pedidos/:id/proforma — edita la proforma creada desde este
+ * pedido: sus retenciones y la cantidad de sus ítems. El pedido no cambia: la
+ * proforma guarda su propia copia, igual que al crearla.
+ */
+export const editarProformaDePedido = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseoParams = idParamSchema.safeParse(req.params);
+  if (!parseoParams.success) {
+    return res
+      .status(400)
+      .json({ message: parseoParams.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const parseo = editarProformaPedidoSchema.safeParse(req.body ?? {});
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const { retenciones, items } = parseo.data;
+
+  const pedido = await prisma.pedidoComercial.findFirst({
+    where: { id: parseoParams.data.id, tenantId },
+    select: { id: true, proformaId: true },
+  });
+  if (!pedido) return res.status(404).json({ message: "Pedido no encontrado." });
+  if (!pedido.proformaId)
+    return res.status(404).json({ message: "Este pedido no tiene proforma." });
+
+  const creadaDesdePedido = await prisma.auditoria.findFirst({
+    where: {
+      tenantId,
+      accion: "PROFORMA_CREADA_DESDE_PEDIDO",
+      entidadTipo: "Proforma",
+      entidadId: pedido.proformaId,
+    },
+    select: { id: true },
+  });
+  if (!creadaDesdePedido) {
+    return res.status(409).json({
+      message: "Esta proforma no se creó desde el pedido, así que no se edita desde aquí.",
+    });
+  }
+
+  const proforma = await prisma.proforma.findFirst({
+    where: { id: pedido.proformaId, tenantId },
+    select: { id: true, numero: true, estado: true },
+  });
+  if (!proforma) return res.status(404).json({ message: "Proforma no encontrada." });
+  if (proforma.estado === ESTADO_PROFORMA.ANULADA) {
+    return res.status(409).json({ message: "La proforma está anulada y no admite cambios." });
+  }
+
+  if (items) {
+    const ids = [...new Set(items.map((i) => i.id))];
+    const existentes = await prisma.proformaItem.count({
+      where: { proformaId: proforma.id, id: { in: ids } },
+    });
+    if (existentes !== ids.length) {
+      return res.status(400).json({ message: "Hay ítems que no pertenecen a esta proforma." });
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (retenciones) {
+      await tx.proforma.update({ where: { id: proforma.id }, data: retenciones });
+    }
+    for (const it of items ?? []) {
+      await tx.proformaItem.updateMany({
+        where: { id: it.id, proformaId: proforma.id },
+        data: { cantidad: it.cantidad },
+      });
+    }
+    const detalle = `${req.user!.nombre} editó la proforma ${proforma.numero} creada desde el pedido.`;
+    await tx.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: "PROFORMA_EDITADA_DESDE_PEDIDO",
+        detalle,
+        entidadTipo: "Proforma",
+        entidadId: proforma.id,
+        datosNuevos: JSON.stringify({ retenciones, items }),
+      },
+    });
+    await tx.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: "PEDIDO_COMERCIAL_PROFORMA_EDITADA",
+        detalle,
+        entidadTipo: "PedidoComercial",
+        entidadId: pedido.id,
+      },
+    });
+  });
+
+  return res.json({ id: proforma.id, numero: proforma.numero });
+};
+
+/**
+ * DELETE /comercial/pedidos/:id/proforma — elimina la proforma creada desde este
+ * pedido (ver crearProformaDesdePedido) y desvincula el pedido, que no se toca.
+ * Solo aplica a proformas creadas desde un pedido: las que dieron origen a un
+ * pedido por el flujo de proformas siguen usando el borrado de proformas.
+ */
+export const eliminarProformaDePedido = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = idParamSchema.safeParse(req.params);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+
+  const pedido = await prisma.pedidoComercial.findFirst({
+    where: { id: parseo.data.id, tenantId },
+    select: { id: true, numero: true, proformaId: true },
+  });
+  if (!pedido) return res.status(404).json({ message: "Pedido no encontrado." });
+  if (!pedido.proformaId)
+    return res.status(404).json({ message: "Este pedido no tiene proforma." });
+
+  const creadaDesdePedido = await prisma.auditoria.findFirst({
+    where: {
+      tenantId,
+      accion: "PROFORMA_CREADA_DESDE_PEDIDO",
+      entidadTipo: "Proforma",
+      entidadId: pedido.proformaId,
+    },
+    select: { id: true },
+  });
+  if (!creadaDesdePedido) {
+    return res.status(409).json({
+      message: "Esta proforma no se creó desde el pedido, así que no se puede eliminar desde aquí.",
+    });
+  }
+
+  const proforma = await prisma.proforma.findFirst({
+    where: { id: pedido.proformaId, tenantId },
+    select: { id: true, numero: true },
+  });
+  if (!proforma) return res.status(404).json({ message: "Proforma no encontrada." });
+
+  await prisma.$transaction([
+    prisma.pedidoComercial.updateMany({
+      where: { id: pedido.id, tenantId, proformaId: proforma.id },
+      data: { proformaId: null },
+    }),
+    prisma.proformaItem.deleteMany({ where: { proformaId: proforma.id } }),
+    prisma.proforma.delete({ where: { id: proforma.id } }),
+    prisma.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: "PROFORMA_ELIMINADA_DESDE_PEDIDO",
+        detalle: `${req.user!.nombre} eliminó la proforma ${proforma.numero} creada desde el pedido ${formatearNumeroPedido(pedido.numero)}.`,
+        entidadTipo: "Proforma",
+        entidadId: proforma.id,
+      },
+    }),
+    prisma.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: "PEDIDO_COMERCIAL_PROFORMA_DESVINCULADA",
+        detalle: `${req.user!.nombre} desvinculó la proforma ${proforma.numero} del pedido ${formatearNumeroPedido(pedido.numero)}.`,
+        entidadTipo: "PedidoComercial",
+        entidadId: pedido.id,
+        datosAnteriores: JSON.stringify({
+          proformaId: proforma.id,
+          proformaNumero: proforma.numero,
+        }),
+      },
+    }),
+  ]);
+  return res.status(204).send();
 };
 
 /**
@@ -426,6 +800,31 @@ export const obtenerEstadoPedidoUnoeeHandler = async (req: AuthenticatedRequest,
     }
     if (error instanceof SiesaConsultaError) {
       console.error("Error consultando el estado UnoEE del pedido en Siesa:", error.causa);
+      return res.status(502).json({
+        message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+      });
+    }
+    throw error;
+  }
+};
+
+/** GET /comercial/pedidos/:id/despacho — remisiones y factura del pedido (solo lectura de Siesa). */
+export const obtenerDespachoPedidoHandler = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = idParamSchema.safeParse(req.params);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  try {
+    const dto = await obtenerDespachoPedido(tenantId, parseo.data.id);
+    if (!dto) return res.status(404).json({ message: "Pedido no encontrado." });
+    return res.json(dto);
+  } catch (error) {
+    if (error instanceof SiesaNoConfiguradoError) {
+      return res.status(400).json({ message: error.message });
+    }
+    if (error instanceof SiesaConsultaError) {
+      console.error("Error consultando el despacho del pedido en Siesa:", error.causa);
       return res.status(502).json({
         message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
       });

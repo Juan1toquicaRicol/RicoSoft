@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { listarDocumentosSchema } from "./comercial.schemas";
+import { compararPorConsecutivoErpDesc } from "./documentos-orden";
 import { formatearNumeroCotizacion, formatearNumeroPedido } from "./cotizaciones.controller";
 import {
   obtenerCompromisoInventarioPedidos,
@@ -180,7 +181,11 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
     }
   }
 
-  documentos.sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+  documentos.sort(
+    tipo === "pedido"
+      ? compararPorConsecutivoErpDesc
+      : (a, b) => b.fecha.getTime() - a.fecha.getTime(),
+  );
   const total = documentos.length;
   const paginados = documentos.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
 

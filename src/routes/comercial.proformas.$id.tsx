@@ -42,6 +42,10 @@ import {
 } from "./comercial.proformas.$id.logic";
 
 export const Route = createFileRoute("/comercial/proformas/$id")({
+  // Pedido desde el que se abrió la proforma: Volver regresa a ese pedido.
+  validateSearch: (search: Record<string, unknown>): { desdePedido?: string } => ({
+    desdePedido: typeof search.desdePedido === "string" ? search.desdePedido : undefined,
+  }),
   // Antes esta ruta no tenía guard de frontend: se apoyaba enteramente en
   // que el backend rechazara el fetch. Se agrega el mismo patrón que
   // cotizaciones/$id y pedidos/$id para bloquear también la navegación
@@ -120,6 +124,7 @@ function Campo({
  */
 function ProformaImpresion() {
   const { id } = Route.useParams();
+  const { desdePedido } = Route.useSearch();
   const navigate = useNavigate();
   const { proforma, loading, error, refresh } = useProforma(id);
   const { user } = useSession();
@@ -158,7 +163,11 @@ function ProformaImpresion() {
     try {
       await eliminar(proforma.id);
       toast.success(`Proforma ${proforma.numero} eliminada.`);
-      navigate({ to: "/comercial/gestion" });
+      if (desdePedido) {
+        navigate({ to: "/comercial/pedidos/$id", params: { id: desdePedido } });
+      } else {
+        navigate({ to: "/comercial/gestion" });
+      }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "No fue posible eliminar la proforma.");
     }
@@ -421,11 +430,19 @@ function ProformaImpresion() {
       description="Vista de impresión — misma distribución que la plantilla Factura Proforma"
       actions={
         <>
-          <Link to="/comercial/gestion">
-            <Button size="sm" variant="outline" className="gap-1.5 print:hidden">
-              <ArrowLeft className="h-3.5 w-3.5" /> Volver
-            </Button>
-          </Link>
+          {desdePedido ? (
+            <Link to="/comercial/pedidos/$id" params={{ id: desdePedido }}>
+              <Button size="sm" variant="outline" className="gap-1.5 print:hidden">
+                <ArrowLeft className="h-3.5 w-3.5" /> Volver al pedido
+              </Button>
+            </Link>
+          ) : (
+            <Link to="/comercial/gestion">
+              <Button size="sm" variant="outline" className="gap-1.5 print:hidden">
+                <ArrowLeft className="h-3.5 w-3.5" /> Volver
+              </Button>
+            </Link>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" className="gap-1.5 print:hidden">

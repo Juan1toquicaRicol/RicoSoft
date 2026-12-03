@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchAuth } from "@/lib/session";
 import type { ResultadoSincronizacionCotizaciones } from "@/lib/sincronizacion-cotizaciones";
+import type { ResultadoSincronizacionPedidos } from "@/lib/sincronizacion-pedidos";
 
 export interface ItemComercial {
   id?: string;
@@ -297,6 +298,71 @@ export function useEstadoPedidoUnoee(id: string | null) {
   return { estado, loading, error, refresh };
 }
 
+export interface LineaRemisionDespacho {
+  lineaRowId: number;
+  referencia: string | null;
+  descripcion: string | null;
+  cantidad: number;
+}
+
+export interface RemisionDespacho {
+  remisionRowId: number;
+  numero: string | null;
+  fecha: string;
+  anulada: boolean;
+  factura: {
+    rowId: number;
+    numero: string | null;
+    fechaEmision: string | null;
+    horaEmision: string | null;
+  } | null;
+  cantidadTotal: number;
+  lineas: LineaRemisionDespacho[];
+}
+
+export interface ResumenDespacho {
+  cantidadPedida: number;
+  cantidadRemisionada: number;
+  cantidadPendiente: number;
+  estado: "Sin remisionar" | "Parcialmente remisionado" | "Remisionado completo";
+}
+
+/** "Despacho del pedido": remisiones y factura en Siesa (solo lectura). */
+export interface DespachoPedido {
+  pedidoId: string;
+  /** false = sin documento ERP vinculado. */
+  vinculado: boolean;
+  encontradoEnSiesa: boolean;
+  resumen: ResumenDespacho | null;
+  remisiones: RemisionDespacho[];
+}
+
+export function useDespachoPedido(id: string | null) {
+  const [despacho, setDespacho] = useState<DespachoPedido | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError("");
+    try {
+      setDespacho(await fetchAuth(`/comercial/pedidos/${id}/despacho`));
+    } catch (err: unknown) {
+      setDespacho(null);
+      setError(err instanceof Error ? err.message : "No fue posible consultar Siesa.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { despacho, loading, error, refresh };
+}
+
 /** Evento del seguimiento de un pedido (reconstruido de Auditoria en el servidor). */
 export interface EventoSeguimientoPedido {
   id: string;
@@ -411,6 +477,33 @@ export function useSincronizarCotizacionesSiesa() {
   return { sincronizar, loading, error };
 }
 
+/** POST /comercial/pedidos/siesa/sincronizar (permiso pedidos_comerciales.gestionar). */
+export function useSincronizarPedidosSiesa() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const sincronizar = useCallback(
+    async (params: { desde?: string; guardar: boolean; limite?: number }) => {
+      setLoading(true);
+      setError("");
+      try {
+        return (await fetchAuth("/comercial/pedidos/siesa/sincronizar", {
+          method: "POST",
+          body: JSON.stringify(params),
+        })) as ResultadoSincronizacionPedidos;
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "No fue posible sincronizar con Siesa.");
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  return { sincronizar, loading, error };
+}
+
 export function useAccionesPedido() {
   const accion = useCallback(async (id: string, path: string, observacion?: string) => {
     return fetchAuth(`/comercial/pedidos/${id}/${path}`, {
@@ -423,6 +516,17 @@ export function useAccionesPedido() {
     confirmar: (id: string) => accion(id, "confirmar"),
     marcarListoParaErp: (id: string) => accion(id, "listo-erp"),
     anular: (id: string, observacion?: string) => accion(id, "anular", observacion),
+    /** Crea la proforma del pedido (en PEDIDO_CREADO) y la vincula. */
+    crearProforma: (id: string) => accion(id, "proforma"),
+    /** Edita retenciones y cantidades de la proforma creada desde el pedido. */
+    editarProforma: (id: string, body: unknown) =>
+      fetchAuth(`/comercial/pedidos/${id}/proforma`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    /** Elimina la proforma creada desde el pedido; el pedido se conserva. */
+    eliminarProforma: (id: string) =>
+      fetchAuth(`/comercial/pedidos/${id}/proforma`, { method: "DELETE" }),
     crearDesdeProforma: (proformaId: string) =>
       fetchAuth(`/comercial/proformas/${proformaId}/pedido`, {
         method: "POST",

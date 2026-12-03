@@ -22,6 +22,8 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requireAnyPermisoGuard } from "@/lib/route-guards";
 import { useDocumentosComerciales, type DocumentoBandeja } from "@/hooks/use-comercial";
 import { NuevoDocumentoMenu } from "@/components/nuevo-documento-menu";
+import { SincronizarPedidosSiesa } from "@/components/sincronizar-pedidos-siesa-dialog";
+import { formatearFechaDocumento } from "@/lib/fecha-local";
 import {
   tabDesdeUrl,
   tabEfectiva,
@@ -159,9 +161,21 @@ function BandejaDocumentos({ tipo }: { tipo: DocumentoBandeja["tipo"] | "todos" 
                       <FileText className="h-3 w-3" /> {etiquetaTipo(doc.tipo)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-medium">{doc.numero}</TableCell>
+                  <TableCell className="font-medium">
+                    {/* Pedido vinculado: el número del CRM (PDV) es el principal; el interno queda debajo. */}
+                    {doc.tipo === "pedido" && doc.erp ? (
+                      <>
+                        {doc.erp}
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          {doc.numero}
+                        </span>
+                      </>
+                    ) : (
+                      doc.numero
+                    )}
+                  </TableCell>
                   <TableCell>{doc.cliente}</TableCell>
-                  <TableCell>{new Date(doc.fecha).toLocaleDateString("es-CO")}</TableCell>
+                  <TableCell>{formatearFechaDocumento(doc.fecha)}</TableCell>
                   <TableCell>
                     <EstadoDocumento doc={doc} conSiesa={esBandejaPedidos} />
                   </TableCell>
@@ -217,6 +231,8 @@ function GestionComercial() {
   const tabsVisibles = calcularTabsVisibles((permiso) => hasPermission(user, permiso));
 
   const [tab, setTab] = useState<TabGestion>(tabDesdeUrl(tabUrl) ?? "proforma");
+  // Cambia tras sincronizar con Siesa para recargar la bandeja (remonta BandejaDocumentos).
+  const [refresco, setRefresco] = useState(0);
 
   // Si el tab activo deja de ser válido para este usuario (p. ej. un enlace
   // ?tab=pedidos sin pedidos_comerciales.ver) se cae a la primera pestaña visible.
@@ -241,7 +257,13 @@ function GestionComercial() {
         ))}
       </div>
 
-      <BandejaDocumentos key={tabEfectivo} tipo={tabEfectivo} />
+      {tabEfectivo === "pedido" && (
+        <div className="mt-3 flex justify-end">
+          {/* Solo con pedidos_comerciales.gestionar (el componente se oculta sin el permiso). */}
+          <SincronizarPedidosSiesa onSincronizado={() => setRefresco((n) => n + 1)} />
+        </div>
+      )}
+      <BandejaDocumentos key={`${tabEfectivo}-${refresco}`} tipo={tabEfectivo} />
     </AppShell>
   );
 }

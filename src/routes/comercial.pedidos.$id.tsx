@@ -15,13 +15,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { money } from "@/lib/data";
+import { formatearFechaDocumento } from "@/lib/fecha-local";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { hasPermission } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
-import { usePedidoComercial, useAccionesPedido } from "@/hooks/use-comercial";
+import {
+  useAccionesPedido,
+  useDespachoPedido,
+  usePedidoComercial,
+  type DespachoPedido,
+} from "@/hooks/use-comercial";
 import { PanelEstadoPedidoUnoee } from "@/components/panel-estado-pedido-unoee";
 import { PanelSeguimientoPedido } from "@/components/panel-seguimiento-pedido";
+import { PanelDespachoPedido } from "@/components/panel-despacho-pedido";
+import { EditarProformaPedidoDialog } from "@/components/editar-proforma-pedido-dialog";
 
 export const Route = createFileRoute("/comercial/pedidos/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
@@ -31,15 +39,45 @@ export const Route = createFileRoute("/comercial/pedidos/$id")({
   component: DetallePedido,
 });
 
+/** Texto de una fila de despacho cuando no hay documento que mostrar. */
+function textoVacioDespacho(despacho: DespachoPedido | null | undefined, vacio: string): string {
+  if (!despacho) return "Consultando Siesa...";
+  if (!despacho.vinculado || !despacho.encontradoEnSiesa) return "—";
+  return vacio;
+}
+
 function DetallePedido() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const { pedido, loading, error, refresh } = usePedidoComercial(id);
+  const despachoPedido = useDespachoPedido(id);
+  const remisiones = despachoPedido.despacho?.remisiones ?? [];
+  const facturas = [
+    ...new Map(
+      remisiones.flatMap((r) => (r.factura ? [[r.factura.rowId, r.factura] as const] : [])),
+    ).values(),
+  ];
   const acciones = useAccionesPedido();
   const { user } = useSession();
   const [procesando, setProcesando] = useState(false);
+  const [editandoProforma, setEditandoProforma] = useState(false);
 
   const puedeConfirmar = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_CONFIRMAR);
+  const puedeCrearProforma =
+    hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_GESTIONAR) &&
+    hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR);
+
+  const eliminarProformaDelPedido = async () => {
+    if (!pedido?.proforma) return;
+    if (
+      !window.confirm(
+        `Esto elimina la proforma ${pedido.proforma.numero}. El pedido se conserva. ¿Continuar?`,
+      )
+    ) {
+      return;
+    }
+    await ejecutar(() => acciones.eliminarProforma(pedido.id), "Proforma eliminada.");
+  };
 
   const eliminarDefinitivamente = async () => {
     if (!pedido) return;
@@ -53,7 +91,7 @@ function DetallePedido() {
     try {
       await acciones.eliminar(pedido.id);
       toast.success(`Pedido ${pedido.numeroFormateado} eliminado.`);
-      navigate({ to: "/comercial/gestion" });
+      navigate({ to: "/comercial/gestion", search: { tab: "pedidos" } });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "No fue posible eliminar el pedido.");
     }
@@ -86,6 +124,7 @@ function DetallePedido() {
         <p className="text-xs text-slate-500">{error || "Pedido no encontrado."}</p>
         <Link
           to="/comercial/gestion"
+          search={{ tab: "pedidos" }}
           className="mt-2 inline-block text-xs font-semibold text-estado-info-fg hover:underline"
         >
           Volver a Gestión Comercial
@@ -96,11 +135,11 @@ function DetallePedido() {
 
   return (
     <AppShell
-      title={pedido.numeroFormateado}
+      title={pedido.erpNumero || pedido.numeroFormateado}
       description={`Pedido comercial de ${pedido.clienteNombre}`}
       actions={
         <>
-          <Link to="/comercial/gestion">
+          <Link to="/comercial/gestion" search={{ tab: "pedidos" }}>
             <Button size="sm" variant="outline" className="gap-1.5">
               <ArrowLeft className="h-3.5 w-3.5" /> Volver
             </Button>
@@ -159,7 +198,7 @@ function DetallePedido() {
             <dt className="text-slate-500">Vendedor</dt>
             <dd>{pedido.vendedorNombre || "—"}</dd>
             <dt className="text-slate-500">Fecha</dt>
-            <dd>{new Date(pedido.fecha).toLocaleDateString("es-CO")}</dd>
+            <dd>{formatearFechaDocumento(pedido.fecha)}</dd>
             <dt className="text-slate-500">Moneda</dt>
             <dd>{pedido.moneda}</dd>
           </dl>
@@ -169,33 +208,91 @@ function DetallePedido() {
           <h3 className="text-sm font-semibold text-slate-800">Documentos relacionados</h3>
           <div className="mt-3 space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Cotización</span>
-              {pedido.cotizacion ? (
-                <Link to="/comercial/cotizaciones/$id" params={{ id: pedido.cotizacion.id }}>
-                  <Badge variant="outline">
-                    COT-{String(pedido.cotizacion.numero).padStart(5, "0")}
-                  </Badge>
-                </Link>
-              ) : (
-                <span className="text-slate-500">Sin cotización</span>
-              )}
-            </div>
-            <div className="flex items-center justify-between">
               <span className="text-slate-500">Proforma</span>
               {pedido.proforma ? (
-                <Link to="/comercial/proformas/$id" params={{ id: pedido.proforma.id }}>
-                  <Badge variant="outline">{pedido.proforma.numero}</Badge>
-                </Link>
+                <span className="flex items-center gap-2">
+                  <Link
+                    to="/comercial/proformas/$id"
+                    params={{ id: pedido.proforma.id }}
+                    search={{ desdePedido: pedido.id }}
+                  >
+                    <Badge variant="outline">{pedido.proforma.numero}</Badge>
+                  </Link>
+                  {puedeCrearProforma && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="h-6 text-[11px]"
+                      disabled={procesando}
+                      onClick={() => setEditandoProforma(true)}
+                    >
+                      Editar
+                    </Button>
+                  )}
+                  {puedeCrearProforma && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="h-6 text-[11px] text-estado-danger-fg hover:bg-estado-danger-bg"
+                      disabled={procesando}
+                      onClick={() => void eliminarProformaDelPedido()}
+                    >
+                      Eliminar
+                    </Button>
+                  )}
+                </span>
               ) : (
-                <span className="text-slate-500">Sin proforma</span>
+                <span className="flex items-center gap-2">
+                  <span className="text-slate-500">Sin proforma</span>
+                  {puedeCrearProforma && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={procesando}
+                      onClick={() =>
+                        void ejecutar(() => acciones.crearProforma(pedido.id), "Proforma creada.")
+                      }
+                    >
+                      Crear proforma
+                    </Button>
+                  )}
+                </span>
               )}
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Pedido</span>
-              <Badge variant="outline">{pedido.numeroFormateado}</Badge>
+              <span className="text-slate-500">Remisión</span>
+              <span className="flex flex-wrap justify-end gap-1">
+                {remisiones.length > 0 ? (
+                  remisiones.map((r) => (
+                    <Badge key={r.remisionRowId} variant="outline">
+                      {r.numero ?? `Remisión ${r.remisionRowId}`}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-slate-500">
+                    {textoVacioDespacho(despachoPedido.despacho, "Sin remisión")}
+                  </span>
+                )}
+              </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">ERP</span>
+              <span className="text-slate-500">Factura</span>
+              <span className="flex flex-wrap justify-end gap-1">
+                {facturas.length > 0 ? (
+                  facturas.map((f) => (
+                    <Badge key={f.rowId} variant="outline">
+                      {f.numero ?? `Factura ${f.rowId}`}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-slate-500">
+                    {textoVacioDespacho(despachoPedido.despacho, "Sin factura")}
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">CRM</span>
               <span className="flex items-center gap-2">
                 {pedido.erpNumero && (
                   <span className="tabular-nums text-slate-700">{pedido.erpNumero}</span>
@@ -211,7 +308,24 @@ function DetallePedido() {
         </div>
       </div>
 
+      {pedido.proforma && puedeCrearProforma && (
+        <EditarProformaPedidoDialog
+          pedidoId={pedido.id}
+          proformaId={pedido.proforma.id}
+          abierto={editandoProforma}
+          onCerrar={() => setEditandoProforma(false)}
+          onGuardado={() => void refresh()}
+        />
+      )}
+
       <PanelEstadoPedidoUnoee pedidoId={pedido.id} />
+
+      <PanelDespachoPedido
+        despacho={despachoPedido.despacho}
+        loading={despachoPedido.loading}
+        error={despachoPedido.error}
+        onActualizar={() => void despachoPedido.refresh()}
+      />
 
       <PanelSeguimientoPedido
         pedidoId={pedido.id}

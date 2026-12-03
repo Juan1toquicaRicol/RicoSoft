@@ -67,6 +67,32 @@ export const sincronizarCotizacionesSiesaSchema = z.object({
   guardar: z.boolean().optional().default(false),
 });
 
+const porcentajeRetencion = z.coerce.number().min(0).max(100);
+
+/** Edición de la proforma creada desde un pedido: retenciones y/o cantidades de sus ítems. */
+export const editarProformaPedidoSchema = z
+  .object({
+    retenciones: z
+      .object({
+        aplicaRetencion: z.boolean(),
+        retencionPct: porcentajeRetencion,
+        aplicaRetencionIva: z.boolean(),
+        retencionIvaPct: porcentajeRetencion,
+        aplicaIca: z.boolean(),
+        icaPct: porcentajeRetencion,
+      })
+      .optional(),
+    items: z
+      .array(z.object({ id: z.string().uuid(), cantidad: z.coerce.number().positive() }))
+      .optional(),
+  })
+  .refine((b) => b.retenciones !== undefined || b.items !== undefined, {
+    message: "No hay nada que editar.",
+  });
+
+/** Mismo contrato que la sincronización de cotizaciones (desde, limite, guardar). */
+export const sincronizarPedidosSiesaSchema = sincronizarCotizacionesSiesaSchema;
+
 export const listarPedidosSchema = z.object({
   clienteRowId: z.coerce.number().int().optional(),
   estado: z.string().trim().max(20).optional(),

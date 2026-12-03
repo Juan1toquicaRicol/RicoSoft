@@ -9,6 +9,10 @@ export const ENTIDAD_AUDITORIA_PEDIDO = "PedidoComercial";
 
 const ETIQUETAS_ACCION: Record<string, string> = {
   PEDIDO_COMERCIAL_CREADO: "Pedido creado",
+  PEDIDO_COMERCIAL_SIESA_CREADO: "Ingresado desde Siesa",
+  PEDIDO_COMERCIAL_PROFORMA_VINCULADA: "Proforma creada",
+  PEDIDO_COMERCIAL_PROFORMA_DESVINCULADA: "Proforma eliminada",
+  PEDIDO_COMERCIAL_PROFORMA_EDITADA: "Proforma editada",
   PEDIDO_COMERCIAL_CONFIRMADO: "Pedido confirmado",
   PEDIDO_COMERCIAL_LISTO_PARA_ERP: "Marcado listo para ERP",
   PEDIDO_COMERCIAL_ERP_VINCULADO: "Vinculado con Siesa",

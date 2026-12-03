@@ -82,14 +82,26 @@ export class SiesaNoConfiguradoError extends Error {
  * dicen algo distinto de "hay inventario reservado" (pendiente de aprobación,
  * backorder, retenido, remisionado/facturado) se conservan; para un pedido
  * simplemente aprobado/en proceso, la etiqueta depende de la cantidad
- * comprometida: "Comprometido" (> 0) o "No comprometido" (0).
+ * comprometida: "Comprometido" (> 0) o "No comprometido" (0). Un pedido
+ * remisionado por completo pero aún sin facturar (estado operativo "Parcialmente
+ * remisionado" con toda la cantidad pedida ya remisionada) se muestra como
+ * "Remisionado completo".
  */
 export function etiquetaEstadoUnoee(
   estadoOperativo: EstadoPedidoVentaSiesa,
   cantidadComprometida: number,
+  cantidades?: { pedida: number; remisionada: number },
 ): string {
   if (estadoOperativo === "Aprobado" || estadoOperativo === "En proceso") {
     return cantidadComprometida > 0 ? "Comprometido" : "No comprometido";
+  }
+  if (
+    estadoOperativo === "Parcialmente remisionado" &&
+    cantidades &&
+    cantidades.pedida > 0 &&
+    cantidades.remisionada >= cantidades.pedida
+  ) {
+    return "Remisionado completo";
   }
   return estadoOperativo;
 }
@@ -199,7 +211,10 @@ export async function leerCompromisoSiesaPorPdv(
         pdvRowId: r.pdvRowId,
         pdvNumero: r.pdvNumero,
         estadoOperativo,
-        estadoUnoee: etiquetaEstadoUnoee(estadoOperativo, comprometida),
+        estadoUnoee: etiquetaEstadoUnoee(estadoOperativo, comprometida, {
+          pedida: cantidadPedida,
+          remisionada: cantidadRemisionada,
+        }),
         cantidadPedida,
         cantidadComprometida: Number(r.cantidadComprometida ?? 0),
         cantidadRemisionada,

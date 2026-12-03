@@ -29,6 +29,8 @@ const TONO_OPERATIVO: Record<string, TonoEstado> = {
   "Sin comprometer": "neutral",
   Facturado: "success",
   Remisionado: "success",
+  "Remisionado completo": "success",
+  "Sin remisionar": "neutral",
   "Remisionado/Facturado completo": "success",
   "Parcialmente facturado": "info",
   "Parcialmente remisionado": "info",

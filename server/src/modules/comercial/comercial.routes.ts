@@ -11,6 +11,7 @@ import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { listarDocumentosComerciales } from "./documentos.controller";
 import { asyncHandler } from "../../lib/async-handler";
 import { sincronizarCotizacionesSiesaController } from "./cotizaciones-siesa.controller";
+import { sincronizarPedidosSiesaController } from "./pedidos-siesa.controller";
 import {
   listarCotizaciones,
   obtenerCotizacion,
@@ -30,6 +31,10 @@ import {
   obtenerCompromisoInventarioPedido,
   obtenerEstadoPedidoUnoeeHandler,
   obtenerSeguimientoPedido,
+  obtenerDespachoPedidoHandler,
+  crearProformaDesdePedido,
+  eliminarProformaDePedido,
+  editarProformaDePedido,
   crearPedidoDesdeProforma,
   confirmarPedido,
   marcarListoParaErpPedido,
@@ -136,6 +141,14 @@ router.post(
 router.delete("/cotizaciones/:id", requireSuperadmin, eliminarCotizacion);
 
 // Pedidos comerciales
+// Ingesta de pedidos (PDV) desde Siesa: solo lectura de Siesa; con guardar=true crea
+// pedidos locales vinculados. Va ANTES de "/pedidos/:id..." para que "siesa" no se
+// interprete como un id.
+router.post(
+  "/pedidos/siesa/sincronizar",
+  requirePermission(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR),
+  asyncHandler(sincronizarPedidosSiesaController),
+);
 router.get("/pedidos", requirePermission(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER), listarPedidos);
 router.get(
   "/pedidos/:id",
@@ -153,6 +166,39 @@ router.get(
   "/pedidos/:id/estado-unoee",
   requirePermission(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
   obtenerEstadoPedidoUnoeeHandler,
+);
+// Crear la proforma de un pedido que no tiene (p. ej. uno del CRM): escribe proforma y vínculo.
+router.post(
+  "/pedidos/:id/proforma",
+  requireAllPermissions([
+    PERMISOS_SISTEMA.PROFORMAS_GESTIONAR,
+    PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR,
+  ]),
+  crearProformaDesdePedido,
+);
+// Editar la proforma creada desde el pedido (retenciones y cantidades).
+router.patch(
+  "/pedidos/:id/proforma",
+  requireAllPermissions([
+    PERMISOS_SISTEMA.PROFORMAS_GESTIONAR,
+    PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR,
+  ]),
+  editarProformaDePedido,
+);
+// Eliminar la proforma creada desde el pedido (el pedido se desvincula, no se borra).
+router.delete(
+  "/pedidos/:id/proforma",
+  requireAllPermissions([
+    PERMISOS_SISTEMA.PROFORMAS_GESTIONAR,
+    PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR,
+  ]),
+  eliminarProformaDePedido,
+);
+// Despacho: remisiones y factura del pedido en Siesa (solo lectura; unión por erpRowId).
+router.get(
+  "/pedidos/:id/despacho",
+  requirePermission(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
+  obtenerDespachoPedidoHandler,
 );
 // Seguimiento: historial del pedido (eventos de Auditoria; solo lectura).
 router.get(
