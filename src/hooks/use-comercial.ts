@@ -297,6 +297,48 @@ export function useEstadoPedidoUnoee(id: string | null) {
   return { estado, loading, error, refresh };
 }
 
+/** Evento del seguimiento de un pedido (reconstruido de Auditoria en el servidor). */
+export interface EventoSeguimientoPedido {
+  id: string;
+  fecha: string;
+  accion: string;
+  etiqueta: string;
+  detalle: string;
+  actor: string;
+  estadoAnterior: string | null;
+  estadoNuevo: string | null;
+}
+
+/** `version` cambia cuando el pedido cambió (estado, vínculo ERP): fuerza recargar el historial. */
+export function usePedidoSeguimiento(id: string | null, version: string) {
+  const [eventos, setEventos] = useState<EventoSeguimientoPedido[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await fetchAuth(`/comercial/pedidos/${id}/seguimiento`);
+      setEventos(Array.isArray(data.eventos) ? data.eventos : []);
+    } catch (err: unknown) {
+      setEventos([]);
+      setError(err instanceof Error ? err.message : "No fue posible cargar el seguimiento.");
+    } finally {
+      setLoading(false);
+    }
+    // `version` solo sirve para relanzar la carga cuando el pedido cambia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, version]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { eventos, loading, error, refresh };
+}
+
 export function useCrearCotizacion() {
   const [loading, setLoading] = useState(false);
   const crear = useCallback(async (payload: CotizacionPayload): Promise<Cotizacion> => {

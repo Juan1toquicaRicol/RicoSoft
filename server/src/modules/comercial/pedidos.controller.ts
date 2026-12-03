@@ -24,6 +24,8 @@ import {
   SiesaNoConfiguradoError,
 } from "./pedidos-compromiso.service";
 import { obtenerEstadoPedidoUnoee } from "./pedidos-estado-unoee.service";
+import { adjuntarActores } from "../../lib/auditoria-usuarios";
+import { construirSeguimiento, ENTIDAD_AUDITORIA_PEDIDO } from "./pedidos-seguimiento";
 
 function esViolacionUnicidad(error: unknown, modelName: string): boolean {
   return (
@@ -207,6 +209,42 @@ export const obtenerPedido = async (req: AuthenticatedRequest, res: Response) =>
     return res.status(404).json({ message: "Pedido no encontrado." });
   }
   return res.json(serializarPedido(pedido));
+};
+
+/**
+ * GET /comercial/pedidos/:id/seguimiento — historial del pedido reconstruido de
+ * Auditoria (solo lectura). El pedido se valida primero contra el tenant de la
+ * sesión: un id de otra empresa responde 404 y nunca llega a consultar eventos.
+ */
+export const obtenerSeguimientoPedido = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = idParamSchema.safeParse(req.params);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const pedido = await prisma.pedidoComercial.findFirst({
+    where: { id: parseo.data.id, tenantId },
+    select: { id: true },
+  });
+  if (!pedido) {
+    return res.status(404).json({ message: "Pedido no encontrado." });
+  }
+
+  const filas = await prisma.auditoria.findMany({
+    where: { tenantId, entidadTipo: ENTIDAD_AUDITORIA_PEDIDO, entidadId: pedido.id },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      usuarioId: true,
+      accion: true,
+      detalle: true,
+      datosAnteriores: true,
+      datosNuevos: true,
+      createdAt: true,
+    },
+  });
+  const eventos = await adjuntarActores(tenantId, filas);
+  return res.json({ eventos: construirSeguimiento(eventos) });
 };
 
 /** Nombre real del índice único filtrado (migración

@@ -21,6 +21,7 @@ import { hasPermission } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
 import { usePedidoComercial, useAccionesPedido } from "@/hooks/use-comercial";
 import { PanelEstadoPedidoUnoee } from "@/components/panel-estado-pedido-unoee";
+import { PanelSeguimientoPedido } from "@/components/panel-seguimiento-pedido";
 
 export const Route = createFileRoute("/comercial/pedidos/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
@@ -211,6 +212,11 @@ function DetallePedido() {
       </div>
 
       <PanelEstadoPedidoUnoee pedidoId={pedido.id} />
+
+      <PanelSeguimientoPedido
+        pedidoId={pedido.id}
+        version={`${pedido.estado}|${pedido.erpRowId ?? ""}`}
+      />
 
       {user?.isSuperadmin && (
         <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
