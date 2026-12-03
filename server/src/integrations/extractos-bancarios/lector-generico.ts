@@ -184,6 +184,17 @@ interface Columna {
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 
+/**
+ * Descripciones que por su texto son egresos ("PAGO A ..." y nómina). Solo se usa
+ * cuando el importe no trae indicador de crédito/débito; nunca contradice una columna.
+ */
+export function esDescripcionDeEgreso(descripcion: string): boolean {
+  const t = sinTildes(descripcion)
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim();
+  return /^PAGO A\b/.test(t) || /\bNOMINA\b/.test(t);
+}
+
 function tipoDeEncabezado(texto: string): TipoColumna | null {
   const t = sinTildes(texto);
   const debito = /(DEBITO|CARGO|RETIRO|EGRESO)/.test(t);
@@ -388,6 +399,8 @@ export function leerExtracto(paginas: PaginaItems[]): ResultadoLectura {
           borrador = nuevo(a.monto.valor, "DEBITO", "Marca DB");
         } else if (a.monto.negativo) {
           borrador = nuevo(a.monto.valor, "DEBITO", "Importe negativo");
+        } else if (esDescripcionDeEgreso(descripcion)) {
+          borrador = nuevo(a.monto.valor, "DEBITO", "Descripción de egreso (PAGO A / NÓMINA)");
         } else {
           borrador = nuevo(
             a.monto.valor,
