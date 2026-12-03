@@ -30,6 +30,7 @@ const m = vi.hoisted(() => {
       updateMany: vi.fn(),
     },
     carteraConciliacionTerceroExcluido: { findMany: vi.fn() },
+    carteraConciliacionAplicacion: { findMany: vi.fn() },
     auditoria: { create: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -114,6 +115,7 @@ beforeEach(() => {
   m.db.carteraConciliacionFactura.updateMany.mockResolvedValue({ count: 1 });
   m.db.carteraConciliacionTerceroExcluido.findMany.mockResolvedValue([]);
   m.db.auditoria.create.mockResolvedValue({});
+  m.db.carteraConciliacionAplicacion.findMany.mockResolvedValue([]);
   m.db.$transaction.mockImplementation(async (fn: (tx: typeof m.db) => unknown) => fn(m.db));
 });
 

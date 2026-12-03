@@ -101,3 +101,117 @@ describe("textoResumenSincronizacion", () => {
     );
   });
 });
+
+import {
+  infoAplicacion,
+  infoClasificacion,
+  infoObservacion,
+  requiereNotaReflejo,
+  textoCruce,
+  validarReparto,
+  valorInicialReparto,
+} from "./conciliacion-cartera";
+
+describe("clasificación, revisión y aplicación", () => {
+  it("un sin clasificar es una advertencia, no un abono", () => {
+    expect(infoClasificacion("NO_CLASIFICABLE").tono).toBe("warning");
+    expect(infoClasificacion("ABONO_CIERTO").etiqueta).toBe("Abono");
+    expect(infoClasificacion("DEBITO").tono).toBe("neutral");
+  });
+  it("una clasificación desconocida se muestra como advertencia (nunca como abono)", () => {
+    expect(infoClasificacion("RARA")).toMatchObject({ etiqueta: "RARA", tono: "warning" });
+  });
+  it("los estados de la aplicación tienen etiqueta y los desconocidos se muestran tal cual", () => {
+    expect(infoAplicacion("LISTA_PARA_SIESA").etiqueta).toBe("Lista para SIESA");
+    expect(infoAplicacion("MARCADA_EN_SIESA").tono).toBe("warning");
+    expect(infoAplicacion("X")).toMatchObject({ etiqueta: "X", tono: "neutral" });
+  });
+});
+
+describe("observación del reflejo", () => {
+  it("solo COINCIDE se verifica sin nota", () => {
+    expect(requiereNotaReflejo("COINCIDE")).toBe(false);
+    for (const o of [
+      "PARCIAL",
+      "SIN_BAJA",
+      "SALDO_SUBIO",
+      "BAJA_MAYOR",
+      "CANCELADA_EN_SIESA",
+      null,
+      undefined,
+    ]) {
+      expect(requiereNotaReflejo(o)).toBe(true);
+    }
+  });
+  it("cada observación tiene etiqueta y los problemas no se muestran como éxito", () => {
+    expect(infoObservacion("COINCIDE").tono).toBe("success");
+    expect(infoObservacion("SIN_BAJA").tono).toBe("warning");
+    expect(infoObservacion("SALDO_SUBIO").tono).toBe("danger");
+    expect(infoObservacion("RARA").etiqueta).toBe("RARA");
+  });
+});
+
+describe("textoCruce", () => {
+  it("describe el resultado de la sugerencia", () => {
+    expect(textoCruce({ resultado: "UNICO", candidatos: 1 })).toBe("Sugerencia única");
+    expect(textoCruce({ resultado: "AMBIGUO", candidatos: 3 })).toBe("3 candidatos");
+    expect(textoCruce({ resultado: "NINGUNO", candidatos: 0 })).toBe("Sin sugerencia");
+    expect(textoCruce(null)).toBe("—");
+  });
+});
+
+describe("validarReparto", () => {
+  it("un reparto válido deja el sobrante pendiente", () => {
+    const r = validarReparto(1500000, [{ valor: 1000000, saldoPorConciliar: 1500000 }]);
+    expect(r).toMatchObject({ ok: true, total: 1000000, sobrante: 500000, errores: [] });
+  });
+  it("repartido entre varias facturas", () => {
+    const r = validarReparto(1000, [
+      { valor: 600, saldoPorConciliar: 600 },
+      { valor: 400, saldoPorConciliar: 900 },
+    ]);
+    expect(r).toMatchObject({ ok: true, total: 1000, sobrante: 0 });
+  });
+  it("sin facturas no es válido", () => {
+    expect(validarReparto(1000, []).ok).toBe(false);
+  });
+  it("rechaza valores en cero, negativos o no numéricos", () => {
+    for (const valor of [0, -5, Number.NaN]) {
+      expect(validarReparto(1000, [{ valor, saldoPorConciliar: 1000 }]).ok).toBe(false);
+    }
+  });
+  it("rechaza más de 2 decimales", () => {
+    expect(validarReparto(1000, [{ valor: 10.005, saldoPorConciliar: 1000 }]).ok).toBe(false);
+  });
+  it("no deja aplicar más que el saldo por conciliar de la factura", () => {
+    const r = validarReparto(5000, [{ valor: 600, saldoPorConciliar: 500 }]);
+    expect(r.ok).toBe(false);
+    expect(r.errores.join(" ")).toMatch(/saldo por conciliar/);
+  });
+  it("no deja repartir más que el pendiente del abono", () => {
+    const r = validarReparto(1000, [
+      { valor: 700, saldoPorConciliar: 700 },
+      { valor: 400, saldoPorConciliar: 400 },
+    ]);
+    expect(r.ok).toBe(false);
+    expect(r.errores.join(" ")).toMatch(/pendiente del abono/);
+    expect(r.sobrante).toBe(-100);
+  });
+  it("compara en centavos", () => {
+    const r = validarReparto(0.3, [
+      { valor: 0.1, saldoPorConciliar: 0.1 },
+      { valor: 0.2, saldoPorConciliar: 0.2 },
+    ]);
+    expect(r.ok).toBe(true);
+    expect(r.sobrante).toBe(0);
+  });
+});
+
+describe("valorInicialReparto", () => {
+  it("lo que quede del abono sin pasar del saldo por conciliar", () => {
+    expect(valorInicialReparto(1500, 1000)).toBe(1000);
+    expect(valorInicialReparto(400, 1000)).toBe(400);
+    expect(valorInicialReparto(0, 1000)).toBe(0);
+    expect(valorInicialReparto(500, 0)).toBe(0);
+  });
+});

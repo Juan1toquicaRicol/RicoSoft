@@ -215,6 +215,14 @@ export const UPLOADS_DIR_EXPEDIENTES = documentoExpediente.UPLOADS_DIR;
 export const validarExpedienteIdParaArchivo = documentoExpediente.validarIdParaArchivo;
 export const uploadDocumentoExpediente = documentoExpediente.uploadArchivo;
 
+// Extractos bancarios (Créditos > Conciliación bancaria). Reutiliza la fábrica
+// pero NO usa validarIdParaArchivo: el id del extracto lo genera el servidor
+// después de validar el archivo (no existe aún en la URL). La fábrica admite
+// PDF/PNG/JPG/WEBP; el controlador exige además que sea PDF.
+const extractoBancario = crearUploadArchivo("extractos-bancarios");
+export const UPLOADS_DIR_EXTRACTOS = extractoBancario.UPLOADS_DIR;
+export const uploadExtractoBancario = extractoBancario.uploadArchivo;
+
 // Documento de un visto bueno aduanero (INVIMA/ICA/etc.): :id es el id del
 // propio VistoBuenoAduanero.
 const documentoVistoBueno = crearUploadArchivo("vistos-buenos-aduaneros");
