@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
 
 function formatFecha(iso: string | null | undefined) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("es-CO");
+  // Las fechas de SIESA llegan a medianoche UTC: en UTC-5 se verían un día antes.
+  return new Date(iso).toLocaleDateString("es-CO", { timeZone: "UTC" });
 }
 
 /** Número visible del documento: prefijo + consecutivo tal como vienen de Siesa. */
