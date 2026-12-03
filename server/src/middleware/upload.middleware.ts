@@ -157,7 +157,15 @@ function crearUploadArchivo(carpeta: string) {
         const cabecera = leerCabeceraArchivo(archivo.path);
         const tipoReal = detectarTipoRealPorMagicBytes(cabecera);
         if (tipoReal !== archivo.mimetype) {
-          fs.unlink(archivo.path, () => {});
+          // Borrado SÍNCRONO antes de responder: con fs.unlink asíncrono el
+          // cliente recibía el 400 mientras el temporal seguía en disco (carrera
+          // observada en CI con un disco lento). Es un archivo ya rechazado, y
+          // si ya no existe no hay nada que limpiar.
+          try {
+            fs.unlinkSync(archivo.path);
+          } catch {
+            /* ya no existe */
+          }
           return res.status(400).json({
             message:
               "El contenido del archivo no corresponde al tipo declarado (PDF/PNG/JPG/WEBP). Verifica que el archivo no esté corrupto o renombrado.",
