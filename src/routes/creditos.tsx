@@ -18,6 +18,9 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { PanelConciliacion } from "@/components/creditos/conciliacion/panel-conciliacion";
+import { TablaDocumentosCartera } from "@/components/creditos/tabla-documentos-cartera";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EstadoBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -96,6 +99,8 @@ export const Route = createFileRoute("/creditos")({
 });
 
 function Creditos() {
+  // Pestaña activa: "Nuevo Crédito" solo aplica a Cartera Siesa / créditos manuales.
+  const [pestana, setPestana] = useState("cartera");
   const [estadoFiltro, setEstadoFiltro] = useState("Todos");
   const { creditos, loading, error, addCredito, registrarPago, marcarPazYSalvo, eliminarCredito } =
     useCreditos({
@@ -232,6 +237,7 @@ function Creditos() {
       title="Créditos de clientes"
       description="Cupos otorgados y saldos vigentes"
       actions={
+        pestana === "cartera" &&
         puedeGestionar && (
           <Button onClick={() => setModalOpen(true)} size="sm" className="gap-2">
             <Plus className="h-4 w-4" /> Nuevo Crédito
@@ -239,260 +245,278 @@ function Creditos() {
         )
       }
     >
-      {/* Cartera Siesa es la fuente real (créditos manuales suele estar en
+      <Tabs value={pestana} onValueChange={setPestana}>
+        <TabsList className="flex h-auto justify-start gap-1 bg-slate-100 p-1">
+          <TabsTrigger value="cartera" className="text-xs">
+            Cartera Siesa
+          </TabsTrigger>
+          <TabsTrigger value="conciliacion" className="text-xs">
+            Conciliación bancaria
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="cartera" className="mt-4">
+          {/* Cartera Siesa es la fuente real (créditos manuales suele estar en
           $0 en tenants reales) — va primero y con jerarquía visual
           superior. Ver PanelCarteraSiesa más abajo. */}
-      <PanelCarteraSiesa />
+          <PanelCarteraSiesa />
 
-      {/* Créditos manuales de RicoSoft: sección secundaria, deliberadamente
+          {/* Créditos manuales de RicoSoft: sección secundaria, deliberadamente
           compacta (sin StatCard) para no competir en peso visual con la
           cartera real cuando está vacía — sigue teniendo toda su función. */}
-      <div className="mt-8 mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Créditos manuales (RicoSoft)
-        </h2>
-        {!cargandoResumen && resumen && (
-          <p className="text-[11px] text-slate-500">
-            Por recaudar{" "}
-            <span className="font-semibold text-slate-700">{money(resumen.porRecaudar)}</span> ·
-            Vencido{" "}
-            <span
-              className={cn(
-                "font-semibold",
-                resumen.vencido > 0 ? "text-slate-900" : "text-slate-700",
-              )}
-            >
-              {money(resumen.vencido)}
-            </span>{" "}
-            · Por vencer{" "}
-            <span className="font-semibold text-slate-700">{money(resumen.porVencer)}</span> · Al
-            día <span className="font-semibold text-slate-700">{money(resumen.alDia)}</span> ·
-            Clientes en mora{" "}
-            <span className="font-semibold text-slate-700">{resumen.clientesEnMora}</span> · Cupo
-            total <span className="font-semibold text-slate-700">{money(resumen.cupoTotal)}</span> ·
-            Utilización{" "}
-            <span className="font-semibold text-slate-700">{resumen.utilizacionPct}%</span>
-          </p>
-        )}
-      </div>
-
-      <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs mb-6">
-        <div className="flex flex-wrap justify-end gap-2 border-b border-slate-200 bg-slate-50/80 p-3">
-          <Select value={estadoFiltro} onValueChange={setEstadoFiltro}>
-            <SelectTrigger className="h-9 w-40 text-xs bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {OPCIONES_ESTADO_CREDITO.map((op) => (
-                <SelectItem key={op} value={op} className="text-xs">
-                  {op}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <SelectorAgrupacion
-            value={agrupacion}
-            onChange={setAgrupacion}
-            opciones={[OPCION_SIN_AGRUPAR, { value: "estado", label: "Estado" }]}
-          />
-        </div>
-        <Table>
-          <TableHeader className="bg-slate-100/80">
-            <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="w-8 px-2 py-3.5" />
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
-                Cliente
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
-                Saldo por recaudar
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
-                Saldo vencido
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
-                Próximo vencimiento
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
-                Días de mora
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
-                Estado
-              </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
-                Acciones
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="text-slate-800 font-medium">
-            {gruposCreditos.map((grupo) => (
-              <Fragment key={grupo.clave || "sin-grupo"}>
-                {grupo.clave && (
-                  <FilaGrupo clave={grupo.clave} cantidad={grupo.filas.length} colSpan={8} />
-                )}
-                {grupo.filas.map((c) => {
-                  const expandido = clienteExpandido === c.id;
-                  return (
-                    <Fragment key={c.id}>
-                      <TableRow
-                        className={cn(
-                          "cursor-pointer",
-                          c.diasMora > 0 && "border-l-2 border-l-red-500 bg-red-50/40",
-                        )}
-                        onClick={() => setClienteExpandido(expandido ? null : c.id)}
-                      >
-                        <TableCell className="px-2 py-3 text-slate-400">
-                          {expandido ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 font-bold text-xs text-slate-900">
-                          <span className="inline-flex items-center gap-1.5">
-                            {c.diasMora > 0 && (
-                              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
-                            )}
-                            {c.cliente}
-                          </span>
-                        </TableCell>
-                        <TableCell className="num px-4 py-3 text-right font-bold text-slate-900 text-xs">
-                          {money(c.saldo)}
-                        </TableCell>
-                        <TableCell
-                          className={cn(
-                            "num px-4 py-3 text-right text-xs",
-                            c.vencido > 0 ? "font-bold text-red-600" : "text-slate-400",
-                          )}
-                        >
-                          {c.vencido > 0 ? money(c.vencido) : "—"}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-xs text-slate-500">
-                          <p className="font-mono">
-                            {new Date(c.vence).toLocaleDateString("es-CO")}
-                          </p>
-                          {c.estado !== "Paz y Salvo" && (
-                            <p className="text-[10px] text-slate-400">{c.estado}</p>
-                          )}
-                        </TableCell>
-                        <TableCell
-                          className={cn(
-                            "num px-4 py-3 text-right text-xs",
-                            c.diasMora > 0 ? "font-bold text-red-600" : "text-slate-600",
-                          )}
-                        >
-                          {c.diasMora > 0 ? `${c.diasMora} días` : "—"}
-                        </TableCell>
-                        <TableCell className="px-4 py-3">
-                          <EstadoBadge estado={c.estado} />
-                        </TableCell>
-                        <TableCell
-                          className="px-4 py-3 text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="flex justify-end gap-1.5">
-                            {puedeGestionar && c.estado !== "Paz y Salvo" && c.saldo > 0 && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                onClick={() => abrirPago(c)}
-                                className="h-7 gap-1 text-[11px]"
-                              >
-                                <DollarSign className="h-3 w-3" /> Registrar Pago
-                              </Button>
-                            )}
-                            {puedeGestionar && c.estado !== "Paz y Salvo" && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                onClick={() => setCreditoAPazYSalvo(c)}
-                                className="h-7 gap-1 text-[11px] border-blue-300 text-blue-800 hover:bg-blue-50"
-                              >
-                                <ShieldCheck className="h-3 w-3" /> Paz y Salvo
-                              </Button>
-                            )}
-                            {puedeEliminar && (
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                onClick={() => setCreditoAEliminar(c)}
-                                className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                      {expandido && (
-                        <TableRow className="hover:bg-transparent">
-                          <TableCell colSpan={8} className="bg-slate-50/80 px-4 py-4">
-                            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              Desglose de cartera
-                            </p>
-                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                              <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Total por recaudar
-                                </p>
-                                <p className="num mt-0.5 text-sm font-bold text-slate-900">
-                                  {money(c.saldo)}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Vencido
-                                </p>
-                                <p className="num mt-0.5 text-sm font-bold text-slate-900">
-                                  {money(c.vencido)}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Por vencer
-                                </p>
-                                <p className="num mt-0.5 text-sm font-bold text-slate-900">
-                                  {money(c.porVencer)}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Al día
-                                </p>
-                                <p className="num mt-0.5 text-sm font-bold text-slate-900">
-                                  {money(c.alDia)}
-                                </p>
-                              </div>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </Fragment>
-            ))}
-            {creditos.length === 0 && (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={8} className="p-0">
-                  {loading ? (
-                    <div className="py-12 text-center text-xs text-slate-500">
-                      Cargando créditos...
-                    </div>
-                  ) : error ? (
-                    <div className="py-12 text-center text-xs text-slate-500">{error}</div>
-                  ) : (
-                    <EmptyState
-                      icon={DollarSign}
-                      title="No hay créditos registrados"
-                      description='Haz clic en "Nuevo Crédito" para registrar el primero.'
-                    />
+          <div className="mt-8 mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Créditos manuales (RicoSoft)
+            </h2>
+            {!cargandoResumen && resumen && (
+              <p className="text-[11px] text-slate-500">
+                Por recaudar{" "}
+                <span className="font-semibold text-slate-700">{money(resumen.porRecaudar)}</span> ·
+                Vencido{" "}
+                <span
+                  className={cn(
+                    "font-semibold",
+                    resumen.vencido > 0 ? "text-slate-900" : "text-slate-700",
                   )}
-                </TableCell>
-              </TableRow>
+                >
+                  {money(resumen.vencido)}
+                </span>{" "}
+                · Por vencer{" "}
+                <span className="font-semibold text-slate-700">{money(resumen.porVencer)}</span> ·
+                Al día <span className="font-semibold text-slate-700">{money(resumen.alDia)}</span>{" "}
+                · Clientes en mora{" "}
+                <span className="font-semibold text-slate-700">{resumen.clientesEnMora}</span> ·
+                Cupo total{" "}
+                <span className="font-semibold text-slate-700">{money(resumen.cupoTotal)}</span> ·
+                Utilización{" "}
+                <span className="font-semibold text-slate-700">{resumen.utilizacionPct}%</span>
+              </p>
             )}
-          </TableBody>
-        </Table>
-      </div>
+          </div>
+
+          <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs mb-6">
+            <div className="flex flex-wrap justify-end gap-2 border-b border-slate-200 bg-slate-50/80 p-3">
+              <Select value={estadoFiltro} onValueChange={setEstadoFiltro}>
+                <SelectTrigger className="h-9 w-40 text-xs bg-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {OPCIONES_ESTADO_CREDITO.map((op) => (
+                    <SelectItem key={op} value={op} className="text-xs">
+                      {op}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <SelectorAgrupacion
+                value={agrupacion}
+                onChange={setAgrupacion}
+                opciones={[OPCION_SIN_AGRUPAR, { value: "estado", label: "Estado" }]}
+              />
+            </div>
+            <Table>
+              <TableHeader className="bg-slate-100/80">
+                <TableRow className="hover:bg-slate-100/80">
+                  <TableHead className="w-8 px-2 py-3.5" />
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                    Cliente
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                    Saldo por recaudar
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                    Saldo vencido
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                    Próximo vencimiento
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                    Días de mora
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                    Estado
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                    Acciones
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="text-slate-800 font-medium">
+                {gruposCreditos.map((grupo) => (
+                  <Fragment key={grupo.clave || "sin-grupo"}>
+                    {grupo.clave && (
+                      <FilaGrupo clave={grupo.clave} cantidad={grupo.filas.length} colSpan={8} />
+                    )}
+                    {grupo.filas.map((c) => {
+                      const expandido = clienteExpandido === c.id;
+                      return (
+                        <Fragment key={c.id}>
+                          <TableRow
+                            className={cn(
+                              "cursor-pointer",
+                              c.diasMora > 0 && "border-l-2 border-l-red-500 bg-red-50/40",
+                            )}
+                            onClick={() => setClienteExpandido(expandido ? null : c.id)}
+                          >
+                            <TableCell className="px-2 py-3 text-slate-400">
+                              {expandido ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )}
+                            </TableCell>
+                            <TableCell className="px-4 py-3 font-bold text-xs text-slate-900">
+                              <span className="inline-flex items-center gap-1.5">
+                                {c.diasMora > 0 && (
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                                )}
+                                {c.cliente}
+                              </span>
+                            </TableCell>
+                            <TableCell className="num px-4 py-3 text-right font-bold text-slate-900 text-xs">
+                              {money(c.saldo)}
+                            </TableCell>
+                            <TableCell
+                              className={cn(
+                                "num px-4 py-3 text-right text-xs",
+                                c.vencido > 0 ? "font-bold text-red-600" : "text-slate-400",
+                              )}
+                            >
+                              {c.vencido > 0 ? money(c.vencido) : "—"}
+                            </TableCell>
+                            <TableCell className="px-4 py-3 text-xs text-slate-500">
+                              <p className="font-mono">
+                                {new Date(c.vence).toLocaleDateString("es-CO")}
+                              </p>
+                              {c.estado !== "Paz y Salvo" && (
+                                <p className="text-[10px] text-slate-400">{c.estado}</p>
+                              )}
+                            </TableCell>
+                            <TableCell
+                              className={cn(
+                                "num px-4 py-3 text-right text-xs",
+                                c.diasMora > 0 ? "font-bold text-red-600" : "text-slate-600",
+                              )}
+                            >
+                              {c.diasMora > 0 ? `${c.diasMora} días` : "—"}
+                            </TableCell>
+                            <TableCell className="px-4 py-3">
+                              <EstadoBadge estado={c.estado} />
+                            </TableCell>
+                            <TableCell
+                              className="px-4 py-3 text-right"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex justify-end gap-1.5">
+                                {puedeGestionar && c.estado !== "Paz y Salvo" && c.saldo > 0 && (
+                                  <Button
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => abrirPago(c)}
+                                    className="h-7 gap-1 text-[11px]"
+                                  >
+                                    <DollarSign className="h-3 w-3" /> Registrar Pago
+                                  </Button>
+                                )}
+                                {puedeGestionar && c.estado !== "Paz y Salvo" && (
+                                  <Button
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => setCreditoAPazYSalvo(c)}
+                                    className="h-7 gap-1 text-[11px] border-blue-300 text-blue-800 hover:bg-blue-50"
+                                  >
+                                    <ShieldCheck className="h-3 w-3" /> Paz y Salvo
+                                  </Button>
+                                )}
+                                {puedeEliminar && (
+                                  <Button
+                                    size="xs"
+                                    variant="ghost"
+                                    onClick={() => setCreditoAEliminar(c)}
+                                    className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                          {expandido && (
+                            <TableRow className="hover:bg-transparent">
+                              <TableCell colSpan={8} className="bg-slate-50/80 px-4 py-4">
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Desglose de cartera
+                                </p>
+                                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                                  <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                      Total por recaudar
+                                    </p>
+                                    <p className="num mt-0.5 text-sm font-bold text-slate-900">
+                                      {money(c.saldo)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                      Vencido
+                                    </p>
+                                    <p className="num mt-0.5 text-sm font-bold text-slate-900">
+                                      {money(c.vencido)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                      Por vencer
+                                    </p>
+                                    <p className="num mt-0.5 text-sm font-bold text-slate-900">
+                                      {money(c.porVencer)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                      Al día
+                                    </p>
+                                    <p className="num mt-0.5 text-sm font-bold text-slate-900">
+                                      {money(c.alDia)}
+                                    </p>
+                                  </div>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+                {creditos.length === 0 && (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={8} className="p-0">
+                      {loading ? (
+                        <div className="py-12 text-center text-xs text-slate-500">
+                          Cargando créditos...
+                        </div>
+                      ) : error ? (
+                        <div className="py-12 text-center text-xs text-slate-500">{error}</div>
+                      ) : (
+                        <EmptyState
+                          icon={DollarSign}
+                          title="No hay créditos registrados"
+                          description='Haz clic en "Nuevo Crédito" para registrar el primero.'
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="conciliacion" className="mt-4">
+          <PanelConciliacion />
+        </TabsContent>
+      </Tabs>
 
       {/* MODAL NUEVO CRÉDITO */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -916,10 +940,13 @@ function PanelCarteraSiesa() {
                             </p>
                           </div>
                         </div>
-                        <p className="mt-3 text-[11px] text-slate-500">
-                          Detalle documento por documento (facturas individuales de Siesa) no
-                          disponible todavía en esta vista — pendiente de un endpoint dedicado.
+                        <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Documentos abiertos ({c.documentos?.length ?? 0})
                         </p>
+                        <TablaDocumentosCartera
+                          documentos={c.documentos ?? []}
+                          className="max-h-96"
+                        />
                       </TableCell>
                     </TableRow>
                   )}

@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { TablaDocumentosCartera } from "@/components/creditos/tabla-documentos-cartera";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -281,26 +282,8 @@ function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
           </div>
         </div>
       )}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Vence</TableHead>
-            <TableHead className="text-right">Saldo</TableHead>
-            <TableHead className="text-right">Días mora</TableHead>
-            <TableHead>Estado</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.items.map((it, i) => (
-            <TableRow key={i}>
-              <TableCell>{formatFecha(it.vence)}</TableCell>
-              <TableCell className="num text-right">{money(it.saldo)}</TableCell>
-              <TableCell className="num text-right">{it.diasMora}</TableCell>
-              <TableCell>{it.estado}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <p className="text-[11px] text-slate-500">{data.items.length} documentos abiertos en Siesa</p>
+      <TablaDocumentosCartera documentos={data.items} />
     </div>
   );
 }

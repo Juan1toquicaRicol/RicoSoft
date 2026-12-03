@@ -45,6 +45,11 @@ const MODELOS_TENANT_SCOPED = new Set([
   "CosteoImportacionDetalle",
   "CotizacionProveedor",
   "CreditoCliente",
+  // Conciliación bancaria de cartera (copia de trabajo): tenantId NOT NULL,
+  // sin semántica GENERAL. Los controladores además filtran por tenantId a mano.
+  "CarteraConciliacionFactura",
+  "CarteraConciliacionTerceroExcluido",
+  "CarteraConciliacionSincronizacion",
   "Empleado",
   "CargoColaborador",
   "CatalogoSeguridadSocial",
