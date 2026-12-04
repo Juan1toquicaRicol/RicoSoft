@@ -481,7 +481,7 @@ describe.skipIf(!RUN)("GET /comercial/pedidos/:id/compromiso-inventario", () => 
       expect(res.body.encontradoEnSiesa).toBe(true);
       expect(res.body.cabecera).toMatchObject({
         consecutivo: "PDV-00055444",
-        estado: "Comprometido",
+        estado: "Cantidad Comprometida",
         valorTotal: 8000,
         descuentos: 100,
         impuestos: 570,

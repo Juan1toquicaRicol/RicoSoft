@@ -244,7 +244,8 @@ describe.skipIf(!RUN)("Comercial — Cotizaciones, Pedidos, y cadena con Proform
       expect(crearPedido.status).toBe(201);
       expect(crearPedido.body.proformaId).toBe(proformaId);
       expect(crearPedido.body.cotizacionId).toBe(cotizacionId);
-      expect(crearPedido.body.numeroFormateado).toMatch(/^PC-\d{5}$/);
+      // Sin consecutivo interno PC-xxxxx: un pedido sin vínculo ERP se muestra como "Pedido".
+      expect(crearPedido.body.numeroFormateado).toBe("Pedido");
       expect(crearPedido.body.items).toHaveLength(1);
       expect(Number(crearPedido.body.items[0].cantidad)).toBe(5);
 
