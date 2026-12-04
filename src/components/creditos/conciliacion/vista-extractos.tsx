@@ -6,20 +6,11 @@ import {
   ExternalLink,
   FileText,
   Link2,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { EstadoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -54,6 +45,7 @@ import {
 } from "@/lib/conciliacion-cartera";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { DialogoMotivo } from "./dialogo-motivo";
 import { DialogoRelacionar } from "./dialogo-relacionar";
 import { ENCABEZADO, formatFecha, formatFechaHora, formatTamano } from "./utilidades";
 
@@ -67,8 +59,6 @@ interface Props {
   /** Tras cualquier cambio que afecte saldos o contadores. */
   onCambio: () => void;
 }
-
-type AccionVerificar = { mov: MovimientoExtracto; tipo: "abono" | "debito" };
 
 export function VistaExtractos({
   puedeConciliar,
@@ -85,7 +75,7 @@ export function VistaExtractos({
   } = useExtractos();
   const [seleccionado, setSeleccionado] = useState<string | null>(extractoAbierto);
 
-  const [clasificacion, setClasificacion] = useState("TODAS");
+  const [clasificacion, setClasificacion] = useState("SIN_DEBITOS");
   const [revision, setRevision] = useState("TODAS");
   const [cruce, setCruce] = useState("TODOS");
   const [search, setSearch] = useState("");
@@ -93,8 +83,8 @@ export function VistaExtractos({
 
   const movs = useMovimientosExtracto(seleccionado);
   const [relacionando, setRelacionando] = useState<MovimientoExtracto | null>(null);
-  const [verificando, setVerificando] = useState<AccionVerificar | null>(null);
   const [procesando, setProcesando] = useState(false);
+  const [eliminando, setEliminando] = useState<ExtractoConciliacion | null>(null);
 
   // Recarga la lista cuando se sube un extracto, y abre el nuevo.
   useEffect(() => {
@@ -134,25 +124,40 @@ export function VistaExtractos({
     onCambio();
   };
 
-  const confirmarVerificacion = async () => {
-    if (!verificando) return;
+  // Un movimiento sin clasificar se verifica como abono (queda registrado quién lo hizo)
+  // y se abre directo la relación con facturas, sin pedir otra confirmación.
+  const relacionarSinClasificar = async (mov: MovimientoExtracto) => {
     setProcesando(true);
     try {
-      if (verificando.tipo === "abono") {
-        await conciliacionApi.verificarAbono(verificando.mov.id);
-        toast.success("Movimiento verificado como abono. Ya puedes relacionarlo con facturas.");
-      } else {
-        await conciliacionApi.clasificarDebito(verificando.mov.id);
-        toast.success("Movimiento clasificado como débito.");
-      }
-      setVerificando(null);
-      await recargarTodo();
+      await conciliacionApi.verificarAbono(mov.id);
+      setRelacionando({
+        ...mov,
+        clasificacion: "ABONO_CIERTO",
+        valorAplicado: 0,
+        valorPendiente: mov.valorAbs,
+      });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "No fue posible actualizar el movimiento.");
-      setVerificando(null);
-      await recargarTodo();
     } finally {
       setProcesando(false);
+      await recargarTodo();
+    }
+  };
+
+  const confirmarEliminacion = async (motivo: string) => {
+    if (!eliminando) return;
+    try {
+      await conciliacionApi.eliminarExtracto(eliminando.id, motivo);
+      toast.success("Extracto eliminado. Quedó registrado en la auditoría.");
+      if (seleccionado === eliminando.id) setSeleccionado(null);
+      setEliminando(null);
+      await recargarLista();
+      onCambio();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "No fue posible eliminar.");
+      setEliminando(null);
+      await recargarLista();
+      if (seleccionado) await refrescarMovs(filtros({ page: movs.page }));
     }
   };
 
@@ -260,6 +265,19 @@ export function VistaExtractos({
                   >
                     <ExternalLink className="h-3 w-3" aria-hidden="true" /> PDF
                   </Button>
+                  {puedeConciliar && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="h-7 gap-1 text-[11px] text-red-700 hover:text-red-800"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setEliminando(e);
+                      }}
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" /> Eliminar
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             );
@@ -309,6 +327,9 @@ export function VistaExtractos({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="SIN_DEBITOS" className="text-xs">
+                  Sin egresos
+                </SelectItem>
                 <SelectItem value="TODAS" className="text-xs">
                   Todos los movimientos
                 </SelectItem>
@@ -458,24 +479,15 @@ export function VistaExtractos({
                           </Button>
                         )}
                         {puedeConciliar && sinClasificar && (
-                          <span className="flex justify-end gap-1.5">
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              className="h-7 text-[11px] font-bold"
-                              onClick={() => setVerificando({ mov: m, tipo: "abono" })}
-                            >
-                              Es abono
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              className="h-7 text-[11px]"
-                              onClick={() => setVerificando({ mov: m, tipo: "debito" })}
-                            >
-                              Es débito
-                            </Button>
-                          </span>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            className="h-7 gap-1 text-[11px] font-bold"
+                            disabled={procesando}
+                            onClick={() => void relacionarSinClasificar(m)}
+                          >
+                            <Link2 className="h-3 w-3" aria-hidden="true" /> Relacionar
+                          </Button>
                         )}
                       </TableCell>
                     </TableRow>
@@ -523,42 +535,21 @@ export function VistaExtractos({
         onConfirmado={recargarTodo}
       />
 
-      <AlertDialog
-        open={!!verificando}
-        onOpenChange={(o) => !o && !procesando && setVerificando(null)}
-      >
-        <AlertDialogContent className="bg-white border-slate-200">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-slate-900">
-              {verificando?.tipo === "abono" ? "Verificar como abono" : "Clasificar como débito"}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs">
-              {verificando && (
-                <>
-                  «{verificando.mov.descripcion || "sin descripción"}» por{" "}
-                  <strong>{money(verificando.mov.valorAbs)}</strong> (pág.{" "}
-                  {verificando.mov.paginaPdf}).{" "}
-                  {verificando.tipo === "abono"
-                    ? "Confirma contra el PDF que es un ingreso. Después podrás relacionarlo con facturas. Quedará registrado quién lo verificó."
-                    : "Confirma contra el PDF que es una salida. Dejará de ser candidato a abono. No es un descarte: seguirá contando en el cuadre."}
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={procesando}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={procesando}
-              onClick={(e) => {
-                e.preventDefault();
-                void confirmarVerificacion();
-              }}
-            >
-              {verificando?.tipo === "abono" ? "Sí, es un abono" : "Sí, es un débito"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DialogoMotivo
+        abierto={!!eliminando}
+        titulo="Eliminar extracto"
+        descripcion={
+          eliminando
+            ? `Se elimina «${eliminando.archivoNombre}» con todos sus movimientos y el PDF guardado. Es DEFINITIVO, pero queda un registro en la auditoría. No se puede si algún movimiento tiene aplicaciones: elimínalas primero (solo las que nunca se marcaron en SIESA).`
+            : ""
+        }
+        etiqueta="Motivo (queda en la auditoría)"
+        confirmar="Eliminar definitivamente"
+        minimo={5}
+        destructivo
+        onCancelar={() => setEliminando(null)}
+        onConfirmar={confirmarEliminacion}
+      />
     </div>
   );
 }
