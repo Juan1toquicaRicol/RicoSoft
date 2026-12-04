@@ -31,8 +31,10 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/inventario")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
   head: () => ({
     meta: [
       { title: "Inventario | RicoSoft" },

@@ -35,8 +35,11 @@ import { useHistorialCompras } from "@/hooks/use-solicitudes";
 import { money } from "@/lib/data";
 import type { SolicitudCompra } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/historia-compras")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.SOLICITUDES_VER),
   head: () => ({
     meta: [
       { title: "Historia de Compras | RicoSoft" },

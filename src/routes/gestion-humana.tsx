@@ -163,6 +163,10 @@ function GestionHumana() {
     editarCargoCorreo: puedeEditarCargoCorreo,
   };
   const puedeAbrirDetalles = puedeVerDetallesEmpleado || puedeEditarCargoCorreo;
+  const puedeVerPermisosLaborales = hasPermission(user, PERMISOS_SISTEMA.PERMISOS_LABORALES_VER);
+  const puedeCrearPermisoLaboral = hasPermission(user, PERMISOS_SISTEMA.PERMISOS_LABORALES_CREAR);
+  const puedeVerFaltas = hasPermission(user, PERMISOS_SISTEMA.FALTAS_VER);
+  const puedeCrearFalta = hasPermission(user, PERMISOS_SISTEMA.FALTAS_CREAR);
   const necesitaCargos =
     hasPermission(user, PERMISOS_SISTEMA.EMPLEADOS_CREAR) ||
     puedeEditarCargoCorreo ||
@@ -561,12 +565,12 @@ function GestionHumana() {
               Solicita el permiso empleados.crear para registrar colaboradores.
             </span>
           )}
-          {activeTab === "permisos" && (
+          {activeTab === "permisos" && puedeCrearPermisoLaboral && (
             <Button onClick={() => setModalPermisoOpen(true)} size="sm" className="gap-2">
               <Plus className="h-4 w-4" /> Solicitar Permiso
             </Button>
           )}
-          {activeTab === "faltas" && (
+          {activeTab === "faltas" && puedeCrearFalta && (
             <Button
               onClick={() => setModalFaltaOpen(true)}
               size="sm"
@@ -595,27 +599,31 @@ function GestionHumana() {
         >
           <Users className="h-4 w-4" /> Expediente del Colaborador ({filteredEmpleados.length})
         </button>
-        <button
-          onClick={() => setActiveTab("permisos")}
-          className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-            activeTab === "permisos"
-              ? "border-blue-800 text-blue-800"
-              : "border-transparent text-slate-500 hover:text-slate-900"
-          }`}
-        >
-          <Calendar className="h-4 w-4" /> Permisos y Solicitudes ({filteredPermisos.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("faltas")}
-          className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-            activeTab === "faltas"
-              ? "border-blue-800 text-blue-800"
-              : "border-transparent text-slate-500 hover:text-slate-900"
-          }`}
-        >
-          <AlertTriangle className="h-4 w-4" /> Faltas y Strikes Disciplinarios (
-          {filteredFaltas.length})
-        </button>
+        {puedeVerPermisosLaborales && (
+          <button
+            onClick={() => setActiveTab("permisos")}
+            className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
+              activeTab === "permisos"
+                ? "border-blue-800 text-blue-800"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            <Calendar className="h-4 w-4" /> Permisos y Solicitudes ({filteredPermisos.length})
+          </button>
+        )}
+        {puedeVerFaltas && (
+          <button
+            onClick={() => setActiveTab("faltas")}
+            className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
+              activeTab === "faltas"
+                ? "border-blue-800 text-blue-800"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            <AlertTriangle className="h-4 w-4" /> Faltas y Strikes Disciplinarios (
+            {filteredFaltas.length})
+          </button>
+        )}
         {puedeVerGestionInformacion && (
           <button
             onClick={() => setActiveTab("cargos")}

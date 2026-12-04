@@ -25,8 +25,10 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { compact, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/gerencial")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
   head: () => ({
     meta: [
       { title: "Centro Gerencial | RicoSoft" },

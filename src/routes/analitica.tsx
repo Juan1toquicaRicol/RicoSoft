@@ -24,6 +24,8 @@ import {
 import { compact, formatCantidad, money } from "@/lib/data";
 import { AnaliticaConstructor, MisAnalisisLista } from "@/components/analitica-constructor";
 import type { AnalisisGuardado, ConfiguracionAnalisis } from "@/hooks/use-analitica-constructor";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 const HISTORICO_PAGE_SIZE = 20;
 
@@ -47,6 +49,7 @@ const MESES_CORTOS_VENTAS = [
 ];
 
 export const Route = createFileRoute("/analitica")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
   head: () => ({
     meta: [
       { title: "Analítica | RicoSoft" },

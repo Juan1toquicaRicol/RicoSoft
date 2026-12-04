@@ -81,9 +81,9 @@ export const CATALOGO_MODULOS: ModuloDef[] = [
   },
   {
     clave: "creditos",
-    nombre: "Créditos de Clientes",
+    nombre: "Cartera",
     secciones: [
-      { clave: "creditos", nombre: "Créditos", prefijo: "creditos" },
+      { clave: "creditos", nombre: "Cartera", prefijo: "creditos" },
       {
         // Permiso del prefijo "creditos" (creditos.conciliar) que SÍ exige
         // creditos.ver, sin tocar el comportamiento de las rutas actuales de
@@ -336,17 +336,24 @@ export function permisosRequeridos(codigo: string): string[] {
   return requeridos;
 }
 
-/** Nombre legible de un permiso para el catálogo y la pantalla de Roles. */
-export function nombrePermiso(codigo: string): string {
+/** "toma_fisica" -> "Toma Fisica": etiqueta de una acción o de un código sin catálogo. */
+export function etiquetaPermiso(texto: string): string {
+  return texto
+    .replace(/\./g, "_")
+    .split("_")
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(" ");
+}
+
+/**
+ * Nombre legible de un permiso para el catálogo y la pantalla de Roles.
+ * `seccionNombre` permite reconstruir el nombre que tuvo bajo un nombre de
+ * sección anterior (ver permisos.service.ts, reconciliación de nombres).
+ */
+export function nombrePermiso(codigo: string, seccionNombre?: string): string {
   const permiso = resolverPermiso(codigo);
-  const etiqueta = (accion: string) =>
-    accion
-      .replace(/\./g, "_")
-      .split("_")
-      .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-      .join(" ");
-  if (!permiso) return etiqueta(codigo.replace(".", " "));
-  return `${permiso.seccionNombre} · ${etiqueta(permiso.accion)}`;
+  if (!permiso) return etiquetaPermiso(codigo.replace(".", " "));
+  return `${seccionNombre ?? permiso.seccionNombre} · ${etiquetaPermiso(permiso.accion)}`;
 }
 
 /** Módulo con que se siembra `Permiso.modulo` (agrupador de la UI de Roles). */

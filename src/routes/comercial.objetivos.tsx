@@ -65,6 +65,7 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 /** Siempre se guarda en KG (mismo criterio que el backend); se muestra en
  * TON cuando el valor es grande, para no mostrar cifras de 6+ dígitos. */
@@ -76,6 +77,7 @@ function formatVolumen(kg: number): string {
 }
 
 export const Route = createFileRoute("/comercial/objetivos")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.OBJETIVOS_VER),
   head: () => ({
     meta: [
       { title: "Objetivos | RicoSoft" },
