@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, KeyRound, Save, ShieldCheck, UserCircle } 
 import { useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { SegundoFactorCard } from "@/components/perfil/segundo-factor-card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -308,6 +309,8 @@ function PerfilPage() {
             </div>
           </form>
         </div>
+
+        <SegundoFactorCard />
       </div>
     </AppShell>
   );

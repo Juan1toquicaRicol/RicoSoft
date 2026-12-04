@@ -9,6 +9,14 @@ import {
   switchTenantController,
   verificarCorreoController,
   reenviarCodigoController,
+  logoutController,
+  solicitarRecuperacionController,
+  restablecerPasswordController,
+  verificarMfaController,
+  estadoMfaController,
+  configurarMfaController,
+  activarMfaController,
+  desactivarMfaController,
 } from "./auth.controller";
 import { authenticateJWT } from "../../middleware/auth.middleware";
 import { validarBody } from "../../middleware/validate.middleware";
@@ -19,6 +27,11 @@ import {
   switchTenantSchema,
   verificarCorreoSchema,
   reenviarCodigoSchema,
+  solicitarRecuperacionSchema,
+  restablecerPasswordSchema,
+  verificarMfaSchema,
+  activarMfaSchema,
+  desactivarMfaSchema,
 } from "./auth.schemas";
 
 const router = Router();
@@ -35,6 +48,30 @@ const authLimiter = rateLimit({
   skipSuccessfulRequests: true,
   message: { message: "Demasiados intentos. Intenta de nuevo en unos minutos." },
 });
+
+// Recuperación de contraseña. "Solicitar" cuenta TODAS las peticiones (también las exitosas:
+// si no, alguien podría disparar correos sin tope): 5 cada 15 minutos por IP.
+const solicitarRecuperacionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Demasiados intentos. Intenta de nuevo en unos minutos." },
+});
+
+// POST /api/auth/recuperar-password/solicitar y POST /api/auth/recuperar-password/restablecer
+router.post(
+  "/recuperar-password/solicitar",
+  solicitarRecuperacionLimiter,
+  validarBody(solicitarRecuperacionSchema),
+  solicitarRecuperacionController,
+);
+router.post(
+  "/recuperar-password/restablecer",
+  authLimiter,
+  validarBody(restablecerPasswordSchema),
+  restablecerPasswordController,
+);
 
 // Endpoint de registro: POST /api/auth/register
 router.post("/register", authLimiter, validarBody(registerSchema), registerController);
@@ -57,9 +94,34 @@ router.post(
 // Endpoint de login: POST /api/auth/login
 router.post("/login", authLimiter, validarBody(loginSchema), loginController);
 
+// Paso 2 del login cuando el usuario tiene el segundo factor activado:
+// POST /api/auth/mfa/verificar
+router.post("/mfa/verificar", authLimiter, validarBody(verificarMfaSchema), verificarMfaController);
+
+// Gestión del segundo factor del propio usuario (requiere sesión):
+router.get("/mfa/estado", authenticateJWT, estadoMfaController);
+router.post("/mfa/configurar", authenticateJWT, authLimiter, configurarMfaController);
+router.post(
+  "/mfa/activar",
+  authenticateJWT,
+  authLimiter,
+  validarBody(activarMfaSchema),
+  activarMfaController,
+);
+router.post(
+  "/mfa/desactivar",
+  authenticateJWT,
+  authLimiter,
+  validarBody(desactivarMfaSchema),
+  desactivarMfaController,
+);
+
 // Paso 2 del login cuando el usuario tiene más de una empresa accesible:
 // POST /api/auth/select-tenant
 router.post("/select-tenant", authLimiter, validarBody(selectTenantSchema), selectTenantController);
+
+// Cierre de sesión real (invalida el token en el servidor): POST /api/auth/logout
+router.post("/logout", authenticateJWT, logoutController);
 
 // Endpoint de sesión actual: GET /api/auth/me
 router.get("/me", authenticateJWT, meController);

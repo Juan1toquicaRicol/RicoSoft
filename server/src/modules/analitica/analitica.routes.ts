@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { limitarConsultasPesadas } from "../../middleware/rate-limit-usuario";
 import { authenticateJWT, requirePermission } from "../../middleware/auth.middleware";
 import { attachTenantPrisma } from "../../middleware/tenant-prisma.middleware";
 import {
@@ -23,6 +24,8 @@ const router = Router();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);
+// Tope por usuario (no por IP) para frenar bucles/scripts que saturarían SIESA.
+router.use(limitarConsultasPesadas);
 
 // Antes solo exigía sesión: ahora también analitica.ver (hallazgo P1 de la auditoría RBAC).
 // Además, cada sección del resumen sigue filtrada por el "ver" de su propio módulo.

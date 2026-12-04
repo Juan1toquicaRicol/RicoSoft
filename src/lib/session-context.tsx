@@ -1,9 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { fetchApi } from "@/config/api";
 
 import {
   clearSession,
+  EVENTO_SESION_VENCIDA,
   fetchCurrentUser,
   fetchAuth,
+  getToken,
   setToken,
   setUltimaEmpresaPreferida,
   SessionUser,
@@ -37,9 +42,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     refresh();
   }, [refresh]);
 
+  // El servidor rechazó el token (venció, se revocó o cambió la contraseña): se saca al
+  // usuario de la sesión; AppShell lo lleva al login.
+  useEffect(() => {
+    const alVencer = () => {
+      setUser(null);
+      toast.error("Tu sesión expiró. Inicia sesión de nuevo.");
+    };
+    window.addEventListener(EVENTO_SESION_VENCIDA, alVencer);
+    return () => window.removeEventListener(EVENTO_SESION_VENCIDA, alVencer);
+  }, []);
+
   const logout = useCallback(() => {
+    const token = getToken();
     clearSession();
     setUser(null);
+    // Cierre real: el servidor invalida el token (tokenVersion). Es "dispara y olvida": la sesión
+    // local ya se cerró y, si el servidor no responde, el token igual vence en 8 h. Se usa fetchApi
+    // (no fetchAuth) para que un fallo aquí no se confunda con una sesión vencida.
+    if (token) {
+      void fetchApi("/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => undefined);
+    }
   }, []);
 
   const switchTenant = useCallback(

@@ -28,6 +28,7 @@ import {
   cambiarPasswordPropio,
   cambiarEmailUsuario,
   resetPasswordUsuario,
+  desactivarMfaUsuario,
   cambiarSuperadminUsuario,
   eliminarUsuario,
 } from "./usuarios.controller"; // <-- Mismo directorio
@@ -84,6 +85,7 @@ router.patch(
   validarBody(resetPasswordSchema),
   resetPasswordUsuario,
 );
+router.delete("/:id/mfa", requirePermission("usuarios.reset_password"), desactivarMfaUsuario);
 router.patch(
   "/:id/superadmin",
   requireSuperadmin,

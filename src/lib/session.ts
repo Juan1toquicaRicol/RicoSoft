@@ -1,4 +1,4 @@
-import { fetchApi, fetchApiUpload, fetchApiBlob } from "@/config/api";
+import { ApiError, fetchApi, fetchApiUpload, fetchApiBlob } from "@/config/api";
 
 export interface SessionUser {
   id: string;
@@ -52,6 +52,44 @@ export function getCachedUser(): SessionUser | null {
   }
 }
 
+/** Evento que avisa a SessionProvider de que el servidor ya no acepta el token. */
+export const EVENTO_SESION_VENCIDA = "ricosoft:sesion-vencida";
+
+/** Mensaje fijo con el que el backend rechaza un JWT inválido, vencido o revocado (403). */
+const MENSAJE_TOKEN_INVALIDO = "Token inválido o expirado.";
+
+/**
+ * ¿La respuesta significa "tu sesión ya no sirve"? 401 = sin token / usuario inactivo / sin
+ * membresía; 403 con el mensaje de token inválido = JWT vencido, firma mala o revocado (cierre de
+ * sesión, cambio de contraseña). Un 403 de PERMISOS ("No tienes permiso...") NO cierra la sesión.
+ */
+export function esSesionVencida(status: number | undefined, message: string): boolean {
+  if (status === 401) return true;
+  return status === 403 && message === MENSAJE_TOKEN_INVALIDO;
+}
+
+/**
+ * Borra la sesión local y avisa a la UI para que lleve al login. Es idempotente: varias
+ * peticiones en vuelo que fallan a la vez solo disparan el aviso una vez.
+ */
+function notificarSesionVencida() {
+  if (typeof window === "undefined" || !getToken()) return;
+  clearSession();
+  window.dispatchEvent(new Event(EVENTO_SESION_VENCIDA));
+}
+
+/** Ejecuta una petición autenticada y, si el servidor rechaza la sesión, la cierra localmente. */
+async function vigilandoSesion<T>(peticion: Promise<T>): Promise<T> {
+  try {
+    return await peticion;
+  } catch (error) {
+    if (error instanceof ApiError && esSesionVencida(error.status, error.message)) {
+      notificarSesionVencida();
+    }
+    throw error;
+  }
+}
+
 export function clearSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
@@ -96,9 +134,15 @@ export async function fetchCurrentUser(): Promise<SessionUser | null> {
       localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     }
     return (data.user as SessionUser) ?? null;
-  } catch {
-    clearSession();
-    return null;
+  } catch (error) {
+    // Solo se descarta la sesión si el servidor la rechazó. Una caída de red, un timeout o un
+    // 5xx/503 son transitorios: se conserva el token y se devuelve el último usuario conocido
+    // (los permisos reales se revalidan igual en cada endpoint).
+    if (error instanceof ApiError && esSesionVencida(error.status, error.message)) {
+      clearSession();
+      return null;
+    }
+    return getCachedUser();
   }
 }
 
@@ -108,16 +152,18 @@ export async function fetchCurrentUser(): Promise<SessionUser | null> {
  */
 export async function fetchAuth(endpoint: string, options: RequestInit = {}, timeoutMs?: number) {
   const token = getToken();
-  return fetchApi(
-    endpoint,
-    {
-      ...options,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
+  return vigilandoSesion(
+    fetchApi(
+      endpoint,
+      {
+        ...options,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...options.headers,
+        },
       },
-    },
-    timeoutMs,
+      timeoutMs,
+    ),
   );
 }
 
@@ -127,11 +173,13 @@ export async function fetchAuth(endpoint: string, options: RequestInit = {}, tim
  */
 export async function fetchAuthUpload(endpoint: string, formData: FormData, timeoutMs?: number) {
   const token = getToken();
-  return fetchApiUpload(
-    endpoint,
-    formData,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    timeoutMs,
+  return vigilandoSesion(
+    fetchApiUpload(
+      endpoint,
+      formData,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      timeoutMs,
+    ),
   );
 }
 
@@ -141,10 +189,12 @@ export async function fetchAuthUpload(endpoint: string, formData: FormData, time
  */
 export async function fetchAuthBlob(endpoint: string, timeoutMs?: number): Promise<Blob> {
   const token = getToken();
-  return fetchApiBlob(
-    endpoint,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    timeoutMs,
+  return vigilandoSesion(
+    fetchApiBlob(
+      endpoint,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      timeoutMs,
+    ),
   );
 }
 

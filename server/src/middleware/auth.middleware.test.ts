@@ -70,6 +70,13 @@ describe("authenticateJWT", () => {
     expect(loadSessionUser).not.toHaveBeenCalled();
   });
 
+  it("un JWT firmado con otro algoritmo (HS512) responde 403 aunque la firma sea válida", async () => {
+    const hs512 = jwt.sign({ sub: "u1", tv: 1 }, SECRET, { algorithm: "HS512" });
+    const res = await llamar(hs512);
+    expect(res.status).toBe(403);
+    expect(verificarTokenVersion).not.toHaveBeenCalled();
+  });
+
   it("JWT vencido responde 403 y no consulta la BD", async () => {
     const vencido = jwt.sign({ sub: "u1", tv: 1 }, SECRET, { expiresIn: -10 });
     const res = await llamar(vencido);

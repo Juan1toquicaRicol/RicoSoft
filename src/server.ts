@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { conCabecerasDeSeguridad, peticionEsHttps, urlHttpsSiAplica } from "./lib/security-headers";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -44,18 +45,38 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+// FORCE_HTTPS=true redirige HTTP -> HTTPS (opt-in: en una LAN sin certificado rompería el acceso).
+const FORCE_HTTPS = typeof process !== "undefined" && process.env?.FORCE_HTTPS === "true";
+const API_URL_ENV = typeof process !== "undefined" ? process.env?.VITE_API_URL : undefined;
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const redireccion = urlHttpsSiAplica(request, FORCE_HTTPS);
+    if (redireccion) return Response.redirect(redireccion, 308);
+
+    const host = new URL(request.url).hostname;
+    const opciones = {
+      apiUrl: (import.meta.env.VITE_API_URL as string | undefined) || API_URL_ENV,
+      esHttps: peticionEsHttps(request),
+    };
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return conCabecerasDeSeguridad(
+        await normalizeCatastrophicSsrResponse(response),
+        host,
+        opciones,
+      );
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return conCabecerasDeSeguridad(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        host,
+        opciones,
+      );
     }
   },
 };

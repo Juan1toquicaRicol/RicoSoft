@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import {
   registerUserService,
   loginUserService,
+  logoutService,
   selectTenantService,
   switchTenantService,
   AuthError,
@@ -10,6 +11,18 @@ import {
   reenviarCodigoCorreoService,
   verificarCodigoCorreoService,
 } from "./verificacion-correo.service";
+import {
+  MENSAJE_RECUPERACION_SOLICITADA,
+  restablecerPasswordService,
+  solicitarRecuperacionPasswordService,
+} from "./recuperacion-password.service";
+import {
+  activarMfaService,
+  desactivarMfaPropioService,
+  estadoMfaService,
+  iniciarConfiguracionMfaService,
+  verificarMfaLoginService,
+} from "./mfa.service";
 import { listarTenantsAccesibles } from "../../lib/permissions";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 
@@ -92,12 +105,38 @@ export const reenviarCodigoController = async (req: Request, res: Response) => {
   }
 };
 
+export const solicitarRecuperacionController = async (req: Request, res: Response) => {
+  try {
+    await solicitarRecuperacionPasswordService({ email: req.body.email });
+    // Misma respuesta exista o no la cuenta.
+    return res.status(200).json({ message: MENSAJE_RECUPERACION_SOLICITADA });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "la solicitud de recuperación de contraseña");
+  }
+};
+
+export const restablecerPasswordController = async (req: Request, res: Response) => {
+  try {
+    const { email, codigo, password } = req.body;
+    await restablecerPasswordService({ email, codigo, password });
+    return res.status(200).json({
+      message: "Contraseña restablecida. Ya puedes iniciar sesión con la nueva contraseña.",
+    });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "el restablecimiento de contraseña");
+  }
+};
+
 // --- NUEVO CONTROLADOR DE LOGIN ---
 export const loginController = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
 
     const resultado = await loginUserService({ email, password });
+
+    if ("requiresMfa" in resultado) {
+      return res.status(200).json({ requiresMfa: true, mfaToken: resultado.mfaToken });
+    }
 
     if (resultado.requiresTenantSelection) {
       return res.status(200).json({
@@ -114,6 +153,82 @@ export const loginController = async (req: Request, res: Response) => {
     });
   } catch (error) {
     return responderErrorAuth(res, error, 401, "el inicio de sesión");
+  }
+};
+
+// --- SEGUNDO FACTOR (TOTP) ---
+export const verificarMfaController = async (req: Request, res: Response) => {
+  try {
+    const resultado = await verificarMfaLoginService({
+      mfaToken: req.body.mfaToken,
+      codigo: req.body.codigo,
+    });
+    if (resultado.requiresTenantSelection) {
+      return res.status(200).json({
+        requiresTenantSelection: true,
+        selectionToken: resultado.selectionToken,
+        tenants: resultado.tenants,
+      });
+    }
+    return res.status(200).json({
+      message: "Inicio de sesión exitoso.",
+      token: resultado.token,
+      user: resultado.user,
+    });
+  } catch (error) {
+    return responderErrorAuth(res, error, 401, "la verificación del segundo factor");
+  }
+};
+
+export const estadoMfaController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    return res.status(200).json(await estadoMfaService(req.user!.id));
+  } catch (error) {
+    return responderErrorAuth(res, error, 500, "la consulta del segundo factor");
+  }
+};
+
+export const configurarMfaController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { secreto, uri } = await iniciarConfiguracionMfaService(req.user!.id, req.user!.tenantId);
+    return res.status(200).json({ secreto, uri });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "la configuración del segundo factor");
+  }
+};
+
+export const activarMfaController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await activarMfaService(req.user!.id, req.user!.tenantId, req.body.codigo);
+    return res.status(200).json({ message: "Segundo factor activado." });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "la activación del segundo factor");
+  }
+};
+
+export const desactivarMfaController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await desactivarMfaPropioService({
+      userId: req.user!.id,
+      tenantId: req.user!.tenantId,
+      password: req.body.password,
+      codigo: req.body.codigo,
+    });
+    return res
+      .status(200)
+      .json({ message: "Segundo factor desactivado. Vuelve a iniciar sesión." });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "la desactivación del segundo factor");
+  }
+};
+
+// --- CIERRE DE SESIÓN: invalida el token en el servidor (tokenVersion) ---
+export const logoutController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await logoutService({ userId: req.user!.id, tenantId: req.user!.tenantId });
+    return res.status(200).json({ message: "Sesión cerrada." });
+  } catch (error) {
+    return responderErrorAuth(res, error, 500, "el cierre de sesión");
   }
 };
 
