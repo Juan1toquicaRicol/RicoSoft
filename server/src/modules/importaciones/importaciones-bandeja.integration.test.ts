@@ -601,7 +601,7 @@ describe.skipIf(!RUN)(
         .get("/api/importaciones/bandeja/correos")
         .set("Authorization", `Bearer ${tokenB}`);
       expect(listaB.status).toBe(200);
-      expect(listaB.body.some((c: { id: string }) => c.id === correo.id)).toBe(false);
+      expect(listaB.body.items.some((c: { id: string }) => c.id === correo.id)).toBe(false);
 
       const detalleB = await request(app)
         .get(`/api/importaciones/bandeja/correos/${correo.id}`)

@@ -1,14 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAuth, fetchAuthBlob } from "@/lib/session";
 
 export type EstadoCorreoBandeja =
-  | "PENDIENTE"
-  | "CLASIFICADO"
-  | "EXTRAIDO"
-  | "MATCHEADO"
-  | "REQUIERE_REVISION"
-  | "RESUELTO"
-  | "ERROR";
+  "PENDIENTE" | "CLASIFICADO" | "EXTRAIDO" | "REQUIERE_REVISION" | "RESUELTO" | "ERROR";
 
 interface OrigenCorreo {
   buzon: { direccion: string };
@@ -86,6 +80,12 @@ export interface CorreoBandejaDetalle {
 }
 
 export interface FiltrosBandeja {
+  /** Búsqueda de texto (mínimo 2 caracteres; el servidor la valida). */
+  q?: string;
+  page?: number;
+  pageSize?: number;
+  sort?: "fecha" | "remitente" | "estado" | "responsable";
+  order?: "asc" | "desc";
   estado?: string;
   proveedorId?: string;
   ordenCompraId?: string;
@@ -94,44 +94,84 @@ export interface FiltrosBandeja {
   leido?: boolean;
 }
 
+export type OrdenListaCorreos = "fecha" | "remitente" | "estado" | "responsable";
+
+export interface PaginaCorreosBandeja {
+  items: CorreoBandejaResumen[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export function useCorreosBandeja(filtros: FiltrosBandeja = {}) {
-  const [correos, setCorreos] = useState<CorreoBandejaResumen[]>([]);
+  const [pagina, setPagina] = useState<PaginaCorreosBandeja>({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: filtros.pageSize ?? 25,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Solo la última petición puede escribir el resultado: evita que una respuesta
+  // lenta de una búsqueda anterior pise la actual.
+  const ultimaPeticion = useRef(0);
 
   const refresh = useCallback(async () => {
+    const peticion = ++ultimaPeticion.current;
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams();
+      if (filtros.q) params.set("q", filtros.q);
       if (filtros.estado) params.set("estado", filtros.estado);
       if (filtros.proveedorId) params.set("proveedorId", filtros.proveedorId);
       if (filtros.ordenCompraId) params.set("ordenCompraId", filtros.ordenCompraId);
       if (filtros.clasificacion) params.set("clasificacion", filtros.clasificacion);
       if (filtros.requiereRevision) params.set("requiereRevision", "true");
       if (filtros.leido !== undefined) params.set("leido", String(filtros.leido));
+      if (filtros.page) params.set("page", String(filtros.page));
+      if (filtros.pageSize) params.set("pageSize", String(filtros.pageSize));
+      if (filtros.sort) params.set("sort", filtros.sort);
+      if (filtros.order) params.set("order", filtros.order);
       const qs = params.toString();
-      const data = await fetchAuth(`/importaciones/bandeja/correos${qs ? `?${qs}` : ""}`);
-      setCorreos(data);
+      const data: PaginaCorreosBandeja = await fetchAuth(
+        `/importaciones/bandeja/correos${qs ? `?${qs}` : ""}`,
+      );
+      if (peticion !== ultimaPeticion.current) return;
+      setPagina(data);
     } catch (err: unknown) {
+      if (peticion !== ultimaPeticion.current) return;
       setError(err instanceof Error ? err.message : "Error cargando la bandeja de correos.");
     } finally {
-      setLoading(false);
+      if (peticion === ultimaPeticion.current) setLoading(false);
     }
   }, [
+    filtros.q,
     filtros.estado,
     filtros.proveedorId,
     filtros.ordenCompraId,
     filtros.clasificacion,
     filtros.requiereRevision,
     filtros.leido,
+    filtros.page,
+    filtros.pageSize,
+    filtros.sort,
+    filtros.order,
   ]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  return { correos, loading, error, refresh };
+  return {
+    correos: pagina.items,
+    total: pagina.total,
+    page: pagina.page,
+    pageSize: pagina.pageSize,
+    loading,
+    error,
+    refresh,
+  };
 }
 
 export function useCorreoBandeja(id: string | undefined) {
