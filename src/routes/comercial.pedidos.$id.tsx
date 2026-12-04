@@ -26,9 +26,12 @@ import {
   usePedidoComercial,
   type DespachoPedido,
 } from "@/hooks/use-comercial";
+import { terminoBusquedaCartera } from "@/lib/cartera-busqueda";
 import { PanelEstadoPedidoUnoee } from "@/components/panel-estado-pedido-unoee";
 import { PanelSeguimientoPedido } from "@/components/panel-seguimiento-pedido";
 import { PanelDespachoPedido } from "@/components/panel-despacho-pedido";
+import { DetalleRemisionDialog } from "@/components/detalle-remision-dialog";
+import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { EditarProformaPedidoDialog } from "@/components/editar-proforma-pedido-dialog";
 
 export const Route = createFileRoute("/comercial/pedidos/$id")({
@@ -61,7 +64,17 @@ function DetallePedido() {
   const { user } = useSession();
   const [procesando, setProcesando] = useState(false);
   const [editandoProforma, setEditandoProforma] = useState(false);
+  const [remisionAbierta, setRemisionAbierta] = useState<{
+    rowId: number;
+    numero: string | null;
+  } | null>(null);
+  const [facturaAbierta, setFacturaAbierta] = useState<{
+    rowId: number;
+    numero: string | null;
+  } | null>(null);
 
+  // Los detalles de remisión y factura salen de /ventas/*: exigen ventas.ver.
+  const puedeVerDocumentosVenta = hasPermission(user, PERMISOS_SISTEMA.VENTAS_VER);
   const puedeConfirmar = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_CONFIRMAR);
   const puedeCrearProforma =
     hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_GESTIONAR) &&
@@ -263,11 +276,27 @@ function DetallePedido() {
               <span className="text-slate-500">Remisión</span>
               <span className="flex flex-wrap justify-end gap-1">
                 {remisiones.length > 0 ? (
-                  remisiones.map((r) => (
-                    <Badge key={r.remisionRowId} variant="outline">
-                      {r.numero ?? `Remisión ${r.remisionRowId}`}
-                    </Badge>
-                  ))
+                  remisiones.map((r) => {
+                    const etiqueta = r.numero ?? `Remisión ${r.remisionRowId}`;
+                    return puedeVerDocumentosVenta ? (
+                      <button
+                        key={r.remisionRowId}
+                        type="button"
+                        title="Ver remisión"
+                        onClick={() =>
+                          setRemisionAbierta({ rowId: r.remisionRowId, numero: r.numero })
+                        }
+                      >
+                        <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
+                          {etiqueta}
+                        </Badge>
+                      </button>
+                    ) : (
+                      <Badge key={r.remisionRowId} variant="outline">
+                        {etiqueta}
+                      </Badge>
+                    );
+                  })
                 ) : (
                   <span className="text-slate-500">
                     {textoVacioDespacho(despachoPedido.despacho, "Sin remisión")}
@@ -279,11 +308,25 @@ function DetallePedido() {
               <span className="text-slate-500">Factura</span>
               <span className="flex flex-wrap justify-end gap-1">
                 {facturas.length > 0 ? (
-                  facturas.map((f) => (
-                    <Badge key={f.rowId} variant="outline">
-                      {f.numero ?? `Factura ${f.rowId}`}
-                    </Badge>
-                  ))
+                  facturas.map((f) => {
+                    const etiqueta = f.numero ?? `Factura ${f.rowId}`;
+                    return puedeVerDocumentosVenta ? (
+                      <button
+                        key={f.rowId}
+                        type="button"
+                        title="Ver factura"
+                        onClick={() => setFacturaAbierta({ rowId: f.rowId, numero: f.numero })}
+                      >
+                        <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
+                          {etiqueta}
+                        </Badge>
+                      </button>
+                    ) : (
+                      <Badge key={f.rowId} variant="outline">
+                        {etiqueta}
+                      </Badge>
+                    );
+                  })
                 ) : (
                   <span className="text-slate-500">
                     {textoVacioDespacho(despachoPedido.despacho, "Sin factura")}
@@ -318,7 +361,26 @@ function DetallePedido() {
         />
       )}
 
-      <PanelEstadoPedidoUnoee pedidoId={pedido.id} />
+      {puedeVerDocumentosVenta && (
+        <>
+          <DetalleRemisionDialog
+            clienteRowId={pedido.clienteRowId ?? null}
+            remision={remisionAbierta}
+            onCerrar={() => setRemisionAbierta(null)}
+          />
+          <DetalleFacturaVentaDialog
+            docRowId={facturaAbierta?.rowId ?? null}
+            titulo={facturaAbierta?.numero}
+            onCerrar={() => setFacturaAbierta(null)}
+          />
+        </>
+      )}
+
+      <PanelEstadoPedidoUnoee
+        pedidoId={pedido.id}
+        clienteBusqueda={terminoBusquedaCartera(pedido.clienteNit, pedido.clienteNombre)}
+        clienteRowId={pedido.clienteRowId}
+      />
 
       <PanelDespachoPedido
         despacho={despachoPedido.despacho}

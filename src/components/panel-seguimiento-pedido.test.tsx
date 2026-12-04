@@ -9,7 +9,7 @@ const evento = (over: Partial<EventoSeguimientoPedido> = {}): EventoSeguimientoP
   fecha: "2026-12-01T10:00:00.000Z",
   accion: "PEDIDO_COMERCIAL_CONFIRMADO",
   etiqueta: "Pedido confirmado",
-  detalle: "Ana confirmó el pedido PC-00001.",
+  detalle: "Ana confirmó el pedido.",
   actor: "Ana",
   estadoAnterior: "BORRADOR",
   estadoNuevo: "CONFIRMADO",
@@ -32,7 +32,7 @@ describe("VistaSeguimientoPedido", () => {
     const html = render({ eventos: [evento()] });
     expect(html).toContain("Seguimiento del pedido");
     expect(html).toContain("Pedido confirmado");
-    expect(html).toContain("Ana confirmó el pedido PC-00001.");
+    expect(html).toContain("Ana confirmó el pedido.");
     expect(html).toContain("Ana");
   });
 
@@ -48,5 +48,30 @@ describe("VistaSeguimientoPedido", () => {
     expect(conError).toContain("No fue posible cargar el seguimiento.");
     expect(conError).toContain("Reintentar");
     expect(conError).not.toContain("aún no tiene eventos");
+  });
+
+  it("marca con 'Siesa' los eventos que vienen de Siesa y no los de RicoSoft", () => {
+    const siesa = render({
+      eventos: [
+        evento({
+          id: "siesa-remision-1",
+          origen: "siesa",
+          etiqueta: "Remisión REM 10",
+          detalle: "Se remisionaron 100 (acumulado 100 de 150).",
+          estadoAnterior: null,
+          estadoNuevo: null,
+        }),
+      ],
+    });
+    expect(siesa).toContain("Remisión REM 10");
+    expect(siesa).toContain("Siesa");
+    expect(render({ eventos: [evento({ origen: "ricosoft" })] })).not.toContain(">Siesa<");
+  });
+
+  it("si Siesa no respondió, avisa que faltan compromiso, remisiones y facturas", () => {
+    const html = render({ eventos: [evento()], siesaDisponible: false });
+    expect(html).toContain("No fue posible consultar Siesa");
+    expect(html).toContain("Pedido confirmado");
+    expect(render({ eventos: [evento()] })).not.toContain("No fue posible consultar Siesa");
   });
 });

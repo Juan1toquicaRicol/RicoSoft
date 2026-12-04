@@ -56,6 +56,11 @@ describe("tokens del semáforo de estado (styles.css)", () => {
 describe("semántica del semáforo para el flujo comercial y la integración Siesa", () => {
   it("Comprometido = success; Pendiente de envío a ERP = warning; No enviado = danger; Vinculado = info; Sin vínculo = neutral", () => {
     expect(tonoDeEstado("Comprometido")).toBe("success");
+    expect(tonoDeEstado("Cantidad Comprometida")).toBe("success");
+    expect(tonoDeEstado("Remisionado Parcialmente")).toBe("info");
+    expect(tonoDeEstado("Facturado Parcialmente")).toBe("info");
+    expect(tonoDeEstado("Remisionado")).toBe("success");
+    expect(tonoDeEstado("Facturado")).toBe("success");
     expect(tonoDeEstado("Pendiente de envío a ERP")).toBe("warning");
     expect(tonoDeEstado("El pedido no ha sido enviado")).toBe("danger");
     expect(tonoDeEstado("No encontrado en Siesa")).toBe("danger");

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+
+vi.mock("@/lib/session-context", () => ({
+  useSession: () => ({ user: null }),
+}));
 
 import { MENSAJE_PEDIDO_NO_ENVIADO, VistaEstadoPedidoUnoee } from "./panel-estado-pedido-unoee";
 import type { EstadoPedidoUnoee } from "@/hooks/use-comercial";
@@ -21,6 +25,9 @@ const conVinculo: EstadoPedidoUnoee = {
     valorTotal: 19850,
     descuentos: 150,
     impuestos: 3781,
+    motivosRetencion: [],
+    retenidoPor: null,
+    retenidoEl: null,
   },
   items: [
     {

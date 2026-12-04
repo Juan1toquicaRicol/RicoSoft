@@ -1,3 +1,4 @@
+import { AvisoRetencionPedido } from "@/components/aviso-retencion-pedido";
 import { EstadoBadge } from "@/components/ui/badge";
 import { EstadoCarga } from "@/components/ui/empty-state";
 import {
@@ -27,7 +28,15 @@ export const MENSAJE_PEDIDO_NO_ENVIADO = "El pedido no ha sido enviado";
  * PedidoComercial.erpRowId; la compañía Siesa la deriva el servidor). Colores:
  * únicamente el semáforo oficial (tokens --estado-*).
  */
-export function PanelEstadoPedidoUnoee({ pedidoId }: { pedidoId: string }) {
+export function PanelEstadoPedidoUnoee({
+  pedidoId,
+  clienteBusqueda,
+  clienteRowId,
+}: {
+  pedidoId: string;
+  clienteBusqueda?: string | null;
+  clienteRowId?: number | null;
+}) {
   const { estado, loading, error, refresh } = useEstadoPedidoUnoee(pedidoId);
   return (
     <VistaEstadoPedidoUnoee
@@ -35,6 +44,8 @@ export function PanelEstadoPedidoUnoee({ pedidoId }: { pedidoId: string }) {
       loading={loading}
       error={error}
       onReintentar={() => void refresh()}
+      clienteBusqueda={clienteBusqueda}
+      clienteRowId={clienteRowId}
     />
   );
 }
@@ -71,7 +82,11 @@ export function VistaEstadoPedidoUnoee({
   loading,
   error,
   onReintentar,
+  clienteBusqueda,
+  clienteRowId,
 }: {
+  clienteBusqueda?: string | null;
+  clienteRowId?: number | null;
   estado: EstadoPedidoUnoee | null;
   loading: boolean;
   error: string;
@@ -144,6 +159,13 @@ export function VistaEstadoPedidoUnoee({
               {money(estado.cabecera.impuestos)}
             </TarjetaCabecera>
           </dl>
+          <AvisoRetencionPedido
+            motivos={estado.cabecera.motivosRetencion}
+            retenidoPor={estado.cabecera.retenidoPor}
+            retenidoEl={estado.cabecera.retenidoEl}
+            clienteBusqueda={clienteBusqueda}
+            clienteRowId={clienteRowId}
+          />
 
           <div className="overflow-x-auto rounded-md border border-slate-200">
             <Table density="compact">

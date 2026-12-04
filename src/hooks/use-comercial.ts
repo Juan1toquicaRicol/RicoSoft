@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchAuth } from "@/lib/session";
+import type { ParametrosFiltroBandeja } from "@/lib/filtros-bandeja-comercial";
 import type { ResultadoSincronizacionCotizaciones } from "@/lib/sincronizacion-cotizaciones";
 import type { ResultadoSincronizacionPedidos } from "@/lib/sincronizacion-pedidos";
 
@@ -27,6 +28,8 @@ export interface TotalesComercial {
 export interface DocumentoRelacionadoResumen {
   id: string;
   numero: number;
+  /** Número del documento en el CRM/ERP (Siesa), si ya está vinculado. */
+  erpNumero?: string | null;
   estado: string;
   createdAt?: string;
 }
@@ -105,6 +108,10 @@ export interface CompromisoInventarioPedido {
     cantidadFacturada: number;
     lineas: number;
     lineasComprometidas: number;
+    /** Motivos de retención (cupo, mora, margen, bloqueo, anticipo). Vacío si no hay. */
+    motivosRetencion: string[];
+    retenidoPor: string | null;
+    retenidoEl: string | null;
   } | null;
 }
 
@@ -120,6 +127,10 @@ export interface DocumentoBandeja {
   valor: number;
   documentoRelacionado: string | null;
   erp: string | null;
+  /** Solo pedidos: cliente de RicoSoft (enlace a su cartera). */
+  clienteRowId?: number;
+  /** Solo pedidos: NIT del cliente (búsqueda en la pantalla de Cartera). */
+  clienteNit?: string | null;
 }
 
 export interface CotizacionPayload {
@@ -145,6 +156,8 @@ export function useDocumentosComerciales(params: {
   estado?: string;
   /** Solo pedidos: trae el estado en Siesa de cada pedido (una consulta en lote). */
   incluirCompromiso?: boolean;
+  /** Filtros avanzados (ver lib/filtros-bandeja-comercial.ts). */
+  filtros?: ParametrosFiltroBandeja;
   page?: number;
   pageSize?: number;
 }) {
@@ -154,7 +167,9 @@ export function useDocumentosComerciales(params: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const { tipo, search, estado, incluirCompromiso, page = 1, pageSize = 25 } = params;
+  const { tipo, search, estado, incluirCompromiso, filtros, page = 1, pageSize = 25 } = params;
+  // Clave estable: el objeto de filtros se recrea en cada render.
+  const filtrosClave = JSON.stringify(filtros ?? {});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -167,6 +182,11 @@ export function useDocumentosComerciales(params: {
       if (search) qs.set("search", search);
       if (estado) qs.set("estado", estado);
       if (incluirCompromiso) qs.set("incluirCompromiso", "true");
+      for (const [clave, valor] of Object.entries(
+        JSON.parse(filtrosClave) as Record<string, unknown>,
+      )) {
+        if (valor !== undefined && valor !== "") qs.set(clave, String(valor));
+      }
       const data = await fetchAuth(`/comercial/documentos?${qs.toString()}`);
       setItems(data.items ?? []);
       setTotal(data.total ?? 0);
@@ -176,7 +196,7 @@ export function useDocumentosComerciales(params: {
     } finally {
       setLoading(false);
     }
-  }, [tipo, search, estado, incluirCompromiso, page, pageSize]);
+  }, [tipo, search, estado, incluirCompromiso, filtrosClave, page, pageSize]);
 
   useEffect(() => {
     refresh();
@@ -257,6 +277,9 @@ export interface CabeceraEstadoUnoee {
   valorTotal: number;
   descuentos: number;
   impuestos: number;
+  motivosRetencion: string[];
+  retenidoPor: string | null;
+  retenidoEl: string | null;
 }
 
 /** "Estado del Pedido UnoEE": PDV de Siesa vinculado (solo lectura). */
@@ -366,6 +389,8 @@ export function useDespachoPedido(id: string | null) {
 /** Evento del seguimiento de un pedido (reconstruido de Auditoria en el servidor). */
 export interface EventoSeguimientoPedido {
   id: string;
+  /** "siesa" = hecho leído de Siesa (aprobación, compromiso, remisión, factura); solo lectura. */
+  origen?: "ricosoft" | "siesa";
   fecha: string;
   accion: string;
   etiqueta: string;
@@ -378,6 +403,7 @@ export interface EventoSeguimientoPedido {
 /** `version` cambia cuando el pedido cambió (estado, vínculo ERP): fuerza recargar el historial. */
 export function usePedidoSeguimiento(id: string | null, version: string) {
   const [eventos, setEventos] = useState<EventoSeguimientoPedido[]>([]);
+  const [siesaDisponible, setSiesaDisponible] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -388,6 +414,7 @@ export function usePedidoSeguimiento(id: string | null, version: string) {
     try {
       const data = await fetchAuth(`/comercial/pedidos/${id}/seguimiento`);
       setEventos(Array.isArray(data.eventos) ? data.eventos : []);
+      setSiesaDisponible(data.siesaDisponible !== false);
     } catch (err: unknown) {
       setEventos([]);
       setError(err instanceof Error ? err.message : "No fue posible cargar el seguimiento.");
@@ -402,7 +429,7 @@ export function usePedidoSeguimiento(id: string | null, version: string) {
     refresh();
   }, [refresh]);
 
-  return { eventos, loading, error, refresh };
+  return { eventos, siesaDisponible, loading, error, refresh };
 }
 
 export function useCrearCotizacion() {
@@ -535,4 +562,38 @@ export function useAccionesPedido() {
     /** Borrado PERMANENTE — solo superadmin. */
     eliminar: (id: string) => fetchAuth(`/comercial/pedidos/${id}`, { method: "DELETE" }),
   };
+}
+
+/** Sugerencias (por similitud de escritura) de cliente/vendedor para los filtros de la bandeja. */
+export function useSugerenciasBandeja(
+  campo: "cliente" | "vendedor",
+  tipo: "todos" | "proforma" | "pedido",
+  texto: string,
+) {
+  const [sugerencias, setSugerencias] = useState<string[]>([]);
+
+  useEffect(() => {
+    const q = texto.trim();
+    if (!q) {
+      setSugerencias([]);
+      return;
+    }
+    let cancelado = false;
+    // Espera a que el usuario deje de teclear; descarta respuestas de textos ya viejos.
+    const espera = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({ campo, tipo, q });
+        const data = await fetchAuth(`/comercial/documentos/sugerencias?${qs.toString()}`);
+        if (!cancelado) setSugerencias(Array.isArray(data.sugerencias) ? data.sugerencias : []);
+      } catch {
+        if (!cancelado) setSugerencias([]);
+      }
+    }, 250);
+    return () => {
+      cancelado = true;
+      clearTimeout(espera);
+    };
+  }, [campo, tipo, texto]);
+
+  return sugerencias;
 }

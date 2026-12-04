@@ -15,6 +15,59 @@ export const contextoProductoSchema = z.object({
   itemRowId: z.coerce.number({ required_error: "itemRowId es requerido." }).int(),
 });
 
+/** Lotes de un producto en un rango de fechas (ambos inclusivos, YYYY-MM-DD). */
+export const lotesProductoSchema = z
+  .object({
+    itemRowId: z.coerce.number({ required_error: "itemRowId es requerido." }).int(),
+    desde: z.coerce.date({ required_error: "La fecha inicial (desde) es requerida." }),
+    hasta: z.coerce.date({ required_error: "La fecha final (hasta) es requerida." }),
+  })
+  .refine((v) => v.desde.getTime() <= v.hasta.getTime(), {
+    message: "La fecha inicial no puede ser posterior a la fecha final.",
+    path: ["desde"],
+  });
+
+// Un parámetro de query vacío ("?valorMin=") llega como "": se trata como ausente.
+const vacioAUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const textoOpcional = z.preprocess(vacioAUndefined, z.string().trim().max(100).optional());
+
+/** Bandeja paginada de facturas de venta (Gestión Comercial > Facturas). Fechas inclusivas. */
+export const listarFacturasVentaSchema = z
+  .object({
+    page: z.coerce.number().int().positive().optional().default(1),
+    pageSize: z.coerce.number().int().positive().max(100).optional().default(25),
+    search: textoOpcional,
+    cliente: textoOpcional,
+    vendedor: textoOpcional,
+    desde: z.preprocess(vacioAUndefined, z.coerce.date().optional()),
+    hasta: z.preprocess(vacioAUndefined, z.coerce.date().optional()),
+    valorMin: z.preprocess(vacioAUndefined, z.coerce.number().nonnegative().optional()),
+    valorMax: z.preprocess(vacioAUndefined, z.coerce.number().nonnegative().optional()),
+  })
+  .refine((v) => !v.desde || !v.hasta || v.desde.getTime() <= v.hasta.getTime(), {
+    message: "La fecha inicial no puede ser posterior a la fecha final.",
+    path: ["desde"],
+  })
+  .refine((v) => v.valorMin === undefined || v.valorMax === undefined || v.valorMin <= v.valorMax, {
+    message: "El valor mínimo no puede ser mayor que el máximo.",
+    path: ["valorMin"],
+  });
+
+/** Factura de venta por su id interno de Siesa (f461_rowid_docto). */
+export const detalleFacturaVentaSchema = z.object({
+  docRowId: z.coerce
+    .number({ required_error: "docRowId es requerido." })
+    .int("docRowId inválido.")
+    .positive("docRowId inválido."),
+});
+
+/** Facturas de un lote concreto de un producto. `lote` vacío = líneas sin lote. */
+export const documentosLoteProductoSchema = lotesProductoSchema.and(
+  z.object({
+    lote: z.string().max(60, "El lote es demasiado largo.").default(""),
+  }),
+);
+
 export const historicoClienteSchema = z.object({
   clienteRowId: z.coerce.number({ required_error: "clienteRowId es requerido." }).int(),
 });

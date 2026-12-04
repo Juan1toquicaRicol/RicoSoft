@@ -290,6 +290,25 @@ export function formatCantidad(cantidad: number, unidadMedida?: string | null): 
   return unidadMedida ? `${compact(cantidad)} ${unidadMedida}` : compact(cantidad);
 }
 
+/**
+ * Cantidad en kilos con su equivalente en toneladas a continuación
+ * ("37.400 kg · 37,4 t"); por debajo de 1.000 kg solo kilos. Otras unidades
+ * se muestran completas, sin abreviar ("1.250 UN").
+ */
+export function formatCantidadKgTon(cantidad: number, unidadMedida?: string | null): string {
+  const unidad = (unidadMedida ?? "").trim();
+  const entero = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+  if (unidad.toUpperCase() !== "KG") {
+    return unidad ? `${entero.format(cantidad)} ${unidad}` : entero.format(cantidad);
+  }
+  const kilos = `${entero.format(cantidad)} kg`;
+  if (Math.abs(cantidad) < 1000) return kilos;
+  const toneladas = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(
+    cantidad / 1000,
+  );
+  return `${kilos} · ${toneladas} t`;
+}
+
 // --- Créditos de clientes ---
 export type EstadoCredito = "Al día" | "Por vencer" | "Vencido" | "Paz y Salvo";
 

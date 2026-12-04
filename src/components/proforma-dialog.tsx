@@ -20,7 +20,6 @@ import {
   useBusquedaClientesProforma,
   useCrearProforma,
   useDatosFacturacionCliente,
-  useBodegasProforma,
   useSiguienteNumeroProforma,
   useConfiguracionComercial,
   useBusquedaCotizaciones,
@@ -289,7 +288,6 @@ export function ProformaDialog({
   const navigate = useNavigate();
   const { consultar: consultarDatosFacturacion } = useDatosFacturacionCliente();
   const { crear, loading: guardando } = useCrearProforma();
-  const { bodegas } = useBodegasProforma();
   const { consultar: consultarSiguienteNumero } = useSiguienteNumeroProforma();
   const { configuracion: configComercial } = useConfiguracionComercial();
   const { data: formasPagoVentas } = useCatalogo("FORMA_PAGO_VENTAS");
@@ -634,7 +632,7 @@ export function ProformaDialog({
                       key={idx}
                       className="grid grid-cols-[repeat(16,minmax(0,1fr))] items-end gap-3"
                     >
-                      <div className="col-span-4">
+                      <div className="col-span-7">
                         <Label className="text-[10px] font-semibold text-slate-400 uppercase">
                           Producto
                         </Label>
@@ -654,34 +652,6 @@ export function ProformaDialog({
                             });
                           }}
                         />
-                      </div>
-                      <div className="col-span-3">
-                        <Label className="text-[10px] font-semibold text-slate-400 uppercase">
-                          Bodega
-                        </Label>
-                        <Select
-                          value={it.bodegaRowId ? String(it.bodegaRowId) : ""}
-                          onValueChange={(v) => {
-                            const bodega = bodegas.find((b) => b.bodegaRowId === Number(v));
-                            actualizarItem(idx, {
-                              bodegaRowId: bodega?.bodegaRowId ?? null,
-                              // Código (ej. "023"), igual que la columna BOD
-                              // de la plantilla original — no el nombre largo.
-                              bodega: bodega?.codigo ?? null,
-                            });
-                          }}
-                        >
-                          <SelectTrigger className="h-10 text-sm">
-                            <SelectValue placeholder="Selecciona..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {bodegas.map((b) => (
-                              <SelectItem key={b.bodegaRowId} value={String(b.bodegaRowId)}>
-                                {b.codigo} — {b.nombre}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
                       </div>
                       <NumeroCorto
                         label="Cant."

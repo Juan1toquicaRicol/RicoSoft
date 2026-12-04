@@ -1,4 +1,5 @@
 import { getSiesaPool } from "../../config/siesa";
+import { aprobadoDesdeSiesa } from "../../lib/pedidos-venta-siesa";
 
 /**
  * Pedidos de UN cliente, paginados en SQL Server (OFFSET/FETCH) — mismo
@@ -111,7 +112,7 @@ export async function leerPedidosClienteSiesa(
     numeroPedido: r.numeroPedido,
     fecha: r.fecha,
     estado: r.estado,
-    aprobado: r.aprobado === 1,
+    aprobado: aprobadoDesdeSiesa(r.aprobado) === true,
     backorder: r.backorder === 1,
     condicionPagoCodigo: r.condicionPagoCodigo?.trim() || null,
     condicionPagoDescripcion: r.condicionPagoDescripcion?.trim() || null,
@@ -533,5 +534,90 @@ export async function leerTrazabilidadPedidoClienteSiesa(
     fechaRemision: r.fechaRemision,
     cantidad: r.cantidad !== null ? Number(r.cantidad) : null,
     facturaRowId: r.facturaRowId,
+  }));
+}
+
+/** Un pedido de venta (PDV) con saldo por facturar. Valores SIN IVA, comparables con Analítica. */
+export interface PedidoPendienteFacturarSiesa {
+  pedidoRowId: number;
+  /** Consecutivo del PDV en UnoEE (el número que ve el usuario). */
+  consecutivo: number | null;
+  fecha: Date;
+  estado: number | null;
+  clienteRowId: number | null;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  vendedorNombre: string | null;
+  /** Valor total del pedido (todas sus líneas), sin IVA. */
+  valorPedido: number;
+  /** Valor aún no facturado, sin IVA (cada línea se prorratea por la fracción pendiente). */
+  valorPendiente: number;
+}
+
+/**
+ * Pedidos de venta de la compañía con saldo por facturar, uno por pedido. Misma regla ya validada
+ * contra el CRM para el cupo del cliente (leerPedidosPendientesCliente): PDV en estado 1-3 con
+ * líneas cuya cantidad pedida supera la facturada. Se expresa SIN IVA (f431_vlr_neto −
+ * f431_vlr_imp): verificado en 215 líneas reales que equivale a bruto − descuentos, la misma
+ * base de las ventas de Analítica. Solo lectura; la compañía viene del tenant autenticado.
+ * NO VERIFICADO: el significado oficial de f430_ind_estado 1 (solo se observó 2, 3, 4 y 9).
+ */
+export async function leerPedidosPendientesFacturarSiesa(
+  ciaId: number,
+  limite = 1000,
+): Promise<PedidoPendienteFacturarSiesa[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool.request().input("ciaId", ciaId).input("limite", limite).query<{
+    pedidoRowId: number;
+    consecutivo: number | null;
+    fecha: Date;
+    estado: number | null;
+    clienteRowId: number | null;
+    clienteNombre: string | null;
+    clienteNit: string | null;
+    vendedorNombre: string | null;
+    valorPedido: number | null;
+    valorPendiente: number | null;
+  }>(`
+    SELECT TOP (@limite)
+      d.f430_rowid AS pedidoRowId,
+      d.f430_consec_docto AS consecutivo,
+      d.f430_id_fecha AS fecha,
+      d.f430_ind_estado AS estado,
+      d.f430_rowid_tercero_fact AS clienteRowId,
+      tc.f200_razon_social AS clienteNombre,
+      tc.f200_nit AS clienteNit,
+      tv.f200_razon_social AS vendedorNombre,
+      SUM(m.f431_vlr_neto - m.f431_vlr_imp) AS valorPedido,
+      SUM(
+        CASE WHEN m.f431_cant_pedida_base > m.f431_cant_facturada_base
+          THEN (m.f431_vlr_neto - m.f431_vlr_imp)
+               * (m.f431_cant_pedida_base - m.f431_cant_facturada_base)
+               / NULLIF(m.f431_cant_pedida_base, 0)
+          ELSE 0 END
+      ) AS valorPendiente
+    FROM t430_cm_pv_docto d
+    INNER JOIN t431_cm_pv_movto m ON m.f431_rowid_pv_docto = d.f430_rowid
+    LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = d.f430_rowid_tercero_fact
+    LEFT JOIN t200_mm_terceros tv ON tv.f200_rowid = d.f430_rowid_tercero_vendedor
+    WHERE d.f430_id_cia = @ciaId
+      AND d.f430_id_tipo_docto = 'PDV'
+      AND d.f430_ind_estado IN (1, 2, 3)
+    GROUP BY d.f430_rowid, d.f430_consec_docto, d.f430_id_fecha, d.f430_ind_estado,
+             d.f430_rowid_tercero_fact, tc.f200_razon_social, tc.f200_nit, tv.f200_razon_social
+    HAVING SUM(CASE WHEN m.f431_cant_pedida_base > m.f431_cant_facturada_base THEN 1 ELSE 0 END) > 0
+    ORDER BY valorPendiente DESC, d.f430_id_fecha ASC
+  `);
+  return recordset.map((r) => ({
+    pedidoRowId: r.pedidoRowId,
+    consecutivo: r.consecutivo,
+    fecha: r.fecha,
+    estado: r.estado,
+    clienteRowId: r.clienteRowId,
+    clienteNombre: r.clienteNombre?.trim() || null,
+    clienteNit: r.clienteNit?.trim() || null,
+    vendedorNombre: r.vendedorNombre?.trim() || null,
+    valorPedido: Number(r.valorPedido ?? 0),
+    valorPendiente: Number(r.valorPendiente ?? 0),
   }));
 }

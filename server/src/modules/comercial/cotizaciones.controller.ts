@@ -26,10 +26,6 @@ export function formatearNumeroCotizacion(numero: number): string {
   return `COT-${String(numero).padStart(5, "0")}`;
 }
 
-export function formatearNumeroPedido(numero: number): string {
-  return `PC-${String(numero).padStart(5, "0")}`;
-}
-
 function calcularSiguienteNumero(ultimoNumero: number | null, piso: number): number {
   return Math.max(piso, (ultimoNumero ?? piso - 1) + 1);
 }
@@ -87,7 +83,7 @@ async function obtenerCotizacionCompleta(id: string, tenantId: string) {
         orderBy: { createdAt: "desc" },
       },
       pedidos: {
-        select: { id: true, numero: true, estado: true, createdAt: true },
+        select: { id: true, numero: true, erpNumero: true, estado: true, createdAt: true },
         orderBy: { createdAt: "desc" },
       },
     },

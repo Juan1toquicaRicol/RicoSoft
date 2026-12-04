@@ -1,4 +1,5 @@
 import { getSiesaPool } from "../../config/siesa";
+import { formatearNumeroFactura } from "./siesa-financiero.service";
 
 /**
  * Lectura de ventas reales desde Siesa/UnoEE (t461_cm_docto_factura_venta —
@@ -600,7 +601,10 @@ export async function leerVentasDiariasPorVendedorSiesa(
 }
 
 export interface VentaConHoraSiesa {
+  /** f461_rowid_docto: id interno de la factura; abre su detalle (GET /ventas/facturas/:id). */
   id: number;
+  /** "FVE 25343"; null si Siesa no trae el consecutivo. */
+  numero: string | null;
   /** f461_ts: momento real de creación del documento en Siesa (fecha + hora). */
   hora: Date;
   vendedorRowId: number | null;
@@ -632,6 +636,9 @@ export async function leerVentasDeHoyConHoraSiesa(
     .input("desde", desde)
     .input("hasta", hasta).query<{
     id: number;
+    tipoDocto: string | null;
+    prefijo: string | null;
+    consecutivo: number | null;
     hora: Date;
     vendedorRowId: number | null;
     vendedorNombre: string | null;
@@ -641,6 +648,9 @@ export async function leerVentasDeHoyConHoraSiesa(
   }>(`
     SELECT
       f.f461_rowid_docto AS id,
+      RTRIM(d.f350_id_tipo_docto) AS tipoDocto,
+      RTRIM(d.f350_prefijo) AS prefijo,
+      d.f350_consec_docto AS consecutivo,
       f.f461_ts AS hora,
       f.f461_rowid_tercero_vendedor AS vendedorRowId,
       tv.f200_razon_social AS vendedorNombre,
@@ -648,6 +658,8 @@ export async function leerVentasDeHoyConHoraSiesa(
       tc.f200_razon_social AS clienteNombre,
       (f.f461_vlr_bruto - f.f461_vlr_dscto) AS neto
     FROM t461_cm_docto_factura_venta f
+    LEFT JOIN t350_co_docto_contable d
+      ON d.f350_rowid = f.f461_rowid_docto AND d.f350_id_cia = f.f461_id_cia
     LEFT JOIN t200_mm_terceros tv ON tv.f200_rowid = f.f461_rowid_tercero_vendedor
     LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = f.f461_rowid_tercero_fact
     WHERE f.f461_id_cia = @ciaId AND f.f461_id_fecha >= @desde AND f.f461_id_fecha < @hasta
@@ -655,6 +667,7 @@ export async function leerVentasDeHoyConHoraSiesa(
   `);
   return recordset.map((r) => ({
     id: r.id,
+    numero: formatearNumeroFactura(r.tipoDocto, r.prefijo, r.consecutivo),
     hora: r.hora,
     vendedorRowId: r.vendedorRowId,
     vendedorNombre: r.vendedorNombre,
@@ -666,6 +679,8 @@ export async function leerVentasDeHoyConHoraSiesa(
 
 export interface DocumentoVentaSiesa {
   id: number;
+  /** "FVE 25343" (tipo + prefijo + consecutivo); solo lo trae el listado paginado. */
+  numero?: string | null;
   fecha: Date;
   referencia: string | null;
   bruto: number;
@@ -690,6 +705,37 @@ export interface FiltrosHistoricoVentas {
   clienteRowId?: number;
   /** Producto: filtra por EXISTS contra v470_ventas (el producto vive a nivel de línea, no de encabezado). */
   itemRowId?: number;
+  /** Texto del cliente (razón social o NIT), independiente de `search`. */
+  cliente?: string;
+  /** Texto del vendedor (razón social), independiente de `search`. */
+  vendedor?: string;
+  /** Rango del valor neto (bruto − descuento, SIN IVA). */
+  valorMin?: number;
+  valorMax?: number;
+  /**
+   * Hace que `search` también busque por consecutivo de la factura (t350). Exige el
+   * JOIN de t350 como `d` (ver JOIN_NUMERO_FACTURA); sin él, la búsqueda no cambia.
+   */
+  buscarPorNumero?: boolean;
+}
+
+/** JOIN para leer/buscar el número de la factura (tipo, prefijo y consecutivo viven en t350). */
+const JOIN_NUMERO_FACTURA = `LEFT JOIN t350_co_docto_contable d
+      ON d.f350_rowid = f.f461_rowid_docto AND d.f350_id_cia = f.f461_id_cia`;
+
+/** Parámetros de los filtros opcionales: los mismos para el listado y para el conteo. */
+function aplicarParametrosHistorico(
+  request: ReturnType<Awaited<ReturnType<typeof getSiesaPool>>["request"]>,
+  f: FiltrosHistoricoVentas,
+) {
+  if (f.search) request.input("search", `%${f.search}%`);
+  if (f.vendedorRowId !== undefined) request.input("vendedorRowId", f.vendedorRowId);
+  if (f.clienteRowId !== undefined) request.input("clienteRowId", f.clienteRowId);
+  if (f.itemRowId !== undefined) request.input("itemRowId", f.itemRowId);
+  if (f.cliente) request.input("cliente", `%${f.cliente}%`);
+  if (f.vendedor) request.input("vendedor", `%${f.vendedor}%`);
+  if (f.valorMin !== undefined) request.input("valorMin", f.valorMin);
+  if (f.valorMax !== undefined) request.input("valorMax", f.valorMax);
 }
 
 // f461_num_docto_referencia es el único campo de referencia de texto libre
@@ -709,8 +755,22 @@ export function construirWhereHistorico(f: FiltrosHistoricoVentas) {
   ];
   if (f.search) {
     condiciones.push(
-      "(tc.f200_razon_social LIKE @search OR tc.f200_nit LIKE @search OR tv.f200_razon_social LIKE @search)",
+      f.buscarPorNumero
+        ? "(tc.f200_razon_social LIKE @search OR tc.f200_nit LIKE @search OR tv.f200_razon_social LIKE @search OR CAST(d.f350_consec_docto AS VARCHAR(20)) LIKE @search)"
+        : "(tc.f200_razon_social LIKE @search OR tc.f200_nit LIKE @search OR tv.f200_razon_social LIKE @search)",
     );
+  }
+  if (f.cliente) {
+    condiciones.push("(tc.f200_razon_social LIKE @cliente OR tc.f200_nit LIKE @cliente)");
+  }
+  if (f.vendedor) {
+    condiciones.push("tv.f200_razon_social LIKE @vendedor");
+  }
+  if (f.valorMin !== undefined) {
+    condiciones.push("(f.f461_vlr_bruto - f.f461_vlr_dscto) >= @valorMin");
+  }
+  if (f.valorMax !== undefined) {
+    condiciones.push("(f.f461_vlr_bruto - f.f461_vlr_dscto) <= @valorMax");
   }
   if (f.vendedorRowId !== undefined) {
     condiciones.push("f.f461_rowid_tercero_vendedor = @vendedorRowId");
@@ -745,13 +805,13 @@ export async function leerHistoricoVentasSiesa(
     .input("hasta", filtros.hasta)
     .input("skip", (page - 1) * pageSize)
     .input("take", pageSize);
-  if (filtros.search) request.input("search", `%${filtros.search}%`);
-  if (filtros.vendedorRowId !== undefined) request.input("vendedorRowId", filtros.vendedorRowId);
-  if (filtros.clienteRowId !== undefined) request.input("clienteRowId", filtros.clienteRowId);
-  if (filtros.itemRowId !== undefined) request.input("itemRowId", filtros.itemRowId);
+  aplicarParametrosHistorico(request, filtros);
 
   const { recordset } = await request.query<{
     id: number;
+    tipoDocto: string | null;
+    prefijo: string | null;
+    consecutivo: number | null;
     fecha: Date;
     referencia: string | null;
     bruto: number;
@@ -765,6 +825,9 @@ export async function leerHistoricoVentasSiesa(
   }>(`
     SELECT
       f.f461_rowid_docto AS id,
+      RTRIM(d.f350_id_tipo_docto) AS tipoDocto,
+      RTRIM(d.f350_prefijo) AS prefijo,
+      d.f350_consec_docto AS consecutivo,
       f.f461_id_fecha AS fecha,
       f.f461_num_docto_referencia AS referencia,
       f.f461_vlr_bruto AS bruto,
@@ -776,6 +839,7 @@ export async function leerHistoricoVentasSiesa(
       f.f461_rowid_tercero_vendedor AS vendedorRowId,
       tv.f200_razon_social AS vendedorNombre
     FROM t461_cm_docto_factura_venta f
+    ${JOIN_NUMERO_FACTURA}
     LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = f.f461_rowid_tercero_fact
     LEFT JOIN t200_mm_terceros tv ON tv.f200_rowid = f.f461_rowid_tercero_vendedor
     WHERE ${construirWhereHistorico(filtros)}
@@ -784,6 +848,7 @@ export async function leerHistoricoVentasSiesa(
   `);
   return recordset.map((r) => ({
     id: r.id,
+    numero: formatearNumeroFactura(r.tipoDocto, r.prefijo, r.consecutivo),
     fecha: r.fecha,
     referencia: r.referencia,
     bruto: Number(r.bruto ?? 0),
@@ -805,14 +870,12 @@ export async function contarHistoricoVentasSiesa(filtros: FiltrosHistoricoVentas
     .input("ciaId", filtros.ciaId)
     .input("desde", filtros.desde)
     .input("hasta", filtros.hasta);
-  if (filtros.search) request.input("search", `%${filtros.search}%`);
-  if (filtros.vendedorRowId !== undefined) request.input("vendedorRowId", filtros.vendedorRowId);
-  if (filtros.clienteRowId !== undefined) request.input("clienteRowId", filtros.clienteRowId);
-  if (filtros.itemRowId !== undefined) request.input("itemRowId", filtros.itemRowId);
+  aplicarParametrosHistorico(request, filtros);
 
   const { recordset } = await request.query<{ n: number }>(`
     SELECT COUNT(*) AS n
     FROM t461_cm_docto_factura_venta f
+    ${filtros.buscarPorNumero ? JOIN_NUMERO_FACTURA : ""}
     LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = f.f461_rowid_tercero_fact
     LEFT JOIN t200_mm_terceros tv ON tv.f200_rowid = f.f461_rowid_tercero_vendedor
     WHERE ${construirWhereHistorico(filtros)}
@@ -1505,5 +1568,149 @@ export async function leerKilosPorVendedorRangoSiesa(
   return recordset.map((r) => ({
     vendedorRowId: r.vendedorRowId,
     kilos: Number(r.kilos ?? 0),
+  }));
+}
+
+export interface LoteProductoSiesa {
+  /** Código de lote tal como lo registra Siesa; null = la línea no trae lote. */
+  lote: string | null;
+  cantidad: number;
+  documentos: number;
+  clientes: number;
+  primeraFecha: Date | null;
+  ultimaFecha: Date | null;
+}
+
+export interface FiltrosLotesProducto {
+  ciaId: number;
+  itemRowId: number;
+  /** Inclusive. */
+  desde: Date;
+  /** Exclusivo (el controlador suma un día al hasta inclusivo). */
+  hasta: Date;
+}
+
+/**
+ * Lotes FACTURADOS de un producto: líneas de venta reales (v470_ventas con
+ * documento de factura) agrupadas por v470_id_lote. Solo facturas
+ * (v470_rowid_docto_fact IS NOT NULL) para excluir movimientos internos de
+ * almacén, mismo criterio que leerLineasDocumentoVentaSiesa.
+ */
+export async function leerLotesFacturadosItemSiesa(
+  f: FiltrosLotesProducto,
+): Promise<LoteProductoSiesa[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", f.ciaId)
+    .input("itemRowId", f.itemRowId)
+    .input("desde", f.desde)
+    .input("hasta", f.hasta).query<{
+    lote: string | null;
+    cantidad: number;
+    documentos: number;
+    clientes: number;
+    primeraFecha: Date | null;
+    ultimaFecha: Date | null;
+  }>(`
+    SELECT
+      NULLIF(LTRIM(RTRIM(v.v470_id_lote)), '') AS lote,
+      SUM(v.v470_cant_base) AS cantidad,
+      COUNT(DISTINCT v.v470_rowid_docto_fact) AS documentos,
+      COUNT(DISTINCT f.f461_rowid_tercero_fact) AS clientes,
+      MIN(f.f461_id_fecha) AS primeraFecha,
+      MAX(f.f461_id_fecha) AS ultimaFecha
+    FROM v470_ventas v
+    INNER JOIN t461_cm_docto_factura_venta f
+      ON f.f461_rowid_docto = v.v470_rowid_docto_fact
+      AND f.f461_id_cia = v.v470_id_cia
+    WHERE v.v470_id_cia = @ciaId
+      AND v.v470_rowid_item_ext = @itemRowId
+      AND v.v470_rowid_docto_fact IS NOT NULL
+      AND f.f461_id_fecha >= @desde
+      AND f.f461_id_fecha < @hasta
+    GROUP BY NULLIF(LTRIM(RTRIM(v.v470_id_lote)), '')
+    ORDER BY SUM(v.v470_cant_base) DESC
+  `);
+  return recordset.map((r) => ({
+    lote: r.lote?.trim() || null,
+    cantidad: Number(r.cantidad ?? 0),
+    documentos: Number(r.documentos ?? 0),
+    clientes: Number(r.clientes ?? 0),
+    primeraFecha: r.primeraFecha,
+    ultimaFecha: r.ultimaFecha,
+  }));
+}
+
+export interface DocumentoLoteFacturadoSiesa {
+  docRowId: number;
+  /** "FVE FV-32413"; null si Siesa no trae el consecutivo. */
+  numero: string | null;
+  fecha: Date;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  cantidad: number;
+}
+
+/**
+ * Facturas concretas que salieron de UN lote de UN producto en un rango —
+ * para expandir una fila de lotes. `lote` null = líneas sin lote.
+ * Tope de filas en SQL (TOP) para no traer históricos completos.
+ */
+export async function leerDocumentosLoteFacturadoSiesa(
+  f: FiltrosLotesProducto & { lote: string | null },
+  limite = 200,
+): Promise<DocumentoLoteFacturadoSiesa[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", f.ciaId)
+    .input("itemRowId", f.itemRowId)
+    .input("lote", f.lote)
+    .input("desde", f.desde)
+    .input("hasta", f.hasta)
+    .input("limite", limite).query<{
+    docRowId: number;
+    fecha: Date;
+    tipoDocto: string | null;
+    prefijo: string | null;
+    consecutivo: number | null;
+    clienteNombre: string | null;
+    clienteNit: string | null;
+    cantidad: number;
+  }>(`
+    SELECT TOP (@limite)
+      f.f461_rowid_docto AS docRowId,
+      f.f461_id_fecha AS fecha,
+      RTRIM(d.f350_id_tipo_docto) AS tipoDocto,
+      RTRIM(d.f350_prefijo) AS prefijo,
+      d.f350_consec_docto AS consecutivo,
+      tc.f200_razon_social AS clienteNombre,
+      tc.f200_nit AS clienteNit,
+      SUM(v.v470_cant_base) AS cantidad
+    FROM v470_ventas v
+    INNER JOIN t461_cm_docto_factura_venta f
+      ON f.f461_rowid_docto = v.v470_rowid_docto_fact
+      AND f.f461_id_cia = v.v470_id_cia
+    LEFT JOIN t350_co_docto_contable d
+      ON d.f350_rowid = f.f461_rowid_docto AND d.f350_id_cia = f.f461_id_cia
+    LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = f.f461_rowid_tercero_fact
+    WHERE v.v470_id_cia = @ciaId
+      AND v.v470_rowid_item_ext = @itemRowId
+      AND v.v470_rowid_docto_fact IS NOT NULL
+      AND COALESCE(NULLIF(LTRIM(RTRIM(v.v470_id_lote)), ''), '') = COALESCE(@lote, '')
+      AND f.f461_id_fecha >= @desde
+      AND f.f461_id_fecha < @hasta
+    GROUP BY f.f461_rowid_docto, f.f461_id_fecha, d.f350_id_tipo_docto, d.f350_prefijo, d.f350_consec_docto,
+      tc.f200_razon_social, tc.f200_nit
+    ORDER BY f.f461_id_fecha DESC, f.f461_rowid_docto DESC
+  `);
+  return recordset.map((r) => ({
+    docRowId: r.docRowId,
+    numero: formatearNumeroFactura(r.tipoDocto, r.prefijo, r.consecutivo),
+    fecha: r.fecha,
+    clienteNombre: r.clienteNombre?.trim() || null,
+    clienteNit: r.clienteNit?.trim() || null,
+    cantidad: Number(r.cantidad ?? 0),
   }));
 }

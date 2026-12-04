@@ -6,9 +6,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Seguimiento del pedido comercial: historial de lo que se hizo en RicoSoft
- * (creación, confirmación, listo para ERP, vínculo con Siesa, anulación), en
- * orden cronológico. Sale de GET /comercial/pedidos/:id/seguimiento. El estado
- * operativo en Siesa se ve aparte, en el panel "Estado del Pedido UnoEE".
+ * (creación, confirmación, listo para ERP, vínculo con Siesa, anulación) y de lo
+ * que ocurrió en Siesa (aprobación, compromiso, remisiones, facturas), en orden
+ * cronológico. Sale de GET /comercial/pedidos/:id/seguimiento. El estado
+ * operativo actual se ve aparte, en el panel "Estado del Pedido UnoEE".
  */
 export function PanelSeguimientoPedido({
   pedidoId,
@@ -17,10 +18,14 @@ export function PanelSeguimientoPedido({
   pedidoId: string;
   version: string;
 }) {
-  const { eventos, loading, error, refresh } = usePedidoSeguimiento(pedidoId, version);
+  const { eventos, siesaDisponible, loading, error, refresh } = usePedidoSeguimiento(
+    pedidoId,
+    version,
+  );
   return (
     <VistaSeguimientoPedido
       eventos={eventos}
+      siesaDisponible={siesaDisponible}
       loading={loading}
       error={error}
       onReintentar={() => void refresh()}
@@ -31,11 +36,14 @@ export function PanelSeguimientoPedido({
 /** Vista pura (sin hooks), separada del panel para poder probarla sin red. */
 export function VistaSeguimientoPedido({
   eventos,
+  siesaDisponible = true,
   loading,
   error,
   onReintentar,
 }: {
   eventos: EventoSeguimientoPedido[];
+  /** false = Siesa no respondió: se muestra solo lo hecho en RicoSoft y se avisa. */
+  siesaDisponible?: boolean;
   loading: boolean;
   error: string;
   onReintentar: () => void;
@@ -61,6 +69,19 @@ export function VistaSeguimientoPedido({
         </p>
       )}
 
+      {!loading && !error && !siesaDisponible && (
+        <p
+          role="status"
+          className={cn("mt-3 rounded-md border px-3 py-2 text-xs", CLASES_TONO_ESTADO.warning)}
+        >
+          No fue posible consultar Siesa: se muestra solo lo registrado en RicoSoft (faltan
+          compromiso, remisiones y facturas).{" "}
+          <button type="button" className="font-semibold underline" onClick={onReintentar}>
+            Reintentar
+          </button>
+        </p>
+      )}
+
       {!loading && !error && eventos.length === 0 && (
         <p className="mt-3 text-xs text-slate-500">Este pedido aún no tiene eventos registrados.</p>
       )}
@@ -75,6 +96,11 @@ export function VistaSeguimientoPedido({
               />
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-800">{e.etiqueta}</span>
+                {e.origen === "siesa" && (
+                  <span className="rounded border border-slate-300 px-1 text-[10px] font-semibold uppercase text-slate-500">
+                    Siesa
+                  </span>
+                )}
                 {e.estadoAnterior && e.estadoNuevo && (
                   <span className="flex items-center gap-1 text-slate-500">
                     <EstadoBadge estado={e.estadoAnterior} /> →{" "}

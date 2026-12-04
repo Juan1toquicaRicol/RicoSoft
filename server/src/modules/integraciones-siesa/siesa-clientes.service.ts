@@ -213,3 +213,37 @@ export async function leerDatosFacturacionCliente(
     departamento: fila.departamento?.trim() || null,
   };
 }
+
+/**
+ * Pedidos de venta (PDV) aún no facturados de UN cliente: cuántos son y su valor neto
+ * pendiente. Es el renglón "Pedidos" del análisis de cliente de UnoEE/CRM y descuenta del
+ * cupo disponible. Verificado contra el CRM (RIMOPLASTICAS: 5 pedidos, $136.582.250).
+ * Regla: documentos PDV en estado 1-3 (el 4 es cerrado y el 9 anulado, según los datos
+ * observados), con líneas cuya cantidad pedida supera la facturada; el valor neto de cada
+ * línea se prorratea por la fracción aún no facturada. Solo lectura.
+ * NO VERIFICADO: el significado oficial de f430_ind_estado 1 (solo se observó 2, 3, 4 y 9).
+ */
+export async function leerPedidosPendientesCliente(
+  ciaId: number,
+  clienteRowId: number,
+): Promise<{ cantidad: number; valor: number }> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", ciaId)
+    .input("clienteRowId", clienteRowId).query<{ cantidad: number; valor: number | null }>(`
+    SELECT
+      COUNT(DISTINCT d.f430_rowid) AS cantidad,
+      SUM(m.f431_vlr_neto * (m.f431_cant_pedida_base - m.f431_cant_facturada_base)
+          / NULLIF(m.f431_cant_pedida_base, 0)) AS valor
+    FROM t430_cm_pv_docto d
+    INNER JOIN t431_cm_pv_movto m ON m.f431_rowid_pv_docto = d.f430_rowid
+    WHERE d.f430_id_cia = @ciaId
+      AND d.f430_id_tipo_docto = 'PDV'
+      AND d.f430_rowid_tercero_fact = @clienteRowId
+      AND d.f430_ind_estado IN (1, 2, 3)
+      AND m.f431_cant_pedida_base > m.f431_cant_facturada_base
+  `);
+  const fila = recordset[0];
+  return { cantidad: Number(fila?.cantidad ?? 0), valor: Number(fila?.valor ?? 0) };
+}

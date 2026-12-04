@@ -185,7 +185,7 @@ export interface Proforma extends ProformaPayload, TotalesProforma {
    * externas de arriba. */
   cotizacionId: string | null;
   cotizacion?: { id: string; numero: number; estado: string } | null;
-  pedidosComerciales?: { id: string; numero: number; estado: string }[];
+  pedidosComerciales?: { id: string; numero: number; erpNumero?: string | null; estado: string }[];
 }
 
 /** Autocompletado de cliente para la proforma — consulta bajo demanda. */

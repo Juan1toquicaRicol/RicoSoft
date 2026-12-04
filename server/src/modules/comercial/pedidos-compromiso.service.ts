@@ -2,6 +2,8 @@ import { prisma } from "../../config/prisma";
 import { getSiesaPool } from "../../config/siesa";
 import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import {
+  motivosRetencionSiesa,
+  aprobadoDesdeSiesa,
   determinarEstadoPedidoVentaSiesa,
   type EstadoPedidoVentaSiesa,
 } from "../../lib/pedidos-venta-siesa";
@@ -10,7 +12,7 @@ import {
  * Trazabilidad de "Compromiso de Inventario" de un PedidoComercial contra
  * Siesa. Reglas anti-riesgo (no negociables):
  *  - La ÚNICA clave de unión es PedidoComercial.erpRowId = t430.f430_rowid.
- *    Nunca el número visible (PC-xxxxx / consecutivo PDV) ni el cliente.
+ *    Nunca el número visible (consecutivo PDV) ni el cliente.
  *  - Solo se cuentan documentos PDV de Siesa ya vinculados. Las Proformas
  *    jamás cuentan como comprometidas (no se consultan aquí).
  *  - Siesa se consulta EN LOTE: una consulta por cada 500 pedidos vinculados
@@ -46,6 +48,11 @@ export interface ResumenSiesaPedido {
   cantidadFacturada: number;
   lineas: number;
   lineasComprometidas: number;
+  /** Motivos de retención activos (cupo, mora, margen, bloqueo, anticipo). Vacío si no hay. */
+  motivosRetencion: string[];
+  /** Quién puso la retención (t430.f430_usuario_retenido) y cuándo (f430_fecha_ts_retenido). */
+  retenidoPor: string | null;
+  retenidoEl: Date | null;
 }
 
 /** DTO: mantiene SEPARADOS el estado comercial de RicoSoft, el estado de
@@ -78,32 +85,52 @@ export class SiesaNoConfiguradoError extends Error {
 }
 
 /**
- * Etiqueta operativa visible del pedido (estilo CRM de Siesa). Los estados que
- * dicen algo distinto de "hay inventario reservado" (pendiente de aprobación,
- * backorder, retenido, remisionado/facturado) se conservan; para un pedido
- * simplemente aprobado/en proceso, la etiqueta depende de la cantidad
- * comprometida: "Comprometido" (> 0) o "No comprometido" (0). Un pedido
- * remisionado por completo pero aún sin facturar (estado operativo "Parcialmente
- * remisionado" con toda la cantidad pedida ya remisionada) se muestra como
- * "Remisionado completo".
+ * Etiqueta operativa visible del pedido (bandeja y cabecera UnoEE). Usa los
+ * nombres de UnoEE para el avance del despacho: "Remisionado Parcialmente",
+ * "Remisionado", "Facturado Parcialmente" y "Facturado". Los estados previos al
+ * despacho que dicen algo distinto de "hay inventario reservado" (pendiente de
+ * aprobación, backorder, retenido) se conservan; para un pedido simplemente
+ * aprobado/en proceso, la etiqueta depende de la cantidad comprometida:
+ * "Cantidad Comprometida" (> 0) o "Pedido Creado" (0).
  */
 export function etiquetaEstadoUnoee(
   estadoOperativo: EstadoPedidoVentaSiesa,
   cantidadComprometida: number,
   cantidades?: { pedida: number; remisionada: number },
 ): string {
-  if (estadoOperativo === "Aprobado" || estadoOperativo === "En proceso") {
-    return cantidadComprometida > 0 ? "Comprometido" : "No comprometido";
+  switch (estadoOperativo) {
+    case "Aprobado":
+    case "En proceso":
+      return cantidadComprometida > 0 ? "Cantidad Comprometida" : "Pedido Creado";
+    case "Parcialmente facturado":
+      return "Facturado Parcialmente";
+    case "Remisionado/Facturado completo":
+      return "Facturado";
+    case "Parcialmente remisionado":
+      return cantidades && cantidades.pedida > 0 && cantidades.remisionada >= cantidades.pedida
+        ? "Remisionado"
+        : "Remisionado Parcialmente";
+    default:
+      return estadoOperativo;
   }
-  if (
-    estadoOperativo === "Parcialmente remisionado" &&
-    cantidades &&
-    cantidades.pedida > 0 &&
-    cantidades.remisionada >= cantidades.pedida
-  ) {
-    return "Remisionado completo";
+}
+
+/** Texto del estado del pedido tal como lo muestra la bandeja de Pedidos:
+ * debe coincidir con `estadoBandejaPedido` del frontend (src/lib/estado-pedido-bandeja.ts).
+ * Se usa para filtrar por el estado VISIBLE. Sin datos de Siesa, el estado comercial. */
+export function estadoMostradoPedido(
+  estadoComercial: string,
+  compromiso: CompromisoInventarioPedidoDto | null | undefined,
+): string {
+  if (!compromiso) return estadoComercial;
+  switch (compromiso.compromiso) {
+    case "SIN_VINCULO_ERP":
+      return "Pendiente de envío a ERP";
+    case "SIESA_NO_ENCONTRADO":
+      return "No encontrado en Siesa";
+    default:
+      return compromiso.siesa?.estadoUnoee ?? estadoComercial;
   }
-  return estadoOperativo;
 }
 
 /** Máximo de rowids por consulta (límite de 2100 parámetros de SQL Server). */
@@ -125,6 +152,8 @@ interface FilaSiesa {
   indRetenidoAnticipo: unknown;
   indRemisionado: unknown;
   indFacturado: unknown;
+  retenidoPor: string | null;
+  retenidoEl: Date | null;
   cantidadPedida: number | null;
   cantidadComprometida: number | null;
   cantidadRemisionada: number | null;
@@ -168,6 +197,8 @@ export async function leerCompromisoSiesaPorPdv(
         d.f430_ind_retenido_anticipo AS indRetenidoAnticipo,
         d.f430_ind_remisionado AS indRemisionado,
         d.f430_ind_facturado AS indFacturado,
+        d.f430_usuario_retenido AS retenidoPor,
+        d.f430_fecha_ts_retenido AS retenidoEl,
         ISNULL(SUM(m.f431_cant1_pedida), 0) AS cantidadPedida,
         ISNULL(SUM(m.f431_cant1_comprometida), 0) AS cantidadComprometida,
         ISNULL(SUM(m.f431_cant1_remisionada), 0) AS cantidadRemisionada,
@@ -184,7 +215,8 @@ export async function leerCompromisoSiesaPorPdv(
         d.f430_rowid, d.f430_consec_docto, d.f430_ind_ult_estado_aprobado,
         d.f430_ind_backorder, d.f430_ind_retenido_margen, d.f430_ind_retenido_cupo,
         d.f430_ind_retenido_mora, d.f430_ind_retenido_bloqueo,
-        d.f430_ind_retenido_anticipo, d.f430_ind_remisionado, d.f430_ind_facturado
+        d.f430_ind_retenido_anticipo, d.f430_ind_remisionado, d.f430_ind_facturado,
+        d.f430_usuario_retenido, d.f430_fecha_ts_retenido
     `);
 
     for (const r of recordset) {
@@ -192,7 +224,7 @@ export async function leerCompromisoSiesaPorPdv(
       const cantidadRemisionada = Number(r.cantidadRemisionada ?? 0);
       const cantidadFacturada = Number(r.cantidadFacturada ?? 0);
       const estadoOperativo = determinarEstadoPedidoVentaSiesa({
-        indUltEstadoAprobado: aBool(r.indUltEstadoAprobado),
+        indUltEstadoAprobado: aprobadoDesdeSiesa(r.indUltEstadoAprobado),
         indBackorderDocto: aBool(r.indBackorderDocto),
         indBackorderLinea: aBool(r.indBackorderLinea),
         indRetenidoMargen: aBool(r.indRetenidoMargen),
@@ -221,6 +253,15 @@ export async function leerCompromisoSiesaPorPdv(
         cantidadFacturada,
         lineas: Number(r.lineas ?? 0),
         lineasComprometidas: Number(r.lineasComprometidas ?? 0),
+        motivosRetencion: motivosRetencionSiesa({
+          indRetenidoMargen: aBool(r.indRetenidoMargen),
+          indRetenidoCupo: aBool(r.indRetenidoCupo),
+          indRetenidoMora: aBool(r.indRetenidoMora),
+          indRetenidoBloqueo: aBool(r.indRetenidoBloqueo),
+          indRetenidoAnticipo: aBool(r.indRetenidoAnticipo),
+        }),
+        retenidoPor: r.retenidoPor?.trim() || null,
+        retenidoEl: r.retenidoEl ?? null,
       });
     }
   }

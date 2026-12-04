@@ -102,7 +102,7 @@ async function obtenerProformaConItems(id: string, tenantId: string) {
       items: { orderBy: { orden: "asc" } },
       cotizacion: { select: { id: true, numero: true, estado: true } },
       pedidosComerciales: {
-        select: { id: true, numero: true, estado: true },
+        select: { id: true, numero: true, erpNumero: true, estado: true },
         orderBy: { createdAt: "desc" },
       },
     },

@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { AppShell } from "@/components/app-shell";
+import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,8 @@ import { AnaliticaConstructor, MisAnalisisLista } from "@/components/analitica-c
 import type { AnalisisGuardado, ConfiguracionAnalisis } from "@/hooks/use-analitica-constructor";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { hasPermission } from "@/lib/session";
+import { useSession } from "@/lib/session-context";
 
 const HISTORICO_PAGE_SIZE = 20;
 
@@ -197,6 +200,14 @@ function AnaliticaResumen() {
     refresh: recargarVentas,
   } = useVentasGerencial();
   const vendedoresVentas = useVentasPorVendedor();
+  // Abrir la factura de una venta de hoy usa GET /ventas/facturas/:id (ventas.ver); sin ese permiso
+  // el número se muestra pero no es un enlace.
+  const { user } = useSession();
+  const puedeVerFacturas = hasPermission(user, PERMISOS_SISTEMA.VENTAS_VER);
+  const [facturaAbierta, setFacturaAbierta] = useState<{
+    id: number;
+    numero: string | null;
+  } | null>(null);
   const cargandoVendedores = vendedoresVentas.loading;
   const errorVendedores = vendedoresVentas.error;
 
@@ -440,6 +451,9 @@ function AnaliticaResumen() {
                     Hora
                   </TableHead>
                   <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    Factura
+                  </TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                     Vendedor
                   </TableHead>
                   <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
@@ -460,6 +474,20 @@ function AnaliticaResumen() {
                         minute: "2-digit",
                       })}
                     </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">
+                      {v.numero && puedeVerFacturas ? (
+                        <button
+                          type="button"
+                          className="font-semibold text-blue-700 hover:underline"
+                          onClick={() => setFacturaAbierta({ id: v.id, numero: v.numero })}
+                          title="Ver la factura"
+                        >
+                          {v.numero}
+                        </button>
+                      ) : (
+                        <span className="text-slate-700">{v.numero ?? "—"}</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs text-slate-700">
                       {v.vendedorNombre ?? "—"}
                     </TableCell>
@@ -476,6 +504,11 @@ function AnaliticaResumen() {
               </TableBody>
             </Table>
           </div>
+          <DetalleFacturaVentaDialog
+            docRowId={facturaAbierta?.id ?? null}
+            titulo={facturaAbierta?.numero}
+            onCerrar={() => setFacturaAbierta(null)}
+          />
         </PanelColapsable>
       )}
 

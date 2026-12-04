@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  aprobadoDesdeSiesa,
   determinarEstadoPedidoVentaSiesa,
+  motivosRetencionSiesa,
   type FlagsPedidoVentaSiesa,
 } from "./pedidos-venta-siesa";
 
@@ -100,9 +102,61 @@ describe("determinarEstadoPedidoVentaSiesa", () => {
     ).toBe("Backorder");
   });
 
-  it("precedencia: retenido gana sobre facturado completo", () => {
+  it("la retención NO bloquea: un pedido retenido ya facturado o remisionado muestra ese avance", () => {
     expect(
       determinarEstadoPedidoVentaSiesa({ ...base, indRetenidoCupo: true, indFacturado: true }),
-    ).toBe("Retenido");
+    ).toBe("Remisionado/Facturado completo");
+    expect(
+      determinarEstadoPedidoVentaSiesa({
+        ...base,
+        indRetenidoMora: true,
+        indRemisionado: true,
+        cantRemisionada: 40,
+      }),
+    ).toBe("Parcialmente remisionado");
+    expect(
+      determinarEstadoPedidoVentaSiesa({
+        ...base,
+        indRetenidoMora: true,
+        cantFacturada: 10,
+      }),
+    ).toBe("Parcialmente facturado");
+  });
+
+  it("motivosRetencionSiesa: nombra cada bandera activa y nada si no hay", () => {
+    expect(motivosRetencionSiesa({ ...base })).toEqual([]);
+    expect(
+      motivosRetencionSiesa({ ...base, indRetenidoCupo: true, indRetenidoMora: true }),
+    ).toEqual(["Cupo de crédito", "Mora"]);
+    expect(motivosRetencionSiesa({ ...base, indRetenidoAnticipo: true })).toEqual(["Anticipo"]);
+  });
+});
+
+describe("aprobadoDesdeSiesa (f430_ind_ult_estado_aprobado no es booleana)", () => {
+  it("2 = aprobado (el valor de los PDV con fecha y usuario de aprobación)", () => {
+    expect(aprobadoDesdeSiesa(2)).toBe(true);
+  });
+  it("0 y 1 = no aprobado; booleanos se aceptan tal cual", () => {
+    expect(aprobadoDesdeSiesa(0)).toBe(false);
+    expect(aprobadoDesdeSiesa(1)).toBe(false);
+    expect(aprobadoDesdeSiesa(true)).toBe(true);
+    expect(aprobadoDesdeSiesa(false)).toBe(false);
+  });
+  it("null u otro valor es desconocido, no se inventa", () => {
+    expect(aprobadoDesdeSiesa(null)).toBeNull();
+    expect(aprobadoDesdeSiesa(undefined)).toBeNull();
+    expect(aprobadoDesdeSiesa(7)).toBeNull();
+  });
+  it("un PDV con valor 2 y remisionado deja de salir 'Pendiente de aprobación'", () => {
+    const estado = determinarEstadoPedidoVentaSiesa({
+      ...base,
+      indUltEstadoAprobado: aprobadoDesdeSiesa(2),
+      indRemisionado: true,
+      cantRemisionada: 40,
+    });
+    expect(estado).toBe("Parcialmente remisionado");
+    expect(
+      determinarEstadoPedidoVentaSiesa({ ...base, indUltEstadoAprobado: aprobadoDesdeSiesa(0) }),
+    ).toBe("Pendiente de aprobación");
   });
 });
