@@ -10,6 +10,8 @@ import {
   verificarCorreoController,
   reenviarCodigoController,
   logoutController,
+  solicitarRecuperacionController,
+  restablecerPasswordController,
 } from "./auth.controller";
 import { authenticateJWT } from "../../middleware/auth.middleware";
 import { validarBody } from "../../middleware/validate.middleware";
@@ -20,6 +22,8 @@ import {
   switchTenantSchema,
   verificarCorreoSchema,
   reenviarCodigoSchema,
+  solicitarRecuperacionSchema,
+  restablecerPasswordSchema,
 } from "./auth.schemas";
 
 const router = Router();
@@ -36,6 +40,30 @@ const authLimiter = rateLimit({
   skipSuccessfulRequests: true,
   message: { message: "Demasiados intentos. Intenta de nuevo en unos minutos." },
 });
+
+// Recuperación de contraseña. "Solicitar" cuenta TODAS las peticiones (también las exitosas:
+// si no, alguien podría disparar correos sin tope): 5 cada 15 minutos por IP.
+const solicitarRecuperacionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Demasiados intentos. Intenta de nuevo en unos minutos." },
+});
+
+// POST /api/auth/recuperar-password/solicitar y POST /api/auth/recuperar-password/restablecer
+router.post(
+  "/recuperar-password/solicitar",
+  solicitarRecuperacionLimiter,
+  validarBody(solicitarRecuperacionSchema),
+  solicitarRecuperacionController,
+);
+router.post(
+  "/recuperar-password/restablecer",
+  authLimiter,
+  validarBody(restablecerPasswordSchema),
+  restablecerPasswordController,
+);
 
 // Endpoint de registro: POST /api/auth/register
 router.post("/register", authLimiter, validarBody(registerSchema), registerController);

@@ -242,6 +242,80 @@ function Login() {
     }
   };
 
+  // "Olvidé mi contraseña": paso 1 pide el código al correo; paso 2 lo escribe con la nueva contraseña.
+  const [recuperacion, setRecuperacion] = useState<{
+    paso: "solicitar" | "restablecer";
+    email: string;
+  } | null>(null);
+  const [codigoRecuperacion, setCodigoRecuperacion] = useState("");
+  const [nuevaPassword, setNuevaPassword] = useState("");
+  const [enviandoRecuperacion, setEnviandoRecuperacion] = useState(false);
+  const [avisoRecuperacion, setAvisoRecuperacion] = useState("");
+
+  const cerrarRecuperacion = () => {
+    setRecuperacion(null);
+    setCodigoRecuperacion("");
+    setNuevaPassword("");
+    setAvisoRecuperacion("");
+    setError("");
+  };
+
+  const handleSolicitarRecuperacion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recuperacion) return;
+    setError("");
+    setEnviandoRecuperacion(true);
+    try {
+      const response = await fetchApi("/auth/recuperar-password/solicitar", {
+        method: "POST",
+        body: JSON.stringify({ email: recuperacion.email.trim() }),
+      });
+      setAvisoRecuperacion(response?.message ?? "Revisa tu correo para continuar.");
+      setRecuperacion({ paso: "restablecer", email: recuperacion.email.trim().toLowerCase() });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo solicitar el código.");
+    } finally {
+      setEnviandoRecuperacion(false);
+    }
+  };
+
+  const handleRestablecerPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recuperacion) return;
+    setError("");
+    if (!/^\d{6}$/.test(codigoRecuperacion.trim())) {
+      setError("El código debe tener 6 dígitos.");
+      return;
+    }
+    const errorPassword = validarPasswordSegura(nuevaPassword);
+    if (errorPassword) {
+      setError(errorPassword);
+      return;
+    }
+    setEnviandoRecuperacion(true);
+    try {
+      const response = await fetchApi("/auth/recuperar-password/restablecer", {
+        method: "POST",
+        body: JSON.stringify({
+          email: recuperacion.email,
+          codigo: codigoRecuperacion.trim(),
+          password: nuevaPassword,
+        }),
+      });
+      cerrarRecuperacion();
+      setIsRegistering(false);
+      setPassword("");
+      setSuccessMessage(
+        response?.message ??
+          "Contraseña restablecida. Ya puedes iniciar sesión con la nueva contraseña.",
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo restablecer la contraseña.");
+    } finally {
+      setEnviandoRecuperacion(false);
+    }
+  };
+
   const finalizarSesion = async (response: { token: string; user: SessionUser }) => {
     setToken(response.token);
 
@@ -377,6 +451,145 @@ function Login() {
     setError("");
     setSuccessMessage("");
   };
+
+  if (recuperacion) {
+    const enPasoCodigo = recuperacion.paso === "restablecer";
+    return (
+      <div className="min-h-screen bg-white flex">
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-white px-6 py-10 sm:px-10 lg:w-1/2 lg:flex-none lg:px-14">
+          <div className="w-full max-w-[400px]">
+            <div className="mb-8">
+              <span className="text-[2.25rem] font-extrabold tracking-tight text-blue-950">
+                RicoSoft
+              </span>
+            </div>
+
+            <div className="mb-7">
+              <h1 className="text-[1.7rem] font-bold tracking-tight text-slate-900">
+                Restablecer contraseña
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                {enPasoCodigo
+                  ? "Escribe el código de 6 dígitos que enviamos a tu correo y elige una contraseña nueva."
+                  : "Escribe tu correo corporativo y te enviaremos un código para restablecerla."}
+              </p>
+            </div>
+
+            {avisoRecuperacion && !error && (
+              <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800 font-semibold">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-700" />
+                <span>{avisoRecuperacion}</span>
+              </div>
+            )}
+
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={enPasoCodigo ? handleRestablecerPassword : handleSolicitarRecuperacion}
+              className="space-y-6"
+            >
+              {!enPasoCodigo && (
+                <CampoContorno id="email-recuperacion" label="Correo corporativo">
+                  <Input
+                    id="email-recuperacion"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={recuperacion.email}
+                    onChange={(e) => setRecuperacion({ paso: "solicitar", email: e.target.value })}
+                    className={CLASE_CONTROL}
+                  />
+                </CampoContorno>
+              )}
+
+              {enPasoCodigo && (
+                <>
+                  <CampoContorno id="codigo-recuperacion" label="Código de 6 dígitos">
+                    <Input
+                      id="codigo-recuperacion"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      placeholder="000000"
+                      value={codigoRecuperacion}
+                      onChange={(e) =>
+                        setCodigoRecuperacion(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      className={`${CLASE_CONTROL} tracking-[0.5em] text-center text-lg font-semibold`}
+                    />
+                  </CampoContorno>
+                  <div>
+                    <CampoContorno id="nueva-password" label="Contraseña nueva">
+                      <Input
+                        id="nueva-password"
+                        type="password"
+                        required
+                        autoComplete="new-password"
+                        value={nuevaPassword}
+                        onChange={(e) => setNuevaPassword(e.target.value)}
+                        className={CLASE_CONTROL}
+                      />
+                    </CampoContorno>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Mínimo 8 caracteres, con mayúscula, minúscula y número. Evita contraseñas
+                      comunes.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              <Button
+                type="submit"
+                disabled={enviandoRecuperacion}
+                className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+              >
+                {enviandoRecuperacion ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Enviando...
+                  </span>
+                ) : enPasoCodigo ? (
+                  "Restablecer contraseña"
+                ) : (
+                  "Enviar código"
+                )}
+              </Button>
+            </form>
+
+            <div className="mt-6 flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={cerrarRecuperacion}
+                className="font-semibold text-slate-500 hover:text-slate-700 hover:underline"
+              >
+                ← Volver a iniciar sesión
+              </button>
+              {enPasoCodigo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setRecuperacion({ paso: "solicitar", email: recuperacion.email });
+                  }}
+                  className="font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+                >
+                  Pedir otro código
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <PanelMarca />
+      </div>
+    );
+  }
 
   if (verificacion) {
     return (
@@ -695,6 +908,20 @@ function Login() {
                 </p>
               )}
             </div>
+
+            {!isRegistering && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setSuccessMessage("");
+                  setRecuperacion({ paso: "solicitar", email });
+                }}
+                className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            )}
 
             {!isRegistering && (
               <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-600">

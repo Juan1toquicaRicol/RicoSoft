@@ -56,6 +56,27 @@ export const reenviarCodigoSchema = z.object({
     .min(1, "El correo es obligatorio."),
 });
 
+export const solicitarRecuperacionSchema = z.object({
+  email: z
+    .string(textoObligatorio("El correo es obligatorio."))
+    .trim()
+    .min(1, "El correo es obligatorio."),
+});
+
+export const restablecerPasswordSchema = z.object({
+  email: z
+    .string(textoObligatorio("El correo es obligatorio."))
+    .trim()
+    .min(1, "El correo es obligatorio."),
+  codigo: z
+    .string(textoObligatorio("Escribe el código de 6 dígitos."))
+    .trim()
+    .regex(/^d{6}$/, "El código debe tener 6 dígitos."),
+  password: z
+    .string(textoObligatorio("La contraseña es obligatoria."))
+    .min(1, "La contraseña es obligatoria."),
+});
+
 export const selectTenantSchema = z.object({
   selectionToken: z
     .string(textoObligatorio("Falta el token de selección."))

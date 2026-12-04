@@ -129,6 +129,7 @@ model User {
   emailVerificacionPendiente       Boolean                    @default(false)
   emailVerificadoAt                DateTime?
   codigosVerificacionCorreo        CodigoVerificacionCorreo[]
+  codigosRecuperacionPassword      CodigoRecuperacionPassword[]
   permisosDirectos                 PermisoUsuario[]
   buzonesResponsable               BuzonImportaciones[]
   correosResponsable               ImportacionCorreo[]
@@ -167,6 +168,22 @@ model User {
 /// (usadoEn) y admite un número máximo de intentos. Solo el más reciente de cada
 /// usuario es válido. Ver modules/auth/verificacion-correo.service.ts.
 model CodigoVerificacionCorreo {
+  id         String    @id @default(uuid()) @db.UniqueIdentifier
+  userId     String    @db.UniqueIdentifier
+  codigoHash String    @db.VarChar(64)
+  expiraEn   DateTime
+  intentos   Int       @default(0)
+  usadoEn    DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, createdAt])
+}
+
+/// Recuperación de contraseña ("olvidé mi contraseña"): código de un solo uso enviado al
+/// correo. Solo se guarda su HMAC (nunca el código). Solo el más reciente de cada usuario
+/// es válido; vence a los 30 minutos y se invalida al usarse o tras demasiados intentos.
+model CodigoRecuperacionPassword {
   id         String    @id @default(uuid()) @db.UniqueIdentifier
   userId     String    @db.UniqueIdentifier
   codigoHash String    @db.VarChar(64)

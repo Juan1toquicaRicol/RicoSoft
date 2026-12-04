@@ -11,6 +11,11 @@ import {
   reenviarCodigoCorreoService,
   verificarCodigoCorreoService,
 } from "./verificacion-correo.service";
+import {
+  MENSAJE_RECUPERACION_SOLICITADA,
+  restablecerPasswordService,
+  solicitarRecuperacionPasswordService,
+} from "./recuperacion-password.service";
 import { listarTenantsAccesibles } from "../../lib/permissions";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 
@@ -90,6 +95,28 @@ export const reenviarCodigoController = async (req: Request, res: Response) => {
     });
   } catch (error) {
     return responderErrorAuth(res, error, 400, "el reenvío del código");
+  }
+};
+
+export const solicitarRecuperacionController = async (req: Request, res: Response) => {
+  try {
+    await solicitarRecuperacionPasswordService({ email: req.body.email });
+    // Misma respuesta exista o no la cuenta.
+    return res.status(200).json({ message: MENSAJE_RECUPERACION_SOLICITADA });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "la solicitud de recuperación de contraseña");
+  }
+};
+
+export const restablecerPasswordController = async (req: Request, res: Response) => {
+  try {
+    const { email, codigo, password } = req.body;
+    await restablecerPasswordService({ email, codigo, password });
+    return res.status(200).json({
+      message: "Contraseña restablecida. Ya puedes iniciar sesión con la nueva contraseña.",
+    });
+  } catch (error) {
+    return responderErrorAuth(res, error, 400, "el restablecimiento de contraseña");
   }
 };
 
