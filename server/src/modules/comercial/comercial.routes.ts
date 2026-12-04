@@ -43,10 +43,14 @@ import {
   eliminarPedido,
 } from "./pedidos.controller";
 
+import { limitarConsultasPesadas } from "../../middleware/rate-limit-usuario";
+
 const router = Router();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);
+// Tope por usuario (no por IP) para frenar bucles/scripts que saturarían SIESA.
+router.use(limitarConsultasPesadas);
 
 // Bandeja agregada (Comercial → Gestión Comercial) — agrega Cotizaciones,
 // Proformas y Pedidos comerciales, cada uno con su propio permiso VER; basta

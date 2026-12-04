@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { limitarConsultasPesadas } from "../../middleware/rate-limit-usuario";
 import { authenticateJWT, requirePermission } from "../../middleware/auth.middleware";
 import { attachTenantPrisma } from "../../middleware/tenant-prisma.middleware";
 import {
@@ -24,6 +25,8 @@ const router = Router();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);
+// Tope por usuario (no por IP) para frenar bucles/scripts que saturarían SIESA.
+router.use(limitarConsultasPesadas);
 
 router.get("/disponibilidad", requirePermission("ventas.ver"), obtenerDisponibilidadComercial);
 router.get("/centro", requirePermission("ventas.ver"), obtenerCentroComercial);

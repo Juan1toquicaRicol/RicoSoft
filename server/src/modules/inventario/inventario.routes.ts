@@ -19,10 +19,14 @@ import {
   obtenerPedidosComprometidosTodos,
 } from "./inventario.controller";
 
+import { limitarConsultasPesadas } from "../../middleware/rate-limit-usuario";
+
 const router = Router();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);
+// Tope por usuario (no por IP) para frenar bucles/scripts que saturarían SIESA.
+router.use(limitarConsultasPesadas);
 
 // Lectura: inventario.ver (permiso propio) o analitica.ver (compatibilidad: quien ya
 // veía Inventario por analitica.ver conserva el acceso sin migrar roles).
