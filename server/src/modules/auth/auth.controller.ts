@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import {
   registerUserService,
   loginUserService,
+  logoutService,
   selectTenantService,
   switchTenantService,
   AuthError,
@@ -114,6 +115,16 @@ export const loginController = async (req: Request, res: Response) => {
     });
   } catch (error) {
     return responderErrorAuth(res, error, 401, "el inicio de sesión");
+  }
+};
+
+// --- CIERRE DE SESIÓN: invalida el token en el servidor (tokenVersion) ---
+export const logoutController = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await logoutService({ userId: req.user!.id, tenantId: req.user!.tenantId });
+    return res.status(200).json({ message: "Sesión cerrada." });
+  } catch (error) {
+    return responderErrorAuth(res, error, 500, "el cierre de sesión");
   }
 };
 

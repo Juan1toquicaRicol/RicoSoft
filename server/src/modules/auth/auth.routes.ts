@@ -9,6 +9,7 @@ import {
   switchTenantController,
   verificarCorreoController,
   reenviarCodigoController,
+  logoutController,
 } from "./auth.controller";
 import { authenticateJWT } from "../../middleware/auth.middleware";
 import { validarBody } from "../../middleware/validate.middleware";
@@ -60,6 +61,9 @@ router.post("/login", authLimiter, validarBody(loginSchema), loginController);
 // Paso 2 del login cuando el usuario tiene más de una empresa accesible:
 // POST /api/auth/select-tenant
 router.post("/select-tenant", authLimiter, validarBody(selectTenantSchema), selectTenantController);
+
+// Cierre de sesión real (invalida el token en el servidor): POST /api/auth/logout
+router.post("/logout", authenticateJWT, logoutController);
 
 // Endpoint de sesión actual: GET /api/auth/me
 router.get("/me", authenticateJWT, meController);

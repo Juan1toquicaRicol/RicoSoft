@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { loadSessionUser, verificarTokenVersion, SessionUser } from "../lib/permissions";
 import { permisosRequeridos } from "../lib/catalogo-permisos";
 import type { TenantPrisma } from "../lib/tenant-prisma";
+import { ALGORITMO_JWT } from "../lib/jwt-config";
 
 export interface AuthenticatedRequest extends Request {
   user?: SessionUser;
@@ -39,7 +40,9 @@ export const authenticateJWT = async (
 
   let decoded: AccessTokenPayload;
   try {
-    decoded = jwt.verify(token, JWT_SECRET as string) as AccessTokenPayload;
+    decoded = jwt.verify(token, JWT_SECRET as string, {
+      algorithms: [ALGORITMO_JWT],
+    }) as AccessTokenPayload;
   } catch {
     return res.status(403).json({ message: "Token inválido o expirado." });
   }

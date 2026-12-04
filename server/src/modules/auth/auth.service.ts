@@ -13,6 +13,8 @@ import { validarPasswordSegura } from "../../lib/password";
 import { resolverNombreUsuario } from "../../lib/nombre-persona";
 import { whereAlcance } from "../../lib/alcance";
 import { AuthError } from "./auth.errors";
+import { limpiarFallosLogin, loginBloqueado, registrarFalloLogin } from "../../lib/login-bloqueo";
+import { ALGORITMO_JWT } from "../../lib/jwt-config";
 import {
   asegurarEnvioCorreoDisponible,
   crearYEnviarCodigo,
@@ -209,6 +211,7 @@ async function emitirSesion(
   });
 
   const token = jwt.sign({ sub: userId, tv: tokenVersion, tenantId }, JWT_SECRET, {
+    algorithm: ALGORITMO_JWT,
     expiresIn: "8h",
   });
   return { requiresTenantSelection: false, token, user: sessionUser };
@@ -230,6 +233,16 @@ export const loginUserService = async (data: {
   const { email, password } = data;
   const emailLimpio = email.trim().toLowerCase();
 
+  // Bloqueo temporal por cuenta tras varios fallos seguidos. Se decide ANTES de consultar la
+  // base de datos o de ejecutar bcrypt, y es idéntico para correos reales e inexistentes (se
+  // cuenta por el correo escrito), así que tampoco permite enumerar cuentas.
+  if (loginBloqueado(emailLimpio)) {
+    throw new AuthError(
+      "Demasiados intentos fallidos para esta cuenta. Intenta de nuevo en unos minutos.",
+      429,
+    );
+  }
+
   // Buscar al usuario por correo
   const usuario = await prisma.user.findUnique({
     where: { email: emailLimpio },
@@ -238,6 +251,7 @@ export const loginUserService = async (data: {
   const MENSAJE_CREDENCIALES_INVALIDAS = "Credenciales inválidas. Correo o contraseña incorrectos.";
 
   if (!usuario) {
+    registrarFalloLogin(emailLimpio);
     // Mismo costo de bcrypt que un correo existente: sin esto, la respuesta
     // inmediata de un correo inexistente (vs. ~decenas de ms de un existente)
     // permitiría enumerar cuentas midiendo el tiempo de respuesta.
@@ -255,6 +269,7 @@ export const loginUserService = async (data: {
   const esPasswordValida = await bcrypt.compare(password, usuario.passwordHash);
 
   if (!esPasswordValida) {
+    const reciénBloqueada = registrarFalloLogin(emailLimpio);
     // Solo se audita el intento fallido cuando ya sabemos a qué usuario/
     // tenant reales corresponde (Auditoria exige usuarioId y tenantId no
     // nulos) — un intento contra un correo que no existe no puede auditarse
@@ -268,8 +283,21 @@ export const loginUserService = async (data: {
         detalle: `Intento de inicio de sesión con contraseña incorrecta para ${usuario.email}.`,
       },
     });
+    if (reciénBloqueada) {
+      await prisma.auditoria.create({
+        data: {
+          tenantId: usuario.tenantId,
+          usuarioId: usuario.id,
+          usuarioAfectado: usuario.email,
+          accion: "LOGIN_BLOQUEADO",
+          detalle: `Cuenta ${usuario.email} bloqueada temporalmente por intentos fallidos repetidos.`,
+        },
+      });
+    }
     throw new AuthError(MENSAJE_CREDENCIALES_INVALIDAS);
   }
+
+  limpiarFallosLogin(emailLimpio);
 
   // Recién aquí, con la contraseña ya confirmada, es seguro revelar el
   // estado de la cuenta.
@@ -291,7 +319,7 @@ export const loginUserService = async (data: {
     const selectionToken = jwt.sign(
       { sub: usuario.id, purpose: "select-tenant" } satisfies SelectionTokenPayload,
       JWT_SECRET,
-      { expiresIn: "5m" },
+      { algorithm: ALGORITMO_JWT, expiresIn: "5m" },
     );
     return { requiresTenantSelection: true, selectionToken, tenants };
   }
@@ -309,7 +337,9 @@ export const selectTenantService = async (data: {
 
   let payload: SelectionTokenPayload;
   try {
-    payload = jwt.verify(selectionToken, JWT_SECRET) as SelectionTokenPayload;
+    payload = jwt.verify(selectionToken, JWT_SECRET, {
+      algorithms: [ALGORITMO_JWT],
+    }) as SelectionTokenPayload;
   } catch {
     throw new AuthError("La selección de empresa expiró. Vuelve a iniciar sesión.");
   }
@@ -365,4 +395,28 @@ export const switchTenantService = async (data: {
     "CAMBIO_EMPRESA",
     `${usuario.email} cambió de empresa activa a "${tenantDestino.nombre}".`,
   );
+};
+
+// --- 4. CIERRE DE SESIÓN ---
+/**
+ * Cierra la sesión de verdad: incrementa tokenVersion, con lo que el JWT actual (y cualquier
+ * otro emitido antes para este usuario) deja de ser válido en el servidor aunque no haya
+ * vencido. Es el mismo mecanismo que ya usa el cambio de contraseña. Contrapartida: cerrar
+ * sesión en un equipo cierra también las sesiones del usuario en sus otros equipos.
+ */
+export const logoutService = async (data: { userId: string; tenantId: string }): Promise<void> => {
+  const { userId, tenantId } = data;
+  const usuario = await prisma.user.update({
+    where: { id: userId },
+    data: { tokenVersion: { increment: 1 } },
+    select: { email: true },
+  });
+  await prisma.auditoria.create({
+    data: {
+      tenantId,
+      usuarioId: userId,
+      accion: "LOGOUT",
+      detalle: `Cierre de sesión de ${usuario.email}`,
+    },
+  });
 };

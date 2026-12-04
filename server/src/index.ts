@@ -7,14 +7,11 @@ import { recuperarSincronizacionesBiometricoInterrumpidas } from "./jobs/crossch
 import { iniciarSchedulerCrossChex } from "./jobs/crosschex-sync.job";
 import { iniciarSchedulerServiciosRenovacion } from "./jobs/servicios-renovacion.job";
 import { iniciarSchedulerTrackingEmbarques } from "./modules/importaciones/embarques-tracking.job";
+import { validarJwtSecret } from "./lib/jwt-config";
 import { configurarProveedorCorreoSaliente } from "./lib/correo-saliente";
 import { crearProveedorCorreoSalienteDesdeEntorno } from "./integrations/email/google-workspace-correo-saliente";
 
-if (!process.env.JWT_SECRET) {
-  throw new Error(
-    "JWT_SECRET no está definido. Configúralo en server/.env antes de iniciar el servidor.",
-  );
-}
+validarJwtSecret(process.env.JWT_SECRET);
 
 // Proveedor de envío de correo (código de verificación del registro). Sin
 // CORREO_SALIENTE_* completo no hay proveedor y la verificación de correo, si se

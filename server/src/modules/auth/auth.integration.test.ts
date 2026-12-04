@@ -174,6 +174,44 @@ describe.skipIf(!RUN)(
       }
     });
 
+    // Cierre de sesión real: el token deja de servir en el servidor aunque no haya vencido.
+    it("1b. POST /auth/logout invalida el token en el servidor", async () => {
+      const passwordHash = await bcrypt.hash(PASSWORD, 10);
+      const usuario = await prisma.user.create({
+        data: {
+          tenantId: tenantAjenoId,
+          email: `logout-${sufijo}@test.ricosoft.local`,
+          passwordHash,
+          nombre: "Usuario de logout",
+          activo: true,
+        },
+      });
+      try {
+        const res = await login(`logout-${sufijo}@test.ricosoft.local`);
+        expect(res.status).toBe(200);
+        const token = res.body.token as string;
+        const auth = { Authorization: `Bearer ${token}` };
+
+        expect((await request(app).get("/api/auth/me").set(auth)).status).toBe(200);
+        expect((await request(app).post("/api/auth/logout").set(auth)).status).toBe(200);
+        // El mismo token ya no es válido.
+        expect((await request(app).get("/api/auth/me").set(auth)).status).toBe(403);
+        // Y hay que volver a iniciar sesión.
+        const otra = await login(`logout-${sufijo}@test.ricosoft.local`);
+        expect(otra.status).toBe(200);
+        expect(
+          (
+            await request(app)
+              .get("/api/auth/me")
+              .set({ Authorization: `Bearer ${otra.body.token}` })
+          ).status,
+        ).toBe(200);
+      } finally {
+        await prisma.auditoria.deleteMany({ where: { usuarioId: usuario.id } });
+        await prisma.user.delete({ where: { id: usuario.id } });
+      }
+    });
+
     // TEST 2 — usuario con 3 empresas puede seleccionar cualquiera de ellas.
     it("2. usuario con 3 empresas puede seleccionar cualquiera", async () => {
       const res = await login(`juan-${sufijo}@test.ricosoft.local`);

@@ -5,6 +5,7 @@ import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { whereAlcance } from "../../lib/alcance";
 import { validarPasswordSegura } from "../../lib/password";
+import { ALGORITMO_JWT } from "../../lib/jwt-config";
 import { esDominioCorporativoValido } from "../../lib/dominios";
 import { parseRolPermisos, primerPermisoQueExcedeAlActor } from "../../lib/permissions";
 import { datosActualizacionNombre, resolverNombreUsuario } from "../../lib/nombre-persona";
@@ -125,7 +126,7 @@ export const cambiarPasswordPropio = async (req: AuthenticatedRequest, res: Resp
     const nuevoToken = jwt.sign(
       { sub: actualizado.id, tv: actualizado.tokenVersion, tenantId: req.user!.tenantId },
       JWT_SECRET,
-      { expiresIn: "8h" },
+      { algorithm: ALGORITMO_JWT, expiresIn: "8h" },
     );
 
     return res.json({ message: "Contraseña actualizada correctamente.", token: nuevoToken });
