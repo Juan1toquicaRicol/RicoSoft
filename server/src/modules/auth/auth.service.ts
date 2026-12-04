@@ -9,7 +9,7 @@ import {
   SessionUser,
 } from "../../lib/permissions";
 import { esDominioCorporativoValido, obtenerTenantPorCorreo } from "../../lib/dominios";
-import { validarPasswordSegura } from "../../lib/password";
+import { BCRYPT_COST, costoDeHashBcrypt, validarPasswordSegura } from "../../lib/password";
 import { resolverNombreUsuario } from "../../lib/nombre-persona";
 import { whereAlcance } from "../../lib/alcance";
 import { AuthError } from "./auth.errors";
@@ -103,7 +103,7 @@ export const registerUserService = async (data: {
   if (verificarCorreo) asegurarEnvioCorreoDisponible();
 
   // Encriptar la contraseña
-  const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
 
   // El tenant SIEMPRE sale del dominio del correo, resuelto en la base de
   // datos (Tenant.dominioCorporativo). Si el dominio pasó el filtro de
@@ -221,7 +221,7 @@ async function emitirSesion(
 // solo para igualar el tiempo de respuesta cuando el correo no existe.
 let hashFalso: Promise<string> | undefined;
 function obtenerHashFalso(): Promise<string> {
-  hashFalso ??= bcrypt.hash(crypto.randomUUID(), 10);
+  hashFalso ??= bcrypt.hash(crypto.randomUUID(), BCRYPT_COST);
   return hashFalso;
 }
 
@@ -309,6 +309,20 @@ export const loginUserService = async (data: {
     where: { id: usuario.id },
     data: { lastLoginAt: new Date() },
   });
+
+  // Hash guardado con un costo de bcrypt menor al vigente: se actualiza ahora que se conoce la
+  // contraseña en claro. Es "mejor esfuerzo": un fallo aquí no debe impedir el ingreso.
+  const costoActual = costoDeHashBcrypt(usuario.passwordHash);
+  if (costoActual !== null && costoActual < BCRYPT_COST) {
+    try {
+      await prisma.user.update({
+        where: { id: usuario.id },
+        data: { passwordHash: await bcrypt.hash(password, BCRYPT_COST) },
+      });
+    } catch (error) {
+      console.error("No se pudo actualizar el costo del hash de contraseña:", error);
+    }
+  }
 
   const tenants = await listarTenantsAccesibles(usuario.id);
 

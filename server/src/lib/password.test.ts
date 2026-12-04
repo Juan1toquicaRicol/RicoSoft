@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { validarPasswordSegura } from "./password";
+import {
+  BCRYPT_COST,
+  costoDeHashBcrypt,
+  esContrasenaComun,
+  validarPasswordSegura,
+} from "./password";
 
 describe("validarPasswordSegura", () => {
   it("acepta una contraseña con mayúscula, minúscula, número y 8+ caracteres", () => {
@@ -25,5 +30,42 @@ describe("validarPasswordSegura", () => {
   it("rechaza valores que no son string", () => {
     expect(validarPasswordSegura(undefined)).not.toBeNull();
     expect(validarPasswordSegura(12345678)).not.toBeNull();
+  });
+
+  it("rechaza contraseñas comunes aunque cumplan mayúscula, minúscula y número", () => {
+    for (const c of [
+      "Password123",
+      "Password123!",
+      "Contraseña1",
+      "Qwerty123",
+      "Admin1234",
+      "Ricol2026",
+      "Flexipack2026*",
+    ]) {
+      expect(validarPasswordSegura(c), c).toMatch(/demasiado común/);
+    }
+  });
+
+  it("acepta una contraseña larga y poco previsible", () => {
+    expect(validarPasswordSegura("Tr3n-Azul-Rapido")).toBeNull();
+    expect(validarPasswordSegura("MiRicolFuerte2026")).toBeNull();
+  });
+});
+
+describe("esContrasenaComun", () => {
+  it("ignora tildes, mayúsculas, números y símbolos al comparar con las palabras base", () => {
+    expect(esContrasenaComun("CONTRASEÑA2026#")).toBe(true);
+    expect(esContrasenaComun("12345678")).toBe(true);
+    expect(esContrasenaComun("aaaaaaaa")).toBe(true);
+    expect(esContrasenaComun("Gato-Verde-77")).toBe(false);
+  });
+});
+
+describe("costoDeHashBcrypt", () => {
+  it("lee el costo del prefijo del hash y devuelve null si no es bcrypt", () => {
+    expect(costoDeHashBcrypt("$2a$10$abcdefghijklmnopqrstuv")).toBe(10);
+    expect(costoDeHashBcrypt("$2b$12$abcdefghijklmnopqrstuv")).toBe(12);
+    expect(costoDeHashBcrypt("no-es-un-hash")).toBeNull();
+    expect(BCRYPT_COST).toBe(12);
   });
 });

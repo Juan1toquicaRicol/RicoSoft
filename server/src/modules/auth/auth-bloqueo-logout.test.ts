@@ -101,6 +101,40 @@ describe("loginUserService — bloqueo por cuenta", () => {
   });
 });
 
+describe("loginUserService — actualización del costo del hash", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    reiniciarBloqueoLogin();
+    db.auditoriaCreate.mockResolvedValue({});
+    db.userUpdate.mockResolvedValue({});
+  });
+
+  it("un hash con costo menor al vigente se vuelve a guardar con el costo actual tras un login correcto", async () => {
+    db.userFindUnique.mockResolvedValue(await usuarioConClave("Correcta123")); // costo 4
+    await intentar("ana@ricol.com.co", "Correcta123"); // sigue después (membresías sin mockear)
+    const actualizaciones = db.userUpdate.mock.calls.map((c) => c[0].data);
+    const conHash = actualizaciones.find((d) => d.passwordHash);
+    expect(conHash).toBeDefined();
+    expect(conHash.passwordHash).toMatch(/^\$2[aby]\$12\$/);
+    // No toca tokenVersion: no cierra sesiones.
+    expect(conHash.tokenVersion).toBeUndefined();
+  }, 20000);
+
+  it("si falla la actualización del hash, el login no se interrumpe por eso", async () => {
+    db.userFindUnique.mockResolvedValue(await usuarioConClave("Correcta123"));
+    db.userUpdate.mockImplementation(async (args: { data: Record<string, unknown> }) => {
+      if (args.data.passwordHash) throw new Error("boom");
+      return {};
+    });
+    const r = await intentar("ana@ricol.com.co", "Correcta123");
+    // No es el error genérico de credenciales: la contraseña se aceptó.
+    expect((r as Error).message ?? "").not.toBe(
+      "Credenciales inválidas. Correo o contraseña incorrectos.",
+    );
+  }, 20000);
+});
+
 describe("logoutService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
