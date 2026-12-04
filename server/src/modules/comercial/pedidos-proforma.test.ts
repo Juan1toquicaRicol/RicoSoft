@@ -163,15 +163,36 @@ describe("calcularRetencionesSiesa", () => {
     expect(retenciones.icaPct).toBe(1);
   });
 
-  it("sin llave resoluble usa el porcentaje de la empresa y avisa", () => {
-    const config = configBase({ grupoPorItem: new Map([[10, null]]) });
+  it("sin llave resoluble: renta e ICA no se retienen (como factura Siesa) y avisa", () => {
+    const config = configBase({
+      clientes: [
+        { clase: 1, aplica: true, llave: null },
+        { clase: 3, aplica: true, llave: null },
+      ],
+      grupoPorItem: new Map([[10, null]]),
+    });
     const { retenciones, advertencias } = calcularRetencionesSiesa(
       [linea(7_424_000)],
       "COP",
       config,
       porcentajes,
     );
-    expect(retenciones).toMatchObject({ aplicaRetencion: true, retencionPct: 2.5 });
+    expect(retenciones).toMatchObject({ aplicaRetencion: false, aplicaIca: false });
+    expect(advertencias.length).toBeGreaterThan(0);
+  });
+
+  it("sin llave resoluble: ReteIVA usa el porcentaje de la empresa (compañía 3) y avisa", () => {
+    const config = configBase({
+      clientes: [{ clase: 2, aplica: true, llave: null }],
+      grupoPorItem: new Map([[10, null]]),
+    });
+    const { retenciones, advertencias } = calcularRetencionesSiesa(
+      [linea(7_424_000)],
+      "COP",
+      config,
+      porcentajes,
+    );
+    expect(retenciones).toMatchObject({ aplicaRetencionIva: true, retencionIvaPct: 15 });
     expect(advertencias.length).toBeGreaterThan(0);
   });
 

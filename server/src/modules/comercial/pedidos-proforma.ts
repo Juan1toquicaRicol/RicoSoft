@@ -135,7 +135,12 @@ export function calcularRetencionesSiesa(
   };
 
   /** Retención y base total de una clase. null = el cliente no la tiene activa. */
-  const retencionDeClase = (clase: number, sobreIva: boolean, pctDefecto: number) => {
+  const retencionDeClase = (
+    clase: number,
+    sobreIva: boolean,
+    pctDefecto: number,
+    usaRespaldo: boolean,
+  ) => {
     const cliente = config.clientes.find((c) => c.clase === clase && c.aplica);
     if (!cliente) return null;
     const baseDeLinea = (l: LineaRetencion) => (sobreIva ? l.iva : l.bruto);
@@ -146,10 +151,14 @@ export function calcularRetencionesSiesa(
       const llave = llaveDeLinea(clase, cliente, l);
       const llaveInfo = llave ? config.llaves.get(llave) : undefined;
       if (!llave || !llaveInfo) {
+        // Verificado contra facturas reales: sin llave Siesa NO retiene renta ni ICA; solo ReteIVA
+        // se resuelve por otra vía (compañía 3) y ahí se usa el porcentaje de la empresa.
         advertencias.push(
-          `Clase ${clase}: sin llave de retención en Siesa para el ítem ${l.itemRowId ?? "sin id"}; se usa el porcentaje de la configuración.`,
+          usaRespaldo
+            ? `Clase ${clase}: sin llave de retención en Siesa para el ítem ${l.itemRowId ?? "sin id"}; se usa el porcentaje de la configuración.`
+            : `Clase ${clase}: sin llave de retención en Siesa para el ítem ${l.itemRowId ?? "sin id"}; no se retiene.`,
         );
-        retencion += (baseDeLinea(l) * pctDefecto) / 100;
+        if (usaRespaldo) retencion += (baseDeLinea(l) * pctDefecto) / 100;
         continue;
       }
       porLlave.set(llave, (porLlave.get(llave) ?? 0) + baseDeLinea(l));
@@ -178,15 +187,20 @@ export function calcularRetencionesSiesa(
   };
 
   const renta = resultado(
-    retencionDeClase(CLASE_RETENCION.RENTA, false, porcentajes.retencionFuentePct),
+    retencionDeClase(CLASE_RETENCION.RENTA, false, porcentajes.retencionFuentePct, false),
     porcentajes.retencionFuentePct,
   );
   const iva = resultado(
-    retencionDeClase(CLASE_RETENCION.IVA, true, porcentajes.retencionIvaPct),
+    retencionDeClase(CLASE_RETENCION.IVA, true, porcentajes.retencionIvaPct, true),
     porcentajes.retencionIvaPct,
   );
-  const rIca = retencionDeClase(CLASE_RETENCION.ICA, false, porcentajes.retencionIcaPct);
-  const rIcaYumbo = retencionDeClase(CLASE_RETENCION.ICA_YUMBO, false, porcentajes.retencionIcaPct);
+  const rIca = retencionDeClase(CLASE_RETENCION.ICA, false, porcentajes.retencionIcaPct, false);
+  const rIcaYumbo = retencionDeClase(
+    CLASE_RETENCION.ICA_YUMBO,
+    false,
+    porcentajes.retencionIcaPct,
+    false,
+  );
   const icaCombinado =
     rIca || rIcaYumbo
       ? {
