@@ -61,13 +61,20 @@ function VistaDetalleFactura({
 
         {!loading && detalle?.disponible && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
               {[
                 { label: "Fecha", value: fechaSiesa(detalle.fecha) },
                 { label: "Subtotal", value: money(detalle.bruto ?? 0) },
                 { label: "Descuento", value: money(detalle.descuento ?? 0) },
                 { label: "Impuestos", value: money(detalle.impuestos ?? 0) },
                 { label: "Total", value: money(detalle.neto ?? 0) },
+                { label: "Retenciones", value: money(detalle.retenciones ?? 0) },
+                {
+                  label: "Total a cobrar",
+                  value: money(
+                    detalle.cuentasPorCobrar ?? (detalle.neto ?? 0) - (detalle.retenciones ?? 0),
+                  ),
+                },
               ].map((k) => (
                 <div key={k.label} className="rounded-lg border border-slate-200 bg-white p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">

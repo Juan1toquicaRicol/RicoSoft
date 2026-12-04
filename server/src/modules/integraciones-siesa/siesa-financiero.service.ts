@@ -1,4 +1,4 @@
-import { getSiesaPool } from "../../config/siesa";
+﻿import { getSiesaPool } from "../../config/siesa";
 
 /**
  * Saldos abiertos reales de terceros, módulo Financiero de Siesa
@@ -125,6 +125,8 @@ export interface DetalleFacturaSiesa {
   descuento: number;
   impuestos: number;
   neto: number;
+  /** Retenciones practicadas a la factura (f461_vlr_ret). */
+  retenciones: number;
   /** Valor que quedó por cobrar (cuentas por cobrar) al facturar. */
   cuentasPorCobrar: number;
   lineas: LineaFacturaSiesa[];
@@ -157,6 +159,7 @@ export async function leerDetalleFacturaCliente(
     descuento: number;
     impuestos: number;
     neto: number;
+    retenciones: number | null;
     cuentasPorCobrar: number;
   }>(`
     SELECT TOP 1
@@ -166,6 +169,7 @@ export async function leerDetalleFacturaCliente(
       f.f461_vlr_dscto AS descuento,
       f.f461_vlr_imp AS impuestos,
       f.f461_vlr_neto AS neto,
+      f.f461_vlr_ret AS retenciones,
       f.f461_vlr_cxc AS cuentasPorCobrar
     FROM t350_co_docto_contable d
     INNER JOIN t461_cm_docto_factura_venta f
@@ -185,6 +189,7 @@ export async function leerDetalleFacturaCliente(
     descuento: Number(c.descuento ?? 0),
     impuestos: Number(c.impuestos ?? 0),
     neto: Number(c.neto ?? 0),
+    retenciones: Number(c.retenciones ?? 0),
     cuentasPorCobrar: Number(c.cuentasPorCobrar ?? 0),
     lineas: await leerLineasFactura(ciaId, c.docRowId),
   };
@@ -273,6 +278,7 @@ export async function leerDetalleFacturaPorId(
     descuento: number;
     impuestos: number;
     neto: number;
+    retenciones: number | null;
     cuentasPorCobrar: number;
     tipoDocto: string | null;
     prefijo: string | null;
@@ -286,6 +292,7 @@ export async function leerDetalleFacturaPorId(
       f.f461_vlr_dscto AS descuento,
       f.f461_vlr_imp AS impuestos,
       f.f461_vlr_neto AS neto,
+      f.f461_vlr_ret AS retenciones,
       f.f461_vlr_cxc AS cuentasPorCobrar,
       RTRIM(d.f350_id_tipo_docto) AS tipoDocto,
       RTRIM(d.f350_prefijo) AS prefijo,
@@ -306,6 +313,7 @@ export async function leerDetalleFacturaPorId(
     descuento: Number(c.descuento ?? 0),
     impuestos: Number(c.impuestos ?? 0),
     neto: Number(c.neto ?? 0),
+    retenciones: Number(c.retenciones ?? 0),
     cuentasPorCobrar: Number(c.cuentasPorCobrar ?? 0),
     lineas: await leerLineasFactura(ciaId, docRowId),
     numero: formatearNumeroFactura(c.tipoDocto, c.prefijo, c.consecutivo),

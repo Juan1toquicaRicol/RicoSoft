@@ -190,6 +190,7 @@ export interface DetalleFacturaSiesa {
   descuento?: number;
   impuestos?: number;
   neto?: number;
+  retenciones?: number;
   cuentasPorCobrar?: number;
   lineas?: LineaFacturaSiesa[];
 }

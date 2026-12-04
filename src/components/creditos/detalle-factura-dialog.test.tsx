@@ -63,6 +63,29 @@ describe("DetalleFacturaDialog: columna Lote", () => {
   });
 });
 
+describe("DetalleFacturaDialog: retenciones", () => {
+  it("muestra las retenciones y el total a cobrar de la factura", () => {
+    detalle.value = {
+      disponible: true,
+      fecha: "2026-01-05T00:00:00.000Z",
+      bruto: 7424000,
+      descuento: 0,
+      impuestos: 1410560,
+      neto: 8834560,
+      retenciones: 449152,
+      cuentasPorCobrar: 8385408,
+      lineas: [linea()],
+    };
+    const html = renderToStaticMarkup(
+      <DetalleFacturaDialog clienteRowId={1} documento={documento} onCerrar={() => {}} />,
+    );
+    expect(html).toContain("Retenciones");
+    expect(html).toContain("Total a cobrar");
+    expect(html).toContain("449.152");
+    expect(html).toContain("8.385.408");
+  });
+});
+
 describe("DetalleFacturaVentaDialog: factura abierta desde un lote", () => {
   const detalleVenta = {
     disponible: true,
