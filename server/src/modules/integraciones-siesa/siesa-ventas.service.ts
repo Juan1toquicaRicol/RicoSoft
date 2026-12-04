@@ -825,7 +825,8 @@ export async function leerHistoricoVentasSiesa(
     clienteNit: string | null;
     vendedorRowId: number | null;
     vendedorNombre: string | null;
-  }>(`n    SELECT
+  }>(`
+    SELECT
       f.f461_rowid_docto AS id,
       RTRIM(d.f350_id_tipo_docto) AS tipoDocto,
       RTRIM(d.f350_prefijo) AS prefijo,
