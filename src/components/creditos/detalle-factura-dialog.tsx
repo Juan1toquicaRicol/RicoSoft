@@ -1,3 +1,8 @@
+﻿import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import { Printer } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { imprimirFacturaElectronica } from "@/lib/factura-electronica-impresion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Table,
@@ -30,6 +35,9 @@ function VistaDetalleFactura({
   abierto,
   titulo,
   subtitulo,
+  numero,
+  clienteNombre,
+  clienteNit,
   detalle,
   loading,
   onCerrar,
@@ -37,11 +45,29 @@ function VistaDetalleFactura({
   abierto: boolean;
   titulo: string;
   subtitulo?: string | null;
+  numero?: string | null;
+  clienteNombre?: string | null;
+  clienteNit?: string | null;
   detalle: DetalleFacturaSiesa | null;
   loading: boolean;
   onCerrar: () => void;
 }) {
   const lineas = detalle?.lineas ?? [];
+  const fe = detalle?.facturaElectronica ?? null;
+  const [qr, setQr] = useState<string | null>(null);
+  const urlQr = fe?.urlQr ?? null;
+  useEffect(() => {
+    let cancelado = false;
+    setQr(null);
+    if (urlQr) {
+      QRCode.toDataURL(urlQr, { margin: 1, width: 220 })
+        .then((u) => !cancelado && setQr(u))
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelado = true;
+    };
+  }, [urlQr]);
 
   return (
     <Dialog open={abierto} onOpenChange={(estaAbierto) => !estaAbierto && onCerrar()}>
@@ -83,6 +109,62 @@ function VistaDetalleFactura({
                   <p className="num mt-1 text-sm font-bold text-slate-900">{k.value}</p>
                 </div>
               ))}
+            </div>
+
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+              {fe ? (
+                <div className="min-w-0 flex-1 space-y-1 text-xs text-slate-800">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Factura electrónica (DIAN)
+                  </p>
+                  <p>
+                    <span className="font-semibold">{fe.numero ?? "—"}</span>
+                    {fe.fecha ? ` · ${fe.fecha} ${fe.hora ?? ""}` : ""}
+                  </p>
+                  <p>
+                    Estado:{" "}
+                    <span className={fe.rechazada ? "font-semibold text-red-700" : "font-semibold"}>
+                      {fe.rechazada
+                        ? `Rechazada${fe.motivoRechazo ? `: ${fe.motivoRechazo}` : ""}`
+                        : (fe.mensaje ?? "—")}
+                    </span>
+                  </p>
+                  <p className="break-all font-mono text-[10px] text-slate-600">
+                    CUFE: {fe.cufe ?? "—"}
+                  </p>
+                  {fe.urlQr && /^https:\/\/[\w.-]*dian\.gov\.co\//i.test(fe.urlQr) && (
+                    <a
+                      href={fe.urlQr}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-700 underline"
+                    >
+                      Verificar en la DIAN
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <p className="flex-1 text-xs text-slate-500">
+                  Siesa no tiene registro de factura electrónica para este documento.
+                </p>
+              )}
+              {qr && <img src={qr} alt="QR de verificación DIAN" className="h-24 w-24" />}
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() =>
+                  imprimirFacturaElectronica({
+                    detalle,
+                    numeroSiesa: numero ?? null,
+                    clienteNombre,
+                    clienteNit,
+                    qrDataUrl: qr,
+                  })
+                }
+              >
+                <Printer className="h-3.5 w-3.5" /> Imprimir
+              </Button>
             </div>
 
             <div className="overflow-auto rounded-md border border-slate-200 bg-white">
@@ -159,6 +241,11 @@ export function DetalleFacturaDialog({
     <VistaDetalleFactura
       abierto={documento !== null}
       titulo={`Factura ${documento ? `${documento.tipoDocto ?? ""} ${numeroDocumentoCartera(documento)}` : ""}`}
+      numero={
+        documento
+          ? `${documento.tipoDocto ?? ""} ${numeroDocumentoCartera(documento)}`.trim()
+          : null
+      }
       detalle={detalle}
       loading={loading}
       onCerrar={onCerrar}
@@ -185,6 +272,9 @@ export function DetalleFacturaVentaDialog({
       abierto={docRowId !== null}
       titulo={`Factura ${numero}`.trim()}
       subtitulo={cliente || null}
+      numero={numero || null}
+      clienteNombre={detalle?.clienteNombre ?? null}
+      clienteNit={detalle?.clienteNit ?? null}
       detalle={detalle}
       loading={loading}
       onCerrar={onCerrar}

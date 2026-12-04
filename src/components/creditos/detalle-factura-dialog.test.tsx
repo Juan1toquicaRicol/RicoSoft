@@ -74,7 +74,17 @@ describe("DetalleFacturaDialog: retenciones", () => {
       neto: 8834560,
       retenciones: 449152,
       cuentasPorCobrar: 8385408,
-      lineas: [linea()],
+      lineas: [linea({})],
+      facturaElectronica: {
+        mensaje: "EXITO",
+        rechazada: false,
+        motivoRechazo: null,
+        cufe: "abc123cufe",
+        numero: "FEV14147",
+        fecha: "2026-12-04",
+        hora: "14:25:49-05:00",
+        urlQr: "https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=abc123cufe",
+      },
     };
     const html = renderToStaticMarkup(
       <DetalleFacturaDialog clienteRowId={1} documento={documento} onCerrar={() => {}} />,
@@ -83,6 +93,10 @@ describe("DetalleFacturaDialog: retenciones", () => {
     expect(html).toContain("Total a cobrar");
     expect(html).toContain("449.152");
     expect(html).toContain("8.385.408");
+    expect(html).toContain("FEV14147");
+    expect(html).toContain("abc123cufe");
+    expect(html).toContain("Verificar en la DIAN");
+    expect(html).toContain("Imprimir");
   });
 });
 

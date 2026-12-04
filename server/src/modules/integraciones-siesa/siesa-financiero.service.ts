@@ -1,4 +1,8 @@
 ﻿import { getSiesaPool } from "../../config/siesa";
+import {
+  leerFacturaElectronicaSiesa,
+  type FacturaElectronicaSiesa,
+} from "./siesa-factura-electronica";
 
 /**
  * Saldos abiertos reales de terceros, módulo Financiero de Siesa
@@ -130,6 +134,8 @@ export interface DetalleFacturaSiesa {
   /** Valor que quedó por cobrar (cuentas por cobrar) al facturar. */
   cuentasPorCobrar: number;
   lineas: LineaFacturaSiesa[];
+  /** Factura electrónica certificada en la DIAN; null si Siesa no la tiene o no se pudo leer. */
+  facturaElectronica: FacturaElectronicaSiesa | null;
 }
 
 /**
@@ -192,7 +198,21 @@ export async function leerDetalleFacturaCliente(
     retenciones: Number(c.retenciones ?? 0),
     cuentasPorCobrar: Number(c.cuentasPorCobrar ?? 0),
     lineas: await leerLineasFactura(ciaId, c.docRowId),
+    facturaElectronica: await leerFacturaElectronicaOpcional(ciaId, c.docRowId),
   };
+}
+
+/** La factura electrónica es un dato adicional: si falla su lectura, el detalle se muestra igual. */
+async function leerFacturaElectronicaOpcional(
+  ciaId: number,
+  docRowId: number,
+): Promise<FacturaElectronicaSiesa | null> {
+  try {
+    return await leerFacturaElectronicaSiesa(ciaId, docRowId);
+  } catch (error) {
+    console.error("No se pudo leer la factura electrónica en Siesa:", error);
+    return null;
+  }
 }
 
 /** Líneas de producto (con lote) de UNA factura de venta, por su id interno de Siesa (f461_rowid_docto). */
@@ -316,6 +336,7 @@ export async function leerDetalleFacturaPorId(
     retenciones: Number(c.retenciones ?? 0),
     cuentasPorCobrar: Number(c.cuentasPorCobrar ?? 0),
     lineas: await leerLineasFactura(ciaId, docRowId),
+    facturaElectronica: await leerFacturaElectronicaOpcional(ciaId, docRowId),
     numero: formatearNumeroFactura(c.tipoDocto, c.prefijo, c.consecutivo),
     clienteNombre: c.clienteNombre?.trim() || null,
     clienteNit: c.clienteNit?.trim() || null,
