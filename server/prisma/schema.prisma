@@ -122,6 +122,12 @@ model User {
   /// contraseña para invalidar de inmediato cualquier token emitido antes
   /// (robado o de otra sesión), sin esperar a que expire por tiempo.
   tokenVersion                     Int                        @default(0)
+  /// Segundo factor (TOTP). totpSecretoCifrado = secreto AES-256-GCM (ver lib/totp.ts); mientras
+  /// totpActivadoAt sea NULL la configuración está pendiente de confirmar y NO se exige en el
+  /// login. totpUltimoPaso = último paso de 30 s aceptado (impide reutilizar un código).
+  totpSecretoCifrado               String?                    @db.VarChar(255)
+  totpActivadoAt                   DateTime?
+  totpUltimoPaso                   Int?
   /// Verificación del correo en el autoregistro (REGISTRO_VERIFICACION_CORREO_ENABLED).
   /// emailVerificacionPendiente=true: la cuenta se autoregistró con la verificación
   /// activa y aún no escribió el código; mientras tanto no se puede activar.

@@ -694,6 +694,58 @@ export const resetPasswordUsuario = async (req: AuthenticatedRequest, res: Respo
 };
 
 /**
+ * Desactiva el segundo factor de otro usuario (pérdida del teléfono). Reutiliza el permiso
+ * "usuarios.reset_password": quitar el segundo factor es parte de recuperar una cuenta, y se
+ * aplica la misma anti-escalación (solo un superadmin toca a un superadmin). Cierra las sesiones
+ * abiertas del usuario (tokenVersion).
+ */
+export const desactivarMfaUsuario = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const tenantId = req.user!.tenantId;
+
+    // Aislamiento multi-tenant: no permitir operar sobre usuarios de otra empresa (IDOR)
+    const usuario = await prisma.user.findFirst({ where: { id, tenantId } });
+    if (!usuario) {
+      return res.status(404).json({ message: "Usuario no encontrado." });
+    }
+    if (!req.user!.isSuperadmin && (await esObjetivoSuperadmin(usuario))) {
+      return res.status(403).json({
+        message:
+          "Solo un superadministrador puede desactivar el segundo factor de otro superadministrador.",
+      });
+    }
+    if (!usuario.totpActivadoAt && !usuario.totpSecretoCifrado) {
+      return res.json({ message: "El usuario no tenía segundo factor." });
+    }
+
+    await prisma.user.update({
+      where: { id },
+      data: {
+        totpSecretoCifrado: null,
+        totpActivadoAt: null,
+        totpUltimoPaso: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    await prisma.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        usuarioAfectado: usuario.email,
+        accion: "MFA_DESACTIVADO_ADMIN",
+        detalle: `${req.user!.nombre} desactivó el segundo factor de ${usuario.email}`,
+      },
+    });
+
+    return res.json({ message: "Segundo factor desactivado." });
+  } catch (error) {
+    console.error("Error al desactivar el segundo factor:", error);
+    return res.status(500).json({ message: "Error al desactivar el segundo factor." });
+  }
+};
+
+/**
  * Otorga o revoca isSuperadmin a un usuario nativo del tenant. Reservado a
  * superadmins (ver requireSuperadmin en la ruta): con isSuperadmin se salta
  * cualquier chequeo de permiso normal (ver hasPermission/parseRolPermisos),

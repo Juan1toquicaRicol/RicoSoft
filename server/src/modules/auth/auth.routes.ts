@@ -12,6 +12,11 @@ import {
   logoutController,
   solicitarRecuperacionController,
   restablecerPasswordController,
+  verificarMfaController,
+  estadoMfaController,
+  configurarMfaController,
+  activarMfaController,
+  desactivarMfaController,
 } from "./auth.controller";
 import { authenticateJWT } from "../../middleware/auth.middleware";
 import { validarBody } from "../../middleware/validate.middleware";
@@ -24,6 +29,9 @@ import {
   reenviarCodigoSchema,
   solicitarRecuperacionSchema,
   restablecerPasswordSchema,
+  verificarMfaSchema,
+  activarMfaSchema,
+  desactivarMfaSchema,
 } from "./auth.schemas";
 
 const router = Router();
@@ -85,6 +93,28 @@ router.post(
 
 // Endpoint de login: POST /api/auth/login
 router.post("/login", authLimiter, validarBody(loginSchema), loginController);
+
+// Paso 2 del login cuando el usuario tiene el segundo factor activado:
+// POST /api/auth/mfa/verificar
+router.post("/mfa/verificar", authLimiter, validarBody(verificarMfaSchema), verificarMfaController);
+
+// Gestión del segundo factor del propio usuario (requiere sesión):
+router.get("/mfa/estado", authenticateJWT, estadoMfaController);
+router.post("/mfa/configurar", authenticateJWT, authLimiter, configurarMfaController);
+router.post(
+  "/mfa/activar",
+  authenticateJWT,
+  authLimiter,
+  validarBody(activarMfaSchema),
+  activarMfaController,
+);
+router.post(
+  "/mfa/desactivar",
+  authenticateJWT,
+  authLimiter,
+  validarBody(desactivarMfaSchema),
+  desactivarMfaController,
+);
 
 // Paso 2 del login cuando el usuario tiene más de una empresa accesible:
 // POST /api/auth/select-tenant

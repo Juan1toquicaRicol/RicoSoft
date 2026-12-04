@@ -27,6 +27,14 @@ type LoginResult =
   | { requiresTenantSelection: false; token: string; user: SessionUser }
   | { requiresTenantSelection: true; selectionToken: string; tenants: TenantAccesible[] };
 
+/** Resultado del paso 1 del login: además de LoginResult, puede pedir el segundo factor. */
+export type LoginPaso1Result = LoginResult | { requiresMfa: true; mfaToken: string };
+
+export interface MfaTokenPayload {
+  sub: string;
+  purpose: "mfa";
+}
+
 interface SelectionTokenPayload {
   sub: string;
   purpose: "select-tenant";
@@ -229,7 +237,7 @@ function obtenerHashFalso(): Promise<string> {
 export const loginUserService = async (data: {
   email: string;
   password: string;
-}): Promise<LoginResult> => {
+}): Promise<LoginPaso1Result> => {
   const { email, password } = data;
   const emailLimpio = email.trim().toLowerCase();
 
@@ -324,6 +332,32 @@ export const loginUserService = async (data: {
     }
   }
 
+  // Segundo factor activo: la contraseña sola NO abre sesión ni da el token de selección de
+  // empresa. Se emite un token corto que solo sirve para /auth/mfa/verificar.
+  if (usuario.totpActivadoAt) {
+    const mfaToken = jwt.sign(
+      { sub: usuario.id, purpose: "mfa" } satisfies MfaTokenPayload,
+      JWT_SECRET,
+      {
+        algorithm: ALGORITMO_JWT,
+        expiresIn: "5m",
+      },
+    );
+    return { requiresMfa: true, mfaToken };
+  }
+
+  return continuarLoginTrasIdentidad(usuario);
+};
+
+/**
+ * Tramo final del login, una vez comprobada la identidad (contraseña y, si aplica, segundo
+ * factor): varias empresas -> token de selección; una sola -> sesión directa.
+ */
+export async function continuarLoginTrasIdentidad(usuario: {
+  id: string;
+  tokenVersion: number;
+  tenantId: string;
+}): Promise<LoginResult> {
   const tenants = await listarTenantsAccesibles(usuario.id);
 
   // Varias empresas accesibles (tenant hogar + membresías activas): no se
@@ -340,7 +374,7 @@ export const loginUserService = async (data: {
 
   // Un solo tenant accesible: se entra directo, como antes.
   return emitirSesion(usuario.id, usuario.tokenVersion, usuario.tenantId);
-};
+}
 
 // --- 2b. LOGIN DE USUARIO (paso 2: elegir empresa, solo si hay más de una) ---
 export const selectTenantService = async (data: {
