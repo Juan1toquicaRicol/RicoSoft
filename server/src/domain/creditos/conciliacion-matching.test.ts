@@ -1,12 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  normalizarTexto,
-  sugerirCruces,
-  limpiarDescripcion,
-  buscarTercerosPorDescripcion,
-  type FacturaParaCruce,
-  type TerceroParaCruce,
-} from "./conciliacion-matching";
+import { normalizarTexto, sugerirCruces, type FacturaParaCruce } from "./conciliacion-matching";
 
 const f = (id: string, extra: Partial<FacturaParaCruce> = {}): FacturaParaCruce => ({
   id,
@@ -17,20 +10,12 @@ const f = (id: string, extra: Partial<FacturaParaCruce> = {}): FacturaParaCruce 
   prefijo: null,
   consecutivo: 4500,
   saldoPorConciliar: 1000,
-  diasMora: 0,
   ...extra,
 });
 
 const mov = (valorPendiente: number, descripcion = "TRANSFERENCIA RECIBIDA") => ({
   valorPendiente,
   descripcion,
-});
-
-const t = (rowId: number, extra: Partial<TerceroParaCruce> = {}): TerceroParaCruce => ({
-  rowId,
-  nit: "900111222",
-  nombre: "PLASTICOS ANDINOS SAS",
-  ...extra,
 });
 
 describe("sugerirCruces — coincidencia exacta", () => {
@@ -152,109 +137,9 @@ describe("sugerirCruces — señales de identidad (solo ordenan y explican)", ()
     const muchas = Array.from({ length: 30 }, (_, i) =>
       f(`f${i}`, { terceroRowId: i + 10, terceroNombre: `CLIENTE ${i}`, terceroNit: `${i}` }),
     );
-    const r = sugerirCruces(mov(1000), muchas, undefined, 5);
+    const r = sugerirCruces(mov(1000), muchas, 5);
     expect(r.resultado).toBe("AMBIGUO");
     expect(r.sugerencias).toHaveLength(5);
-  });
-
-  it("prioriza terceros similares a la descripción", () => {
-    const terceros = [t(1, { nombre: "PLASTICOS ANDINOS SAS" }), t(2, { nombre: "OTRO CLIENTE" })];
-    const facturas = [f("a"), f("b", { terceroRowId: 2 })];
-    const r = sugerirCruces(mov(1000, "PAGO PROV PLASTICOS ANDINO"), facturas, terceros);
-    expect(r.resultado).toBe("AMBIGUO");
-    expect(r.sugerencias[0].facturaIds).toEqual(["a"]); // Plasticos Andinos debe estar primero
-  });
-});
-
-describe("sugerirCruces — tercero reconocido por nombre → factura más antigua", () => {
-  const flexibles = {
-    terceroRowId: 7,
-    terceroNit: "900999000",
-    terceroNombre: "FLEXIBLES TOCANCIPA SAS",
-  };
-  const terceros = [
-    t(7, { nit: "900999000", nombre: "FLEXIBLES TOCANCIPA SAS" }),
-    t(1, { nombre: "PLASTICOS ANDINOS SAS" }),
-  ];
-  const facturas = [
-    f("nueva", { ...flexibles, consecutivo: 30, diasMora: 5, saldoPorConciliar: 500 }),
-    f("vieja", { ...flexibles, consecutivo: 10, diasMora: 90, saldoPorConciliar: 800 }),
-    f("otra", { diasMora: 200, saldoPorConciliar: 700 }),
-  ];
-
-  it("sin valor exacto, propone la factura con más días de mora del tercero reconocido", () => {
-    const r = sugerirCruces(mov(300, "PAGO DE PROV FLEXIBLES TOCAN"), facturas, terceros);
-    expect(r.resultado).toBe("UNICO");
-    expect(r.sugerencias[0]).toMatchObject({
-      tipo: "FACTURA_ANTIGUA",
-      facturaIds: ["vieja"],
-      terceroRowId: 7,
-      conIdentidad: true,
-    });
-    expect(r.sugerencias[0].senales.map((s) => s.tipo)).toEqual([
-      "NOMBRE_PARECIDO",
-      "FACTURA_MAS_ANTIGUA",
-    ]);
-  });
-
-  it("si el valor coincide exacto con una factura del tercero, gana ese cruce y no duplica", () => {
-    const r = sugerirCruces(mov(500, "PAGO DE PROV FLEXIBLES TOCAN"), facturas, terceros);
-    expect(r.sugerencias).toHaveLength(1);
-    expect(r.sugerencias[0]).toMatchObject({ tipo: "FACTURA", facturaIds: ["nueva"] });
-  });
-
-  it("no sugiere nada de un tercero que no coincide con el nombre del banco", () => {
-    expect(sugerirCruces(mov(300, "CONSIGNACION VARIOS"), facturas, terceros).resultado).toBe(
-      "NINGUNO",
-    );
-  });
-
-  it("sin terceros informados conserva el comportamiento por valor exacto", () => {
-    expect(sugerirCruces(mov(300, "PAGO DE PROV FLEXIBLES TOCAN"), facturas).resultado).toBe(
-      "NINGUNO",
-    );
-  });
-});
-
-describe("limpiarDescripcion — omitir prefijos", () => {
-  it("omite 'PAGO A'", () => {
-    expect(limpiarDescripcion("PAGO A FLEXIBLES TOCANCIPA")).toBe("FLEXIBLES TOCANCIPA");
-  });
-
-  it("omite 'PAGO DE'", () => {
-    expect(limpiarDescripcion("PAGO DE SERVICIOS VARIOS")).toBe("SERVICIOS VARIOS");
-  });
-
-  it("omite 'NOMINA'", () => {
-    expect(limpiarDescripcion("NOMINA MES DE DICIEMBRE")).toBe("MES DE DICIEMBRE");
-  });
-
-  it("no omite si el prefijo no está al inicio", () => {
-    expect(limpiarDescripcion("TRANSFERENCIA PAGO A FLEXIBLES")).toContain("PAGO A");
-  });
-});
-
-describe("buscarTercerosPorDescripcion — matching fuzzy", () => {
-  it("encuentra terceros con nombre similar", () => {
-    const terceros = [
-      t(1, { nombre: "FLEXIBLES TOCANCIPA SAS" }),
-      t(2, { nombre: "OTRO CLIENTE SAS" }),
-    ];
-    const resultado = buscarTercerosPorDescripcion("PAGO PROV FLEXIBLES TOCAN", terceros);
-    expect(resultado.has(1)).toBe(true);
-    expect(resultado.get(1)! > 0.6).toBe(true);
-  });
-
-  it("no encuentra si la similitud es muy baja", () => {
-    const terceros = [t(1, { nombre: "EMPRESA X" })];
-    const resultado = buscarTercerosPorDescripcion("PAGO COMPLETAMENTE DISTINTO", terceros);
-    expect(resultado.size).toBe(0);
-  });
-
-  it("omite prefijos antes de comparar", () => {
-    const terceros = [t(1, { nombre: "FLEXIBLES TOCANCIPA" })];
-    const resultado = buscarTercerosPorDescripcion("PAGO A FLEXIBLES TOCANCIPA", terceros);
-    expect(resultado.has(1)).toBe(true);
   });
 });
 

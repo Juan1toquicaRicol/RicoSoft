@@ -109,7 +109,6 @@ import {
   requiereNotaReflejo,
   textoCruce,
   validarReparto,
-  puedeAgregarOtraFactura,
   valorInicialReparto,
 } from "./conciliacion-cartera";
 
@@ -205,25 +204,6 @@ describe("validarReparto", () => {
     ]);
     expect(r.ok).toBe(true);
     expect(r.sobrante).toBe(0);
-  });
-});
-
-describe("puedeAgregarOtraFactura", () => {
-  it("la primera factura siempre se puede relacionar", () => {
-    expect(puedeAgregarOtraFactura(1000, [])).toBe(true);
-    expect(puedeAgregarOtraFactura(0, [])).toBe(true);
-  });
-
-  it("otra factura solo si el pago es mayor que lo ya relacionado", () => {
-    expect(puedeAgregarOtraFactura(1500, [1000])).toBe(true);
-    expect(puedeAgregarOtraFactura(1000, [1000])).toBe(false); // igual: no sobra nada
-    expect(puedeAgregarOtraFactura(800, [1000])).toBe(false); // menor
-  });
-
-  it("suma todas las facturas relacionadas y compara en centavos", () => {
-    expect(puedeAgregarOtraFactura(1500, [600, 400])).toBe(true);
-    expect(puedeAgregarOtraFactura(1000, [600, 400])).toBe(false);
-    expect(puedeAgregarOtraFactura(0.3, [0.1, 0.2])).toBe(false);
   });
 });
 

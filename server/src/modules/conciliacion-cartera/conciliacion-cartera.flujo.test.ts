@@ -18,19 +18,12 @@ import {
  */
 const m = vi.hoisted(() => {
   const db = {
-    extractoBancario: {
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      count: vi.fn(),
-      findMany: vi.fn(),
-      deleteMany: vi.fn(),
-    },
+    extractoBancario: { findFirst: vi.fn(), create: vi.fn(), count: vi.fn(), findMany: vi.fn() },
     extractoMovimiento: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
       createMany: vi.fn(),
       updateMany: vi.fn(),
-      deleteMany: vi.fn(),
       groupBy: vi.fn(),
     },
     carteraConciliacionFactura: { findMany: vi.fn() },
@@ -151,8 +144,6 @@ const MUTACIONES: Array<[string, string, Record<string, unknown> | undefined]> =
   ["post", `/api/cc/aplicaciones/${ID}/verificar-reflejo`, {}],
   ["post", `/api/cc/aplicaciones/${ID}/anular`, { motivo: "se registró mal" }],
   ["delete", `/api/cc/aplicaciones/${ID}`, { motivo: "prueba de conciliación" }],
-  ["delete", `/api/cc/extractos/${ID}`, { motivo: "extracto cargado por error" }],
-  ["delete", `/api/cc/movimientos/${ID}`, { motivo: "línea mal leída" }],
 ];
 const LECTURAS: string[] = [
   "/api/cc/clientes",
@@ -476,181 +467,6 @@ describe("verificar / clasificar un movimiento", () => {
     const res = await request(app).get(`/api/cc/movimientos/${ID}/sugerencias`);
     expect(res.status).toBe(409);
     expect(res.body.message).toMatch(/verifica/i);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Eliminar extractos y movimientos
-// ---------------------------------------------------------------------------
-describe("eliminar extractos y movimientos", () => {
-  const motivo = { motivo: "cargado por error" };
-  let carpetas: string[] = [];
-
-  beforeEach(() => {
-    m.permisos = conAmbos();
-    carpetas = [];
-  });
-  afterEach(() => {
-    for (const c of carpetas) fs.rmSync(c, { recursive: true, force: true });
-  });
-
-  const extractoConArchivo = () => {
-    const carpetaId = `test-${crypto.randomUUID()}`;
-    const carpeta = path.join(UPLOADS_DIR_EXTRACTOS, carpetaId);
-    fs.mkdirSync(carpeta, { recursive: true });
-    fs.writeFileSync(path.join(carpeta, "extracto.pdf"), "%PDF-1.4 prueba");
-    carpetas.push(carpeta);
-    return {
-      carpeta,
-      fila: {
-        id: ID,
-        banco: "Banco X",
-        cuenta: "123",
-        archivoNombre: "extracto.pdf",
-        archivoRuta: `${carpetaId}/extracto.pdf`,
-        hashSha256: "h".repeat(64),
-        paginas: 1,
-        periodoDesde: null,
-        periodoHasta: null,
-        cargadoPorNombre: "Alguien",
-        createdAt: new Date(),
-      },
-    };
-  };
-
-  it("DELETE /extractos/:id exige un motivo", async () => {
-    const res = await request(app).delete(`/api/cc/extractos/${ID}`).send({});
-    expect(res.status).toBe(400);
-    expect(m.db.extractoBancario.deleteMany).not.toHaveBeenCalled();
-  });
-
-  it("elimina el extracto y sus movimientos con tenant, audita en la misma transacción y borra el PDF", async () => {
-    const { carpeta, fila } = extractoConArchivo();
-    m.db.extractoBancario.findFirst.mockResolvedValue(fila);
-    m.db.carteraConciliacionAplicacion.count.mockResolvedValue(0);
-    m.db.extractoMovimiento.deleteMany.mockResolvedValue({ count: 7 });
-    m.db.extractoBancario.deleteMany.mockResolvedValue({ count: 1 });
-
-    const res = await request(app).delete(`/api/cc/extractos/${ID}`).send(motivo);
-
-    expect(res.status).toBe(200);
-    expect(m.db.extractoBancario.findFirst.mock.calls[0][0].where).toEqual({
-      id: ID,
-      tenantId: "ten-A",
-    });
-    expect(m.db.carteraConciliacionAplicacion.count.mock.calls[0][0].where).toEqual({
-      tenantId: "ten-A",
-      movimiento: { extractoId: ID },
-    });
-    expect(m.db.extractoMovimiento.deleteMany.mock.calls[0][0].where).toEqual({
-      tenantId: "ten-A",
-      extractoId: ID,
-    });
-    expect(m.db.extractoBancario.deleteMany.mock.calls[0][0].where).toEqual({
-      id: ID,
-      tenantId: "ten-A",
-    });
-    const auditoria = m.db.auditoria.create.mock.calls[0][0].data;
-    expect(auditoria).toMatchObject({
-      tenantId: "ten-A",
-      accion: "EXTRACTO_ELIMINADO",
-      entidadId: ID,
-    });
-    expect(JSON.parse(auditoria.datosAnteriores)).toMatchObject({ movimientos: 7 });
-    expect(JSON.parse(auditoria.datosNuevos)).toMatchObject({ motivo: motivo.motivo });
-    expect(fs.existsSync(carpeta)).toBe(false);
-  });
-
-  it("con aplicaciones (en cualquier estado): 409, no borra nada y conserva el PDF", async () => {
-    const { carpeta, fila } = extractoConArchivo();
-    m.db.extractoBancario.findFirst.mockResolvedValue(fila);
-    m.db.carteraConciliacionAplicacion.count.mockResolvedValue(2);
-
-    const res = await request(app).delete(`/api/cc/extractos/${ID}`).send(motivo);
-
-    expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/aplicaci/i);
-    expect(m.db.extractoMovimiento.deleteMany).not.toHaveBeenCalled();
-    expect(m.db.extractoBancario.deleteMany).not.toHaveBeenCalled();
-    expect(m.db.auditoria.create).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(carpeta, "extracto.pdf"))).toBe(true);
-  });
-
-  it("un extracto de otro tenant (no aparece con el tenant de la sesión): 404 sin borrar", async () => {
-    m.db.extractoBancario.findFirst.mockResolvedValue(null);
-    const res = await request(app).delete(`/api/cc/extractos/${ID}`).send(motivo);
-    expect(res.status).toBe(404);
-    expect(m.db.extractoMovimiento.deleteMany).not.toHaveBeenCalled();
-    expect(m.db.auditoria.create).not.toHaveBeenCalled();
-  });
-
-  it("si se relaciona un abono mientras se elimina (violación de FK): 409", async () => {
-    const { fila } = extractoConArchivo();
-    m.db.extractoBancario.findFirst.mockResolvedValue(fila);
-    m.db.carteraConciliacionAplicacion.count.mockResolvedValue(0);
-    const { Prisma } = await import("@prisma/client");
-    m.db.extractoMovimiento.deleteMany.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "5.22.0" }),
-    );
-    const res = await request(app).delete(`/api/cc/extractos/${ID}`).send(motivo);
-    expect(res.status).toBe(409);
-  });
-
-  it("DELETE /movimientos/:id: borra con tenant y audita con la foto del movimiento", async () => {
-    m.db.extractoMovimiento.findFirst.mockResolvedValue({
-      id: ID,
-      extractoId: "e1",
-      orden: 3,
-      paginaPdf: 1,
-      fecha: new Date("2026-12-01T00:00:00.000Z"),
-      descripcion: "PAGO DE PROV FLEXIBLES TOCAN",
-      valorAbs: d(500000),
-      clasificacion: "ABONO_CIERTO",
-      clasificacionOriginal: "ABONO_CIERTO",
-    });
-    m.db.carteraConciliacionAplicacion.count.mockResolvedValue(0);
-    m.db.extractoMovimiento.deleteMany.mockResolvedValue({ count: 1 });
-
-    const res = await request(app).delete(`/api/cc/movimientos/${ID}`).send(motivo);
-
-    expect(res.status).toBe(200);
-    expect(m.db.carteraConciliacionAplicacion.count.mock.calls[0][0].where).toEqual({
-      tenantId: "ten-A",
-      movimientoId: ID,
-    });
-    expect(m.db.extractoMovimiento.deleteMany.mock.calls[0][0].where).toEqual({
-      id: ID,
-      tenantId: "ten-A",
-    });
-    const auditoria = m.db.auditoria.create.mock.calls[0][0].data;
-    expect(auditoria.accion).toBe("EXTRACTO_MOVIMIENTO_ELIMINADO");
-    expect(JSON.parse(auditoria.datosAnteriores)).toMatchObject({
-      descripcion: "PAGO DE PROV FLEXIBLES TOCAN",
-      valorAbs: 500000,
-    });
-  });
-
-  it("un movimiento con aplicaciones: 409 y no se borra ni se audita", async () => {
-    m.db.extractoMovimiento.findFirst.mockResolvedValue({
-      id: ID,
-      valorAbs: d(100),
-      descripcion: "X",
-    });
-    m.db.carteraConciliacionAplicacion.count.mockResolvedValue(1);
-    const res = await request(app).delete(`/api/cc/movimientos/${ID}`).send(motivo);
-    expect(res.status).toBe(409);
-    expect(m.db.extractoMovimiento.deleteMany).not.toHaveBeenCalled();
-    expect(m.db.auditoria.create).not.toHaveBeenCalled();
-  });
-
-  it("un movimiento de otro tenant: 404", async () => {
-    m.db.extractoMovimiento.findFirst.mockResolvedValue(null);
-    const res = await request(app).delete(`/api/cc/movimientos/${ID}`).send(motivo);
-    expect(res.status).toBe(404);
-    expect(m.db.extractoMovimiento.findFirst.mock.calls[0][0].where).toEqual({
-      id: ID,
-      tenantId: "ten-A",
-    });
   });
 });
 

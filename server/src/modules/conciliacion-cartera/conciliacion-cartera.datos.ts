@@ -5,10 +5,7 @@ import {
   saldoPorConciliar,
   type AplicacionParaSaldo,
 } from "../../domain/creditos/conciliacion-saldo";
-import type {
-  FacturaParaCruce,
-  TerceroParaCruce,
-} from "../../domain/creditos/conciliacion-matching";
+import type { FacturaParaCruce } from "../../domain/creditos/conciliacion-matching";
 
 /**
  * Lecturas compartidas por los controladores de la conciliación. Todas reciben
@@ -60,13 +57,8 @@ export async function cargarFacturasAbiertas(db: TenantPrisma, tenantId: string)
   });
 }
 
-const MS_DIA = 86_400_000;
-
-export function paraCruce(f: FacturaCopia, ahora = new Date()): FacturaParaCruce {
+export function paraCruce(f: FacturaCopia): FacturaParaCruce {
   return {
-    diasMora: f.fechaVencimiento
-      ? Math.floor((ahora.getTime() - f.fechaVencimiento.getTime()) / MS_DIA)
-      : undefined,
     id: f.id,
     terceroRowId: f.terceroRowId,
     terceroNit: f.terceroNit,
@@ -76,21 +68,6 @@ export function paraCruce(f: FacturaCopia, ahora = new Date()): FacturaParaCruce
     consecutivo: f.consecutivo,
     saldoPorConciliar: f.saldoPorConciliar,
   };
-}
-
-/** Clientes distintos presentes en las facturas de la copia (del tenant de la sesión). */
-export function tercerosDeFacturas(facturas: FacturaParaCruce[]): TerceroParaCruce[] {
-  const porId = new Map<number, TerceroParaCruce>();
-  for (const f of facturas) {
-    if (!porId.has(f.terceroRowId)) {
-      porId.set(f.terceroRowId, {
-        rowId: f.terceroRowId,
-        nit: f.terceroNit,
-        nombre: f.terceroNombre,
-      });
-    }
-  }
-  return [...porId.values()];
 }
 
 /** Lo aplicado (aplicaciones NO anuladas) por movimiento. */

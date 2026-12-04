@@ -80,7 +80,7 @@ export interface SenalCruce {
 }
 
 export interface SugerenciaCruce {
-  tipo: "FACTURA" | "TOTAL_CLIENTE" | "FACTURA_ANTIGUA";
+  tipo: "FACTURA" | "TOTAL_CLIENTE";
   facturaIds: string[];
   terceroRowId: number;
   terceroNit: string | null;
@@ -184,12 +184,6 @@ export const conciliacionApi = {
   /** Eliminación DEFINITIVA (solo si nunca se marcó); el servidor deja auditoría. */
   eliminar: (id: string, motivo: string) =>
     fetchAuth(`${BASE}/aplicaciones/${id}`, {
-      method: "DELETE",
-      body: JSON.stringify({ motivo }),
-    }),
-  /** Elimina el extracto y sus movimientos (definitivo, con auditoría); el servidor lo bloquea si hay aplicaciones. */
-  eliminarExtracto: (extractoId: string, motivo: string) =>
-    fetchAuth(`${BASE}/extractos/${extractoId}`, {
       method: "DELETE",
       body: JSON.stringify({ motivo }),
     }),

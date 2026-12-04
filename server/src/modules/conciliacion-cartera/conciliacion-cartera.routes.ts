@@ -9,8 +9,6 @@ import { listarClientes } from "./clientes.controller";
 import {
   clasificarDebito,
   descargarArchivoExtracto,
-  eliminarExtracto,
-  eliminarMovimiento,
   listarExtractos,
   listarMovimientos,
   obtenerExtracto,
@@ -71,13 +69,11 @@ router.post("/extractos", conciliar, uploadExtractoBancario, subirExtracto);
 router.get("/extractos/:id", ver, obtenerExtracto);
 router.get("/extractos/:id/archivo", ver, descargarArchivoExtracto);
 router.get("/extractos/:id/movimientos", ver, listarMovimientos);
-router.delete("/extractos/:id", conciliar, validarBody(motivoSchema), eliminarExtracto);
 
 // Movimientos: verificar los no clasificables, sugerencias y relacionar con facturas
 router.post("/movimientos/:id/verificar-abono", conciliar, verificarAbono);
 router.post("/movimientos/:id/clasificar-debito", conciliar, clasificarDebito);
 router.get("/movimientos/:id/sugerencias", ver, sugerenciasMovimiento);
-router.delete("/movimientos/:id", conciliar, validarBody(motivoSchema), eliminarMovimiento);
 router.post(
   "/movimientos/:id/confirmar",
   conciliar,

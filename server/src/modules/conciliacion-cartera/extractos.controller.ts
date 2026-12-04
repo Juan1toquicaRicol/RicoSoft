@@ -26,7 +26,6 @@ import {
   aplicadoPorMovimiento,
   cargarFacturasAbiertas,
   paraCruce,
-  tercerosDeFacturas,
 } from "./conciliacion-cartera.datos";
 
 /**
@@ -39,13 +38,7 @@ import {
  * tenantId explícito.
  */
 
-const CLASIFICACIONES_FILTRO = [
-  "ABONO_CIERTO",
-  "DEBITO",
-  "NO_CLASIFICABLE",
-  "SIN_DEBITOS",
-  "TODAS",
-] as const;
+const CLASIFICACIONES_FILTRO = ["ABONO_CIERTO", "DEBITO", "NO_CLASIFICABLE", "TODAS"] as const;
 const REVISIONES_FILTRO = ["POR_REVISAR", "PARCIAL", "APLICADO"] as const;
 const TOPE_MOVIMIENTOS_POR_CONSULTA = 3000;
 const LOTE_ESCRITURA = 100;
@@ -406,8 +399,7 @@ export const listarMovimientos = async (req: AuthenticatedRequest, res: Response
     );
 
     const where: Prisma.ExtractoMovimientoWhereInput = { tenantId, extractoId };
-    if (clasificacion === "SIN_DEBITOS") where.clasificacion = { not: "DEBITO" };
-    else if (clasificacion !== "TODAS") where.clasificacion = clasificacion;
+    if (clasificacion !== "TODAS") where.clasificacion = clasificacion;
     if (search) where.descripcion = { contains: search };
 
     const movimientos = await db.extractoMovimiento.findMany({
@@ -420,8 +412,7 @@ export const listarMovimientos = async (req: AuthenticatedRequest, res: Response
       tenantId,
       movimientos.map((m) => m.id),
     );
-    const facturas = (await cargarFacturasAbiertas(db, tenantId)).map((f) => paraCruce(f));
-    const terceros = tercerosDeFacturas(facturas);
+    const facturas = (await cargarFacturasAbiertas(db, tenantId)).map(paraCruce);
 
     const filas = movimientos.map((m) => {
       const valorAbs = aNumero(m.valorAbs);
@@ -430,7 +421,7 @@ export const listarMovimientos = async (req: AuthenticatedRequest, res: Response
       const valorPendiente = esAbono ? valorPendienteAbono(valorAbs, valorAplicado) : 0;
       const cruce =
         esAbono && valorPendiente > 0
-          ? sugerirCruces({ valorPendiente, descripcion: m.descripcion }, facturas, terceros)
+          ? sugerirCruces({ valorPendiente, descripcion: m.descripcion }, facturas)
           : null;
       return {
         id: m.id,
@@ -540,164 +531,6 @@ async function reclasificar(
   }
 }
 
-class EliminacionBloqueadaError extends Error {}
-
-const esViolacionDeFk = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003";
-
-/** Borra el PDF y su carpeta (<id>/) sin salir de la carpeta privada de extractos. */
-function borrarArchivoExtracto(archivoRuta: string) {
-  try {
-    const base = path.resolve(UPLOADS_DIR_EXTRACTOS);
-    const archivo = path.resolve(base, archivoRuta);
-    if (!archivo.startsWith(base + path.sep)) return;
-    if (fs.existsSync(archivo)) fs.unlinkSync(archivo);
-    const carpeta = path.dirname(archivo);
-    if (carpeta !== base && fs.readdirSync(carpeta).length === 0) fs.rmdirSync(carpeta);
-  } catch (error) {
-    console.warn("No se pudo borrar el archivo del extracto eliminado:", error);
-  }
-}
-
-/**
- * DELETE /extractos/:id — elimina el extracto y todos sus movimientos (definitivo,
- * con auditoría y motivo). Se bloquea si algún movimiento tiene aplicaciones, en
- * cualquier estado: primero hay que eliminarlas (si nunca se marcaron) o, si ya se
- * registraron en SIESA, el extracto debe conservarse como respaldo.
- */
-export const eliminarExtracto = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const id = String(req.params.id);
-    const { motivo } = req.body as { motivo: string };
-    const quien = actor(req);
-    try {
-      const archivoRuta = await req.tenantPrisma!.$transaction(async (tx) => {
-        const extracto = await tx.extractoBancario.findFirst({ where: { id, tenantId } });
-        if (!extracto) return null;
-        const conAplicaciones = await tx.carteraConciliacionAplicacion.count({
-          where: { tenantId, movimiento: { extractoId: id } },
-        });
-        if (conAplicaciones > 0) {
-          throw new EliminacionBloqueadaError(
-            `El extracto tiene ${conAplicaciones} aplicación(es) relacionada(s). Elimina primero las que nunca se marcaron en SIESA; si alguna ya se registró, el extracto debe conservarse.`,
-          );
-        }
-        const { count } = await tx.extractoMovimiento.deleteMany({
-          where: { tenantId, extractoId: id },
-        });
-        await tx.extractoBancario.deleteMany({ where: { id, tenantId } });
-        await tx.auditoria.create({
-          data: {
-            tenantId,
-            usuarioId: quien.id,
-            accion: "EXTRACTO_ELIMINADO",
-            detalle: `${quien.nombre} eliminó el extracto "${extracto.archivoNombre}" (${extracto.banco}) con ${count} movimiento(s). Motivo: ${motivo}`,
-            entidadTipo: "ExtractoBancario",
-            entidadId: id,
-            datosAnteriores: JSON.stringify({
-              id,
-              banco: extracto.banco,
-              cuenta: extracto.cuenta,
-              archivoNombre: extracto.archivoNombre,
-              hashSha256: extracto.hashSha256,
-              paginas: extracto.paginas,
-              periodoDesde: extracto.periodoDesde,
-              periodoHasta: extracto.periodoHasta,
-              cargadoPorNombre: extracto.cargadoPorNombre,
-              cargadoEn: extracto.createdAt,
-              movimientos: count,
-            }),
-            datosNuevos: JSON.stringify({ eliminado: true, motivo }),
-          },
-        });
-        return extracto.archivoRuta;
-      });
-      if (archivoRuta === null) return res.status(404).json({ message: "Extracto no encontrado." });
-      borrarArchivoExtracto(archivoRuta);
-      return res.json({ ok: true });
-    } catch (error) {
-      if (error instanceof EliminacionBloqueadaError)
-        return res.status(409).json({ message: error.message });
-      if (esViolacionDeFk(error)) {
-        return res.status(409).json({
-          message:
-            "Se relacionó un abono de este extracto mientras se eliminaba. Actualiza y reintenta.",
-        });
-      }
-      throw error;
-    }
-  } catch (error) {
-    console.error("Error al eliminar el extracto:", error);
-    return res.status(500).json({ message: "Error al eliminar el extracto." });
-  }
-};
-
-/**
- * DELETE /movimientos/:id — elimina un movimiento del extracto (p. ej. una línea
- * mal leída). Definitivo, con auditoría y motivo; se bloquea si tiene aplicaciones.
- */
-export const eliminarMovimiento = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const id = String(req.params.id);
-    const { motivo } = req.body as { motivo: string };
-    const quien = actor(req);
-    try {
-      const eliminado = await req.tenantPrisma!.$transaction(async (tx) => {
-        const mov = await tx.extractoMovimiento.findFirst({ where: { id, tenantId } });
-        if (!mov) return false;
-        const conAplicaciones = await tx.carteraConciliacionAplicacion.count({
-          where: { tenantId, movimientoId: id },
-        });
-        if (conAplicaciones > 0) {
-          throw new EliminacionBloqueadaError(
-            "El movimiento tiene aplicaciones relacionadas. Elimina primero las que nunca se marcaron en SIESA; si alguna ya se registró, el movimiento debe conservarse.",
-          );
-        }
-        await tx.extractoMovimiento.deleteMany({ where: { id, tenantId } });
-        await tx.auditoria.create({
-          data: {
-            tenantId,
-            usuarioId: quien.id,
-            accion: "EXTRACTO_MOVIMIENTO_ELIMINADO",
-            detalle: `${quien.nombre} eliminó un movimiento de ${aNumero(mov.valorAbs).toLocaleString("es-CO")} ("${mov.descripcion.slice(0, 80)}"). Motivo: ${motivo}`,
-            entidadTipo: "ExtractoMovimiento",
-            entidadId: id,
-            datosAnteriores: JSON.stringify({
-              id,
-              extractoId: mov.extractoId,
-              orden: mov.orden,
-              paginaPdf: mov.paginaPdf,
-              fecha: mov.fecha,
-              descripcion: mov.descripcion,
-              valorAbs: aNumero(mov.valorAbs),
-              clasificacion: mov.clasificacion,
-              clasificacionOriginal: mov.clasificacionOriginal,
-            }),
-            datosNuevos: JSON.stringify({ eliminado: true, motivo }),
-          },
-        });
-        return true;
-      });
-      if (!eliminado) return res.status(404).json({ message: "Movimiento no encontrado." });
-      return res.json({ ok: true });
-    } catch (error) {
-      if (error instanceof EliminacionBloqueadaError)
-        return res.status(409).json({ message: error.message });
-      if (esViolacionDeFk(error)) {
-        return res.status(409).json({
-          message: "Se relacionó este abono mientras se eliminaba. Actualiza y reintenta.",
-        });
-      }
-      throw error;
-    }
-  } catch (error) {
-    console.error("Error al eliminar el movimiento:", error);
-    return res.status(500).json({ message: "Error al eliminar el movimiento." });
-  }
-};
-
 /** POST /movimientos/:id/verificar-abono — un no clasificable pasa a ABONO_CIERTO. */
 export const verificarAbono = (req: AuthenticatedRequest, res: Response) =>
   reclasificar(req, res, "ABONO_CIERTO");
@@ -723,11 +556,9 @@ export const sugerenciasMovimiento = async (req: AuthenticatedRequest, res: Resp
     const aplicado = (await aplicadoPorMovimiento(db, tenantId, [id])).get(id) ?? 0;
     const valorPendiente = valorPendienteAbono(valorAbs, aplicado);
     const abiertas = await cargarFacturasAbiertas(db, tenantId);
-    const paraCruces = abiertas.map((f) => paraCruce(f));
     const cruce = sugerirCruces(
       { valorPendiente, descripcion: movimiento.descripcion },
-      paraCruces,
-      tercerosDeFacturas(paraCruces),
+      abiertas.map(paraCruce),
     );
     // Datos de las facturas sugeridas, para armar el reparto sin otra consulta.
     const idsSugeridos = new Set(cruce.sugerencias.flatMap((x) => x.facturaIds));

@@ -351,20 +351,6 @@ export function validarReparto(pendienteAbono: number, lineas: LineaReparto[]): 
   };
 }
 
-/**
- * Regla para relacionar más de una factura: la primera siempre se puede; otra
- * solo si el pago pendiente es MAYOR que el saldo de las facturas ya relacionadas
- * (si no, una factura sola absorbe todo el pago y no hay a qué más aplicarlo).
- */
-export function puedeAgregarOtraFactura(
-  pendienteAbono: number,
-  saldosRelacionados: number[],
-): boolean {
-  if (saldosRelacionados.length === 0) return true;
-  const saldo = saldosRelacionados.reduce((acc, s) => acc + aCentavos(s), 0);
-  return aCentavos(pendienteAbono) > saldo;
-}
-
 /** Valor sugerido para una factura nueva del reparto: lo que quede del abono, sin pasar de su saldo. */
 export function valorInicialReparto(pendienteRestante: number, saldoPorConciliar: number): number {
   return Math.max(0, Math.min(aCentavos(pendienteRestante), aCentavos(saldoPorConciliar))) / 100;

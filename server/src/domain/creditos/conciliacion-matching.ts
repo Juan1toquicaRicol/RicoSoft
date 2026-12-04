@@ -18,11 +18,6 @@ import { aCentavos } from "./conciliacion-saldo";
  * Las señales de identidad (NIT, número de factura, nombre en la descripción
  * del banco) NO cambian si hay sugerencia: solo ordenan los candidatos y le
  * explican a la persona por qué se propone cada uno.
- *
- * Mejoras:
- *  - Limpia descripción: omite "PAGO A", "NOMINA", etc.
- *  - Matching fuzzy de terceros: "PROV FLEXIBLES TOCAN" → "Flexibles Tocancipa".
- *  - Prioriza facturas por antigüedad (mayor mora primero).
  */
 
 export interface FacturaParaCruce {
@@ -35,23 +30,10 @@ export interface FacturaParaCruce {
   consecutivo: number | null;
   /** Saldo oficial menos lo ya aplicado sin verificar (COP). */
   saldoPorConciliar: number;
-  /** Días desde que venció (si es positivo) o días para vencer (si es negativo). */
-  diasMora?: number;
-}
-
-export interface TerceroParaCruce {
-  rowId: number;
-  nit: string | null;
-  nombre: string | null;
 }
 
 export type TipoSenalCruce =
-  | "VALOR_EXACTO"
-  | "TOTAL_CLIENTE_EXACTO"
-  | "NIT_EN_TEXTO"
-  | "NUMERO_EN_TEXTO"
-  | "NOMBRE_PARECIDO"
-  | "FACTURA_MAS_ANTIGUA";
+  "VALOR_EXACTO" | "TOTAL_CLIENTE_EXACTO" | "NIT_EN_TEXTO" | "NUMERO_EN_TEXTO" | "NOMBRE_PARECIDO";
 
 export interface SenalCruce {
   tipo: TipoSenalCruce;
@@ -59,7 +41,7 @@ export interface SenalCruce {
 }
 
 export interface SugerenciaCruce {
-  tipo: "FACTURA" | "TOTAL_CLIENTE" | "FACTURA_ANTIGUA";
+  tipo: "FACTURA" | "TOTAL_CLIENTE";
   facturaIds: string[];
   terceroRowId: number;
   terceroNit: string | null;
@@ -83,7 +65,6 @@ const PESO: Record<TipoSenalCruce, number> = {
   NIT_EN_TEXTO: 100,
   NUMERO_EN_TEXTO: 80,
   NOMBRE_PARECIDO: 30,
-  FACTURA_MAS_ANTIGUA: 1,
 };
 
 const PALABRAS_VACIAS = new Set([
@@ -112,9 +93,6 @@ const PALABRAS_VACIAS = new Set([
   "EMPRESA",
 ]);
 
-/** Prefijos de descripción a omitir para limpiar. */
-const PREFIJOS_A_OMITIR = ["PAGO A", "PAGO DE", "NOMINA", "RETIRO", "TRANSFERENCIA DE"];
-
 /** Mayúsculas, sin tildes y solo letras/dígitos separados por espacios. */
 export function normalizarTexto(texto: string): string {
   return texto
@@ -123,46 +101,6 @@ export function normalizarTexto(texto: string): string {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, " ")
     .trim();
-}
-
-/** Limpia descripción: omite prefijos como "PAGO A", "NOMINA", etc. */
-export function limpiarDescripcion(texto: string): string {
-  let desc = normalizarTexto(texto);
-  for (const prefijo of PREFIJOS_A_OMITIR) {
-    if (desc.startsWith(prefijo)) {
-      desc = desc.slice(prefijo.length).trim();
-      break;
-    }
-  }
-  return desc;
-}
-
-/** Busca terceros cuyo nombre sea similar a la descripción. Retorna rowId → similitud. */
-export function buscarTercerosPorDescripcion(
-  descripcion: string,
-  terceros: TerceroParaCruce[],
-  umbralSimilitud = 0.5,
-): Map<number, number> {
-  const palDescripcion = palabrasSignificativas(limpiarDescripcion(descripcion));
-  const resultado = new Map<number, number>();
-  if (palDescripcion.length === 0) return resultado;
-
-  for (const t of terceros) {
-    if (!t.nombre) continue;
-    const palTercero = palabrasSignificativas(t.nombre);
-    if (palTercero.length === 0) continue;
-
-    // Una palabra del banco coincide si es igual o abreviatura (prefijo ≥ 4) de la del tercero.
-    const halladas = palTercero.filter((pt) =>
-      palDescripcion.some((pd) => pd === pt || (pd.length >= 4 && pt.startsWith(pd))),
-    ).length;
-    const necesarias = palTercero.length >= 2 ? 2 : 1;
-    if (halladas < necesarias) continue;
-
-    const sim = halladas / palTercero.length;
-    if (sim >= umbralSimilitud) resultado.set(t.rowId, sim);
-  }
-  return resultado;
 }
 
 /** Números que aparecen en el texto, sin puntos ni guiones internos (901.411.539 → 901411539). */
@@ -233,30 +171,16 @@ const puntaje = (senales: SenalCruce[]) => senales.reduce((acc, s) => acc + PESO
 export function sugerirCruces(
   movimiento: { valorPendiente: number; descripcion: string },
   facturas: FacturaParaCruce[],
-  terceros?: TerceroParaCruce[],
   maxCandidatos = 10,
 ): ResultadoCruce {
   const valor = aCentavos(movimiento.valorPendiente);
   if (valor <= 0) return { resultado: "NINGUNO", sugerencias: [] };
 
   const abiertas = facturas.filter((f) => aCentavos(f.saldoPorConciliar) > 0);
-
-  // Más antigua primero: mayor mora; sin fecha de vencimiento al final.
-  const abiertasOrdenadas = [...abiertas].sort(
-    (a, b) =>
-      (b.diasMora ?? Number.NEGATIVE_INFINITY) - (a.diasMora ?? Number.NEGATIVE_INFINITY) ||
-      (a.consecutivo ?? 0) - (b.consecutivo ?? 0),
-  );
-
   const candidatas: SugerenciaCruce[] = [];
 
-  // Buscar terceros similares si se proporcionan
-  const tercerosSimilares = terceros
-    ? buscarTercerosPorDescripcion(movimiento.descripcion, terceros)
-    : new Map<number, number>();
-
   // 1) Una factura con el mismo valor.
-  for (const f of abiertasOrdenadas) {
+  for (const f of abiertas) {
     if (aCentavos(f.saldoPorConciliar) !== valor) continue;
     const senales: SenalCruce[] = [
       { tipo: "VALOR_EXACTO", detalle: "El valor del abono es igual al saldo de la factura" },
@@ -270,14 +194,14 @@ export function sugerirCruces(
       terceroNombre: f.terceroNombre,
       total: f.saldoPorConciliar,
       senales,
-      puntaje: puntaje(senales) + (tercerosSimilares.has(f.terceroRowId) ? 1000 : 0),
+      puntaje: puntaje(senales),
       conIdentidad: senales.length > 1,
     });
   }
 
   // 2) Todas las facturas abiertas de un cliente (2 o más) suman el valor.
   const porCliente = new Map<number, FacturaParaCruce[]>();
-  for (const f of abiertasOrdenadas) {
+  for (const f of abiertas) {
     const lista = porCliente.get(f.terceroRowId) ?? [];
     lista.push(f);
     porCliente.set(f.terceroRowId, lista);
@@ -307,41 +231,8 @@ export function sugerirCruces(
       terceroNombre: primera.terceroNombre,
       total: suma / 100,
       senales,
-      puntaje: puntaje(senales) + (tercerosSimilares.has(terceroRowId) ? 1000 : 0),
+      puntaje: puntaje(senales),
       conIdentidad: senales.length > 1,
-    });
-  }
-
-  // 3) Tercero reconocido por el nombre del banco, sin cruce exacto de valor: se propone
-  //    su factura más antigua (mayor mora). Solo sugiere; el reparto lo define una persona.
-  for (const [terceroRowId, similitudNombre] of tercerosSimilares) {
-    if (candidatas.some((c) => c.terceroRowId === terceroRowId)) continue;
-    const masAntigua = abiertasOrdenadas.find((f) => f.terceroRowId === terceroRowId);
-    if (!masAntigua) continue;
-    const senales: SenalCruce[] = [
-      {
-        tipo: "NOMBRE_PARECIDO",
-        detalle:
-          `La descripción del banco coincide con el cliente ${masAntigua.terceroNombre ?? ""}`.trim(),
-      },
-      {
-        tipo: "FACTURA_MAS_ANTIGUA",
-        detalle:
-          masAntigua.diasMora != null && masAntigua.diasMora > 0
-            ? `Es la factura más antigua del cliente (${masAntigua.diasMora} días de mora)`
-            : "Es la factura más antigua del cliente",
-      },
-    ];
-    candidatas.push({
-      tipo: "FACTURA_ANTIGUA",
-      facturaIds: [masAntigua.id],
-      terceroRowId,
-      terceroNit: masAntigua.terceroNit,
-      terceroNombre: masAntigua.terceroNombre,
-      total: masAntigua.saldoPorConciliar,
-      senales,
-      puntaje: puntaje(senales) + Math.round(similitudNombre * 100),
-      conIdentidad: true,
     });
   }
 
