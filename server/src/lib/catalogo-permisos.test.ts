@@ -62,6 +62,18 @@ describe("Catálogo jerárquico Módulo → Sección → Permisos", () => {
     expect(resolverPermiso(PERMISOS_SISTEMA.COTIZACIONES_APROBAR)?.tipo).toBe("especial");
   });
 
+  it("inventario.ver vive en Inventario y Producción; inventario.configurar sigue en Administración", () => {
+    expect(resolverPermiso("inventario.ver")).toMatchObject({
+      moduloClave: "inventario",
+      seccionClave: "inventario_consulta",
+      tipo: "ver",
+    });
+    expect(resolverPermiso("inventario.configurar")).toMatchObject({
+      moduloClave: "administracion",
+      seccionClave: "inventario_config",
+    });
+  });
+
   it("separa las secciones que comparten prefijo (Importaciones)", () => {
     expect(resolverPermiso(PERMISOS_SISTEMA.IMPORTACIONES_REQUISITOS_VER)?.seccionClave).toBe(
       "importaciones_requisitos",

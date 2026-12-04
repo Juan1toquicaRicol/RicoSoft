@@ -153,6 +153,13 @@ export const CATALOGO_MODULOS: ModuloDef[] = [
     clave: "inventario",
     nombre: "Inventario y Producción",
     secciones: [
+      // inventario.ver (sufijos: no recoge inventario.configurar, de Administración).
+      {
+        clave: "inventario_consulta",
+        nombre: "Inventario",
+        prefijo: "inventario",
+        sufijos: ["ver"],
+      },
       { clave: "toma_fisica", nombre: "Toma física", prefijo: "toma_fisica" },
       { clave: "plan_produccion", nombre: "Plan de producción", prefijo: "plan_produccion" },
       {

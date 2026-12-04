@@ -137,6 +137,7 @@ export const PERMISOS_SISTEMA = {
   IMPORTACIONES_CORREOS_CONFIGURAR: "importaciones.correos_configurar",
   INTEGRACION_SIESA_VER: "integracion_siesa.ver",
   INTEGRACION_SIESA_SINCRONIZAR: "integracion_siesa.sincronizar",
+  INVENTARIO_VER: "inventario.ver",
   INVENTARIO_CONFIGURAR: "inventario.configurar",
   TOMA_FISICA_VER: "toma_fisica.ver",
   TOMA_FISICA_GESTIONAR: "toma_fisica.gestionar",
@@ -714,8 +715,9 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
   {
     id: PERMISOS_SISTEMA.ANALITICA_VER,
     modulo: "Analítica",
-    nombre: "Ver analítica y proyecciones",
-    descripcion: "Permite consultar dashboards analíticos y proyecciones financieras.",
+    nombre: "Ver analítica, centro gerencial y proyecciones",
+    descripcion:
+      "Abre Analítica, Centro Gerencial, Oportunidades y Proyección financiera. También sigue abriendo Inventario (para acceso solo a inventario use inventario.ver).",
   },
   {
     id: PERMISOS_SISTEMA.PROYECCION_GESTIONAR,
@@ -829,6 +831,13 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
     nombre: "Sincronizar datos con Siesa",
     descripcion:
       "Permite disparar y cancelar manualmente la sincronización de datos maestros desde Siesa/UnoEE.",
+  },
+  {
+    id: PERMISOS_SISTEMA.INVENTARIO_VER,
+    modulo: "Inventario",
+    nombre: "Ver inventario",
+    descripcion:
+      "Permite abrir la pantalla Inventario (existencias, cobertura, abastecimiento y demanda). También la abre analitica.ver.",
   },
   {
     id: PERMISOS_SISTEMA.INVENTARIO_CONFIGURAR,

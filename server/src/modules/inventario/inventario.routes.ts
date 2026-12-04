@@ -24,24 +24,28 @@ const router = Router();
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);
 
-// Reutiliza analitica.ver: el módulo Inventario todavía es un bloque
-// gerencial de solo lectura (como ventas/financiero), no un módulo con
-// permisos propios de CRUD. Un permiso dedicado (inventario.ver) tiene
-// sentido cuando el módulo crezca (toma física, ajustes, etc.).
-router.get("/resumen", requirePermission("analitica.ver"), obtenerInventarioGerencial);
+// Lectura: inventario.ver (permiso propio) o analitica.ver (compatibilidad: quien ya
+// veía Inventario por analitica.ver conserva el acceso sin migrar roles).
+// /oportunidad-comercial alimenta la pantalla Oportunidades y sigue con analitica.ver.
+const VER_INVENTARIO = ["inventario.ver", "analitica.ver"];
+router.get("/resumen", requireAnyPermission(VER_INVENTARIO), obtenerInventarioGerencial);
 router.get(
   "/productos/:itemRowId/comprometidos",
-  requirePermission("analitica.ver"),
+  requireAnyPermission(VER_INVENTARIO),
   obtenerPedidosComprometidosItem,
 );
 // Sin filtro de ítem — alimenta la pantalla de detalle completo a la que
 // navega el clic en la tarjeta "Comprometido (estimado)" (agregado de todo
 // el inventario, no de un producto puntual).
-router.get("/comprometidos", requirePermission("analitica.ver"), obtenerPedidosComprometidosTodos);
-router.get("/demanda", requirePermission("analitica.ver"), obtenerPronosticoDemandaGerencial);
+router.get(
+  "/comprometidos",
+  requireAnyPermission(VER_INVENTARIO),
+  obtenerPedidosComprometidosTodos,
+);
+router.get("/demanda", requireAnyPermission(VER_INVENTARIO), obtenerPronosticoDemandaGerencial);
 router.get(
   "/produccion-recomendada",
-  requirePermission("analitica.ver"),
+  requireAnyPermission(VER_INVENTARIO),
   obtenerProduccionRecomendadaGerencial,
 );
 router.get(
@@ -49,14 +53,14 @@ router.get(
   requirePermission("analitica.ver"),
   obtenerOportunidadComercialGerencial,
 );
-router.get("/cobertura", requirePermission("analitica.ver"), obtenerCoberturaGerencial);
-router.get("/abastecimiento", requirePermission("analitica.ver"), obtenerAbastecimientoGerencial);
-router.get("/decisiones", requirePermission("analitica.ver"), obtenerDecisionesPlaneacion);
+router.get("/cobertura", requireAnyPermission(VER_INVENTARIO), obtenerCoberturaGerencial);
+router.get("/abastecimiento", requireAnyPermission(VER_INVENTARIO), obtenerAbastecimientoGerencial);
+router.get("/decisiones", requireAnyPermission(VER_INVENTARIO), obtenerDecisionesPlaneacion);
 // Quien puede EDITAR la configuración (inventario.configurar) debe poder LEERLA: sin esto entraba
 // a la pantalla y recibía 403 al cargar sus propios valores.
 router.get(
   "/configuracion",
-  requireAnyPermission(["analitica.ver", "inventario.configurar"]),
+  requireAnyPermission([...VER_INVENTARIO, "inventario.configurar"]),
   obtenerConfiguracionInventario,
 );
 router.put(
