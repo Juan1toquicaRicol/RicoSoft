@@ -9,6 +9,11 @@ import {
 } from "../integraciones-siesa/siesa-cartera-conciliacion.service";
 import { clasificarMonto, DIAS_ALERTA_POR_VENCER } from "../../domain/creditos/clasificacion";
 import {
+  descuentoPorReflejar,
+  saldoPorConciliar,
+  type AplicacionParaSaldo,
+} from "../../domain/creditos/conciliacion-saldo";
+import {
   planificarSincronizacion,
   rowIdsAConsultar,
   type CopiaExistente,
@@ -157,8 +162,31 @@ export const listarFacturas = async (req: AuthenticatedRequest, res: Response) =
         }),
       ]);
 
+    // Lo aplicado que todavía descuenta, por factura de la página.
+    const aplicacionesPagina = filas.length
+      ? await db.carteraConciliacionAplicacion.findMany({
+          where: {
+            tenantId,
+            facturaId: { in: filas.map((f) => f.id) },
+            estado: { in: ["LISTA_PARA_SIESA", "MARCADA_EN_SIESA"] },
+          },
+          select: { facturaId: true, estado: true, valorAplicado: true, saldoSiesaAlMarcar: true },
+        })
+      : [];
+    const descuentosPorFactura = new Map<string, AplicacionParaSaldo[]>();
+    for (const a of aplicacionesPagina) {
+      const lista = descuentosPorFactura.get(a.facturaId) ?? [];
+      lista.push({
+        estado: a.estado,
+        valorAplicado: aNumero(a.valorAplicado),
+        saldoSiesaAlMarcar: a.saldoSiesaAlMarcar == null ? null : aNumero(a.saldoSiesaAlMarcar),
+      });
+      descuentosPorFactura.set(a.facturaId, lista);
+    }
+
     const items = filas.map((f) => {
       const saldo = aNumero(f.saldoSiesa);
+      const apps = descuentosPorFactura.get(f.id) ?? [];
       // Estado/mora solo tienen sentido en filas abiertas: con la MISMA regla
       // que la cartera en vivo (clasificarMonto).
       const c =
@@ -177,6 +205,8 @@ export const listarFacturas = async (req: AuthenticatedRequest, res: Response) =
         fechaVencimiento: f.fechaVencimiento,
         monedaDocumento: f.monedaDocumento,
         saldoSiesa: saldo,
+        descuentoPorReflejar: descuentoPorReflejar(apps),
+        saldoPorConciliar: f.estadoSiesa === "ABIERTA" ? saldoPorConciliar(saldo, apps) : 0,
         estadoSiesa: f.estadoSiesa,
         canceladaEnSiesa: f.canceladaEnSiesa,
         sincronizadoEn: f.sincronizadoEn,
