@@ -22,6 +22,7 @@ import {
 import {
   esMonedaExtranjera,
   numeroDocumento,
+  puedeAgregarOtraFactura,
   validarReparto,
   valorInicialReparto,
 } from "@/lib/conciliacion-cartera";
@@ -42,6 +43,12 @@ interface Props {
   onConfirmado: () => void;
 }
 
+interface TerceroSeleccionado {
+  rowId: number;
+  nombre: string | null;
+  nit: string | null;
+}
+
 const etiquetaFactura = (f: FacturaConciliacion) =>
   `${f.tipoDocto ?? ""} ${numeroDocumento(f.prefijo, f.consecutivo)}`.trim();
 
@@ -60,6 +67,9 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
   const [buscando, setBuscando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  const [tercero, setTercero] = useState<TerceroSeleccionado | null>(null);
+  const [facturasTercero, setFacturasTercero] = useState<FacturaConciliacion[]>([]);
+  const [cargandoTercero, setCargandoTercero] = useState(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const pendiente = movimiento?.valorPendiente ?? 0;
@@ -72,6 +82,8 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
     setBusqueda("");
     setResultados([]);
     setError("");
+    setTercero(null);
+    setFacturasTercero([]);
     setSugerencias(null);
     setCargandoSug(true);
     conciliacionApi
@@ -82,6 +94,30 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
       )
       .finally(() => setCargandoSug(false));
   }, [movimiento]);
+
+  // Al elegir una sugerencia se fija el tercero y se cargan sus facturas abiertas,
+  // para ofrecer dónde aplicar el sobrante del abono.
+  useEffect(() => {
+    if (!tercero) {
+      setFacturasTercero([]);
+      return;
+    }
+    let vigente = true;
+    setCargandoTercero(true);
+    buscarFacturasAbiertas(tercero.nit ?? tercero.nombre ?? "")
+      .then((r) => {
+        if (vigente) setFacturasTercero(r.filter((f) => f.terceroRowId === tercero.rowId));
+      })
+      .catch(() => {
+        if (vigente) setFacturasTercero([]);
+      })
+      .finally(() => {
+        if (vigente) setCargandoTercero(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [tercero]);
 
   // Búsqueda manual (con retardo): cliente, NIT o número.
   useEffect(() => {
@@ -124,8 +160,13 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
       .filter((l) => l.factura.id !== excluyendo)
       .reduce((acc, l) => acc + (Number(l.valor) || 0), 0);
 
+  const puedeAgregar = puedeAgregarOtraFactura(
+    pendiente,
+    lineas.map((l) => l.factura.saldoPorConciliar),
+  );
+
   const agregar = (f: FacturaConciliacion) => {
-    if (lineas.some((l) => l.factura.id === f.id)) return;
+    if (!puedeAgregar || lineas.some((l) => l.factura.id === f.id)) return;
     setOrigen("MANUAL");
     setLineas((prev) => [
       ...prev,
@@ -138,10 +179,18 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
     const nuevas: Linea[] = [];
     for (const id of s.facturaIds) {
       const f = porId.get(id);
-      if (f) nuevas.push({ factura: f, valor: String(f.saldoPorConciliar) });
+      if (!f) continue;
+      // La factura más antigua de un cliente reconocido por nombre no tiene por qué
+      // igualar el abono: se propone lo que alcance a cubrir, y la persona lo ajusta.
+      const valor =
+        s.tipo === "FACTURA_ANTIGUA" && sugerencias
+          ? Math.min(f.saldoPorConciliar, sugerencias.valorPendiente)
+          : f.saldoPorConciliar;
+      nuevas.push({ factura: f, valor: String(valor) });
     }
     setLineas(nuevas);
     setOrigen("SUGERIDA");
+    setTercero({ rowId: s.terceroRowId, nombre: s.terceroNombre, nit: s.terceroNit });
   };
 
   const cambiarValor = (id: string, valor: string) => {
@@ -151,6 +200,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
 
   const quitar = (id: string) => {
     setOrigen("MANUAL");
+    if (lineas.length <= 1) setTercero(null);
     setLineas((prev) => prev.filter((l) => l.factura.id !== id));
   };
 
@@ -232,57 +282,140 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
               <p className="text-xs text-slate-600">
                 {sugerencias.resultado === "UNICO"
                   ? "Hay una sugerencia. Revísala: la confirmas tú."
-                  : "Varias coincidencias con el mismo valor: elige la correcta."}
+                  : "Varias sugerencias: elige la correcta."}
               </p>
-              {sugerencias.sugerencias.map((s, i) => (
-                <div
-                  key={`${s.facturaIds.join("-")}-${i}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2"
-                >
-                  <div className="min-w-0 text-xs">
-                    <p className="font-bold text-slate-900">
-                      {s.terceroNombre ?? "Sin nombre"}{" "}
-                      {s.terceroNit && (
-                        <span className="font-mono font-normal text-slate-500">
-                          NIT {s.terceroNit}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-slate-600">
-                      {s.tipo === "TOTAL_CLIENTE"
-                        ? `Todas sus facturas abiertas (${s.facturaIds.length})`
-                        : sugerencias.facturas
-                            .filter((f) => s.facturaIds.includes(f.id))
-                            .map(etiquetaFactura)
-                            .join(", ") || "1 factura"}{" "}
-                      · <span className="num font-semibold">{money(s.total)}</span>
-                    </p>
-                    <ul className="mt-1 flex flex-wrap gap-1">
-                      {s.senales.map((x) => (
-                        <li
-                          key={x.detalle}
-                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600"
-                        >
-                          {x.detalle}
-                        </li>
-                      ))}
-                    </ul>
-                    {!s.conIdentidad && (
-                      <p className="mt-1 text-[10px] text-amber-700">
-                        Solo coincide el valor: confirma que el cliente es el correcto.
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="h-7 text-[11px] font-bold"
-                    onClick={() => usarSugerencia(s)}
+              {sugerencias.sugerencias
+                .filter((s) => !tercero || s.terceroRowId === tercero.rowId)
+                .map((s, i) => (
+                  <div
+                    key={`${s.facturaIds.join("-")}-${i}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2"
                   >
-                    Usar esta
-                  </Button>
-                </div>
-              ))}
+                    <div className="min-w-0 text-xs">
+                      <p className="font-bold text-slate-900">
+                        {s.terceroNombre ?? "Sin nombre"}{" "}
+                        {s.terceroNit && (
+                          <span className="font-mono font-normal text-slate-500">
+                            NIT {s.terceroNit}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-slate-600">
+                        {s.tipo === "TOTAL_CLIENTE"
+                          ? `Todas sus facturas abiertas (${s.facturaIds.length})`
+                          : sugerencias.facturas
+                              .filter((f) => s.facturaIds.includes(f.id))
+                              .map(etiquetaFactura)
+                              .join(", ") || "1 factura"}{" "}
+                        · <span className="num font-semibold">{money(s.total)}</span>
+                      </p>
+                      <ul className="mt-1 flex flex-wrap gap-1">
+                        {s.senales.map((x) => (
+                          <li
+                            key={x.detalle}
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600"
+                          >
+                            {x.detalle}
+                          </li>
+                        ))}
+                      </ul>
+                      {!s.conIdentidad && (
+                        <p className="mt-1 text-[10px] text-amber-700">
+                          Solo coincide el valor: confirma que el cliente es el correcto.
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="h-7 text-[11px] font-bold"
+                      onClick={() => usarSugerencia(s)}
+                    >
+                      Usar esta
+                    </Button>
+                  </div>
+                ))}
+            </div>
+          )}
+
+          {tercero && validacion.sobrante > 0 && (
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Sugerencias para el sobrante ({money(validacion.sobrante)}) ·{" "}
+                  {tercero.nombre ?? "Sin nombre"}
+                </h3>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="h-6 text-[11px]"
+                  onClick={() => {
+                    setTercero(null);
+                    setLineas([]);
+                    setOrigen("MANUAL");
+                  }}
+                >
+                  Cambiar de cliente
+                </Button>
+              </div>
+              {cargandoTercero ? (
+                <p className="text-xs text-slate-500">Buscando facturas del cliente...</p>
+              ) : (
+                (() => {
+                  const candidatas = facturasTercero
+                    .filter((f) => !idsSeleccionados.has(f.id) && f.saldoPorConciliar > 0)
+                    .sort((a, b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento));
+                  if (candidatas.length === 0) {
+                    return (
+                      <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                        Este cliente no tiene más facturas abiertas con saldo por conciliar.
+                      </p>
+                    );
+                  }
+                  return (
+                    <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
+                      {candidatas.map((f) => {
+                        const exacta =
+                          Math.round(f.saldoPorConciliar * 100) ===
+                          Math.round(validacion.sobrante * 100);
+                        return (
+                          <li
+                            key={f.id}
+                            className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                          >
+                            <span className="min-w-0">
+                              <span className="font-mono text-slate-700">{etiquetaFactura(f)}</span>
+                              <span className="ml-2 text-slate-400">
+                                vence {formatFecha(f.fechaVencimiento)}
+                              </span>
+                              {exacta && (
+                                <span className="ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600">
+                                  Valor exacto del sobrante
+                                </span>
+                              )}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-2">
+                              <span className="num font-semibold text-slate-900">
+                                {money(f.saldoPorConciliar)}
+                              </span>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                className="h-6 gap-1 text-[11px]"
+                                disabled={!puedeAgregar}
+                                onClick={() => agregar(f)}
+                              >
+                                <Plus className="h-3 w-3" aria-hidden="true" />
+                                Agregar
+                              </Button>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  );
+                })()
+              )}
             </div>
           )}
         </section>
@@ -305,6 +438,12 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
               aria-label="Buscar facturas abiertas"
             />
           </div>
+          {!puedeAgregar && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Solo puedes relacionar otra factura si el valor del pago supera el de las ya
+              relacionadas.
+            </p>
+          )}
           {busqueda.trim().length >= 2 && (
             <ul className="mt-2 max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
               {buscando ? (
@@ -342,9 +481,15 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                           size="xs"
                           variant="outline"
                           className="h-6 gap-1 text-[11px]"
-                          disabled={yaEsta || sinSaldo}
+                          disabled={yaEsta || sinSaldo || !puedeAgregar}
                           onClick={() => agregar(f)}
-                          title={sinSaldo ? "No tiene saldo por conciliar" : undefined}
+                          title={
+                            sinSaldo
+                              ? "No tiene saldo por conciliar"
+                              : !puedeAgregar
+                                ? "El pago no supera el valor de la factura ya relacionada"
+                                : undefined
+                          }
                         >
                           <Plus className="h-3 w-3" aria-hidden="true" />
                           {yaEsta ? "Agregada" : "Agregar"}
@@ -425,7 +570,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
               {" · "}
               {validacion.sobrante >= 0 ? (
                 <>
-                  sobrante del abono (queda pendiente){" "}
+                  sobrante del abono{" "}
                   <span className="num font-bold text-slate-900">{money(validacion.sobrante)}</span>
                 </>
               ) : (
