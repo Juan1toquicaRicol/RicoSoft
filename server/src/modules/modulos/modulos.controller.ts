@@ -28,6 +28,7 @@ const PERMISO_CLAVE_HISTORICO: Record<string, string[]> = {
  */
 const NOMBRE_HISTORICO: Record<string, string[]> = {
   importaciones: ["Importaciones y Exportaciones"],
+  creditos: ["Créditos de Clientes"],
 };
 
 /**
@@ -91,7 +92,7 @@ const CATALOGO_DEFECTO: Array<{
   },
   {
     clave: "creditos",
-    nombre: "Créditos de Clientes",
+    nombre: "Cartera",
     ruta: "/creditos",
     icono: "CreditCard",
     permisoClave: "creditos.ver",
