@@ -1,0 +1,394 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "../../config/prisma";
+import { getSiesaPool } from "../../config/siesa";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
+import { formatearNumeroPedido } from "./cotizaciones.controller";
+import {
+  mapearLineaSiesa,
+  MONEDA_POR_DEFECTO,
+  SiesaCiaNoConfiguradaError,
+  TAMANO_LOTE_LINEAS,
+  type ActorSincronizacion,
+  type ItemCotizacionSiesa,
+} from "./cotizaciones-siesa.service";
+import {
+  avanzarContadorPedidoComercial,
+  siguienteNumeroPedidoComercial,
+} from "./pedidos-consecutivo";
+
+/**
+ * Ingesta de Pedidos (PDV) desde Siesa (UnoEE) hacia PedidoComercial.
+ *
+ * Mismo patrón y fuentes verificadas que la ingesta de cotizaciones
+ * (cotizaciones-siesa.service.ts): los pedidos de Siesa son documentos
+ * t430_cm_pv_docto con f430_id_tipo_docto = 'PDV' (las cotizaciones son 'CDV'),
+ * con líneas en t431_cm_pv_movto. La identidad técnica es SIEMPRE f430_rowid
+ * (PedidoComercial.erpRowId), nunca el consecutivo visible. Reglas:
+ *  - la compañía Siesa sale SOLO del Tenant autenticado (siesaCiaId);
+ *  - lectura en lote (1 consulta de encabezados + 1 de líneas por cada 500);
+ *    RicoSoft nunca escribe hacia Siesa;
+ *  - persistencia (guardar=true): cada pedido se crea en su PROPIA transacción
+ *    (pedido + ítems + contador + auditoría);
+ *  - un PDV que ya existe en Siesa entra como LISTO_PARA_ERP ya vinculado
+ *    (erpRowId, erpTipoDocumento = "PDV", VINCULADO): es el estado comercial
+ *    que asignarErpPedido exige para vincular, y el estado operativo real se
+ *    sigue leyendo en vivo de Siesa;
+ *  - un pedido ya vinculado (mismo erpRowId en el tenant) NO se modifica: la
+ *    sincronización nunca pisa trabajo local.
+ */
+
+export const LIMITE_MAXIMO_PEDIDOS = 200;
+
+export interface PedidoSiesaCanonico {
+  /** f430_rowid — identidad técnica (única clave de unión). */
+  erpRowId: number;
+  /** Consecutivo visible, "PDV-<f430_consec_docto>" (mismo formato que leerPdvSiesa). */
+  consecutivo: string;
+  cliente: { rowId: number; nombre: string | null; nit: string | null };
+  vendedorNombre: string | null;
+  fecha: Date;
+  /** f430_id_moneda_docto; 'COP' si viene vacío. */
+  moneda: string;
+  items: ItemCotizacionSiesa[];
+}
+
+interface FilaEncabezado {
+  erpRowId: number;
+  consec: number;
+  clienteRowId: number;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  fecha: Date;
+  moneda: string | null;
+  vendedorNombre: string | null;
+}
+
+type FilaLinea = Parameters<typeof mapearLineaSiesa>[0];
+
+export const formatearConsecutivoPdvSiesa = (consec: number) => `PDV-${consec}`;
+
+/** Pedidos (PDV) de la compañía Siesa `ciaId`, más recientes primero, con sus líneas, EN LOTE. */
+export async function leerPedidosSiesa(
+  ciaId: number,
+  opciones: { desde?: Date; limite?: number } = {},
+): Promise<PedidoSiesaCanonico[]> {
+  // +1 sobre el máximo permitido: la sincronización lee uno de más para saber si hay más pedidos.
+  const limite = Math.min(Math.max(opciones.limite ?? 50, 1), LIMITE_MAXIMO_PEDIDOS + 1);
+  const pool = await getSiesaPool();
+
+  const encabezados = pool.request().input("ciaId", ciaId).input("limite", limite);
+  if (opciones.desde) encabezados.input("desde", opciones.desde);
+  const { recordset } = await encabezados.query<FilaEncabezado>(`
+    SELECT TOP (@limite)
+      d.f430_rowid AS erpRowId,
+      d.f430_consec_docto AS consec,
+      d.f430_rowid_tercero_fact AS clienteRowId,
+      tc.f200_razon_social AS clienteNombre,
+      tc.f200_nit AS clienteNit,
+      d.f430_id_fecha AS fecha,
+      RTRIM(d.f430_id_moneda_docto) AS moneda,
+      tv.f200_razon_social AS vendedorNombre
+    FROM t430_cm_pv_docto d
+    LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = d.f430_rowid_tercero_fact
+    LEFT JOIN t200_mm_terceros tv ON tv.f200_rowid = d.f430_rowid_tercero_vendedor
+    WHERE d.f430_id_cia = @ciaId
+      AND d.f430_id_tipo_docto = 'PDV'
+      ${opciones.desde ? "AND d.f430_id_fecha >= @desde" : ""}
+    ORDER BY d.f430_id_fecha DESC, d.f430_rowid DESC
+  `);
+  if (recordset.length === 0) return [];
+
+  const lineasPorDoc = new Map<number, ItemCotizacionSiesa[]>();
+  const rowIds = recordset.map((r) => r.erpRowId);
+  for (let i = 0; i < rowIds.length; i += TAMANO_LOTE_LINEAS) {
+    const lote = rowIds.slice(i, i + TAMANO_LOTE_LINEAS);
+    const request = pool.request().input("ciaId", ciaId);
+    lote.forEach((rowId, idx) => request.input(`r${idx}`, rowId));
+    const parametros = lote.map((_, idx) => `@r${idx}`).join(", ");
+    const { recordset: lineas } = await request.query<FilaLinea & { docRowId: number }>(`
+      SELECT
+        m.f431_rowid_pv_docto AS docRowId,
+        m.f431_rowid AS lineaRowId,
+        m.f431_rowid_item_ext AS itemRowId,
+        it.f120_referencia AS referencia,
+        it.f120_descripcion AS descripcion,
+        RTRIM(m.f431_id_unidad_medida) AS unidadMedida,
+        RTRIM(m.f431_id_lista_precio) AS listaPrecio,
+        m.f431_rowid_bodega AS bodegaRowId,
+        imp.tasa AS tasaImpuesto,
+        m.f431_cant1_pedida AS cantidad,
+        m.f431_precio_unitario_base AS precioUnitario,
+        m.f431_vlr_dscto_linea AS descuentoLinea,
+        m.f431_vlr_dscto_global AS descuentoGlobal,
+        m.f431_vlr_imp AS impuesto,
+        m.f431_vlr_neto AS valorNeto
+      FROM t431_cm_pv_movto m
+      LEFT JOIN t120_mc_items it ON it.f120_rowid = m.f431_rowid_item_ext
+      OUTER APPLY (
+        SELECT SUM(i.f433_tasa) AS tasa
+        FROM t433_cm_pv_movto_imp i
+        WHERE i.f433_rowid_pv_movto = m.f431_rowid AND i.f433_id_cia = @ciaId
+      ) imp
+      WHERE m.f431_id_cia = @ciaId AND m.f431_rowid_pv_docto IN (${parametros})
+      ORDER BY m.f431_rowid_pv_docto, m.f431_rowid
+    `);
+    for (const l of lineas) {
+      const actuales = lineasPorDoc.get(l.docRowId) ?? [];
+      actuales.push(mapearLineaSiesa(l));
+      lineasPorDoc.set(l.docRowId, actuales);
+    }
+  }
+
+  return recordset.map((r) => ({
+    erpRowId: r.erpRowId,
+    consecutivo: formatearConsecutivoPdvSiesa(r.consec),
+    cliente: {
+      rowId: r.clienteRowId,
+      nombre: r.clienteNombre?.trim() || null,
+      nit: r.clienteNit?.trim() || null,
+    },
+    vendedorNombre: r.vendedorNombre?.trim() || null,
+    fecha: r.fecha,
+    moneda: r.moneda?.trim() || MONEDA_POR_DEFECTO,
+    items: lineasPorDoc.get(r.erpRowId) ?? [],
+  }));
+}
+
+/**
+ * Retenciones que Siesa tiene parametrizadas para el cliente (t047): clase ->
+ * aplica. Una clase aparece como aplicada si alguna sucursal del cliente la tiene.
+ */
+export async function leerAplicaRetencionesCliente(
+  ciaId: number,
+  clienteRowId: number,
+): Promise<Map<number, boolean>> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", ciaId)
+    .input("clienteRowId", clienteRowId).query<{ clase: number; valor: number | null }>(`
+      SELECT f047_id_clase_retencion AS clase, f047_id_valor_tercero AS valor
+      FROM t047_mm_cliente_base_retencion
+      WHERE f047_id_cia = @ciaId
+        AND f047_rowid_tercero = @clienteRowId
+        AND f047_id_clase_retencion IN (1, 2, 3, 34)
+    `);
+  const aplica = new Map<number, boolean>();
+  for (const r of recordset) {
+    aplica.set(r.clase, (aplica.get(r.clase) ?? false) || r.valor === 1);
+  }
+  return aplica;
+}
+
+/**
+ * Número de la cotización del CRM con la que se creó el PDV ("COT-35483"), tomado
+ * de f430_referencia (texto libre que el CRM llena). Null si no trae un COT válido.
+ */
+export async function leerCotizacionOrigenPdv(
+  ciaId: number,
+  pdvRowId: number,
+): Promise<string | null> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool.request().input("ciaId", ciaId).input("rowId", pdvRowId).query<{
+    referencia: string | null;
+  }>(`
+    SELECT f430_referencia AS referencia
+    FROM t430_cm_pv_docto
+    WHERE f430_id_cia = @ciaId AND f430_rowid = @rowId AND f430_id_tipo_docto = 'PDV'
+  `);
+  const cot = recordset[0]?.referencia?.match(/COT-?\s*(\d+)/i);
+  return cot ? `COT-${Number(cot[1])}` : null;
+}
+
+export type ResultadoPersistenciaPedido =
+  | "CREADO"
+  /** Ya existe un pedido del tenant con este erpRowId: no se toca. */
+  | "YA_VINCULADO"
+  /** Otra sincronización lo vinculó a la vez (índice único por erpRowId). */
+  | "OMITIDO_CONCURRENCIA"
+  | "ERROR";
+
+export interface ResultadoSincronizacionPedidos {
+  /** SIMULACION: solo lee y clasifica; GUARDADO: persistió (guardar=true). */
+  modo: "SIMULACION" | "GUARDADO";
+  total: number;
+  /** true = en Siesa hay más pedidos desde esa fecha que el límite: los más antiguos no se leyeron. */
+  hayMas: boolean;
+  /** Sin pedido local con ese erpRowId. */
+  nuevos: number;
+  yaVinculados: number;
+  /** Solo con guardar=true. */
+  creados: number;
+  omitidos: number;
+  errores: { erpRowId: number; consecutivo: string; motivo: string }[];
+  advertencias: string[];
+}
+
+const INDICE_UNICO_ERP_ROW_ID_PEDIDO = "PedidoComercial_tenantId_erpRowId_filtered_uq";
+const MAX_INTENTOS_NUMERO = 5;
+
+const esP2002 = (error: unknown): error is Prisma.PrismaClientKnownRequestError =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+const esViolacionIndiceErpRowId = (error: unknown) =>
+  esP2002(error) && String(error.meta?.target ?? "").includes(INDICE_UNICO_ERP_ROW_ID_PEDIDO);
+const esConflictoTransitorio = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+
+export function itemsPedidoLocal(p: PedidoSiesaCanonico) {
+  return p.items.map((it, orden) => ({
+    orden,
+    itemRowId: it.itemRowId,
+    referencia: it.codigo,
+    descripcion: it.descripcion ?? "Sin descripción",
+    bodegaRowId: it.bodegaRowId,
+    unidadMedida: it.unidadMedida,
+    cantidad: it.cantidad,
+    precioUnitario: it.precioUnitario,
+    descuentoPct: it.descuentoPct,
+    ivaPct: it.impuestoPct ?? 0,
+  }));
+}
+
+/** Crea el pedido local (LISTO_PARA_ERP, vinculado) + ítems + contador + auditoría en UNA transacción. */
+async function crearPedidoLocal(
+  p: PedidoSiesaCanonico,
+  tenantId: string,
+  actor: ActorSincronizacion,
+): Promise<void> {
+  for (let intento = 1; ; intento++) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const numero = await siguienteNumeroPedidoComercial(tx, tenantId);
+        const nuevo = await tx.pedidoComercial.create({
+          data: {
+            tenantId,
+            numero,
+            clienteRowId: p.cliente.rowId,
+            clienteNombre: p.cliente.nombre ?? "Cliente sin nombre",
+            clienteNit: p.cliente.nit,
+            vendedorNombre: p.vendedorNombre,
+            fecha: p.fecha,
+            estado: "LISTO_PARA_ERP",
+            moneda: p.moneda,
+            erpTipoDocumento: "PDV",
+            erpRowId: p.erpRowId,
+            erpNumero: p.consecutivo,
+            erpFechaSincronizacion: new Date(),
+            erpEstadoSincronizacion: "VINCULADO",
+            creadoPorId: actor.id,
+            creadoPorNombre: actor.nombre,
+            items: { create: itemsPedidoLocal(p) },
+          },
+          select: { id: true, numero: true },
+        });
+        await avanzarContadorPedidoComercial(tx, tenantId, numero);
+        await tx.auditoria.create({
+          data: {
+            tenantId,
+            usuarioId: actor.id,
+            accion: "PEDIDO_COMERCIAL_SIESA_CREADO",
+            detalle: `${actor.nombre} ingresó el pedido ${formatearNumeroPedido(nuevo.numero)} desde Siesa (${p.consecutivo}, rowid ${p.erpRowId}).`,
+            entidadTipo: "PedidoComercial",
+            entidadId: nuevo.id,
+            datosNuevos: JSON.stringify({
+              estado: "LISTO_PARA_ERP",
+              erpRowId: p.erpRowId,
+              erpNumero: p.consecutivo,
+              items: p.items.length,
+            }),
+          },
+        });
+      });
+      return;
+    } catch (error) {
+      if (esViolacionIndiceErpRowId(error)) throw error; // otra sincronización ya lo vinculó
+      const reintentable =
+        intento < MAX_INTENTOS_NUMERO && (esP2002(error) || esConflictoTransitorio(error));
+      if (!reintentable) throw error;
+    }
+  }
+}
+
+/**
+ * Sincronización de pedidos desde Siesa. Siempre lee y clasifica contra los
+ * PedidoComercial ya vinculados (por erpRowId, acotado a tenantId). Con
+ * `guardar: true` crea, cada pedido en su propia transacción, los que aún no
+ * existen. Un fallo de un documento no revierte los demás: queda en `errores`.
+ */
+export async function sincronizarPedidosSiesa(
+  tenantId: string,
+  opciones: { desde?: Date; limite?: number; guardar?: boolean } = {},
+  actor?: ActorSincronizacion,
+): Promise<ResultadoSincronizacionPedidos> {
+  const guardar = opciones.guardar === true;
+  if (guardar && !actor) throw new Error("guardar=true requiere el usuario que sincroniza.");
+
+  const ciaId = await resolverCiaSiesa(tenantId);
+  if (!ciaId) throw new SiesaCiaNoConfiguradaError();
+
+  const limite = Math.min(Math.max(opciones.limite ?? 50, 1), LIMITE_MAXIMO_PEDIDOS);
+  const leidos = await leerPedidosSiesa(ciaId, { desde: opciones.desde, limite: limite + 1 });
+  const hayMas = leidos.length > limite;
+  const desdeSiesa = leidos.slice(0, limite);
+
+  const vinculados =
+    desdeSiesa.length === 0
+      ? []
+      : await prisma.pedidoComercial.findMany({
+          where: { tenantId, erpRowId: { in: desdeSiesa.map((p) => p.erpRowId) } },
+          select: { erpRowId: true },
+        });
+  const yaVinculadosIds = new Set(vinculados.map((p) => p.erpRowId));
+
+  const resultados = new Map<number, ResultadoPersistenciaPedido>();
+  const errores: ResultadoSincronizacionPedidos["errores"] = [];
+
+  for (const p of desdeSiesa) {
+    if (yaVinculadosIds.has(p.erpRowId)) {
+      resultados.set(p.erpRowId, "YA_VINCULADO");
+      continue;
+    }
+    if (!guardar) continue;
+    try {
+      await crearPedidoLocal(p, tenantId, actor!);
+      resultados.set(p.erpRowId, "CREADO");
+    } catch (error) {
+      if (esViolacionIndiceErpRowId(error)) {
+        resultados.set(p.erpRowId, "OMITIDO_CONCURRENCIA");
+      } else {
+        console.error("Error persistiendo el pedido de Siesa:", p.erpRowId, error);
+        resultados.set(p.erpRowId, "ERROR");
+        errores.push({
+          erpRowId: p.erpRowId,
+          consecutivo: p.consecutivo,
+          motivo: "No fue posible guardar este pedido.",
+        });
+      }
+    }
+  }
+
+  const contar = (r: ResultadoPersistenciaPedido) =>
+    [...resultados.values()].filter((x) => x === r).length;
+  const yaVinculados = yaVinculadosIds.size;
+
+  return {
+    modo: guardar ? "GUARDADO" : "SIMULACION",
+    total: desdeSiesa.length,
+    hayMas,
+    nuevos: desdeSiesa.length - yaVinculados,
+    yaVinculados,
+    creados: contar("CREADO"),
+    omitidos: contar("OMITIDO_CONCURRENCIA"),
+    errores,
+    advertencias: [
+      "Los pedidos nuevos entran como LISTO_PARA_ERP ya vinculados a su PDV; el estado operativo se lee en vivo de Siesa.",
+      "Un pedido ya vinculado no se modifica al sincronizar.",
+      ...(hayMas
+        ? [
+            `Hay más de ${limite} pedidos desde esa fecha: se leyeron los ${limite} más recientes. Acota la fecha para traer los demás.`,
+          ]
+        : []),
+      ...(guardar ? [] : ["Modo simulación: no se creó ningún pedido en RicoSoft."]),
+    ],
+  };
+}

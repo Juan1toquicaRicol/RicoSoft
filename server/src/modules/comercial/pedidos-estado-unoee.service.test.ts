@@ -96,6 +96,25 @@ describe("etiquetas de estado UnoEE", () => {
     );
   });
 
+  it("remisionado por completo y sin facturar -> 'Remisionado completo'; parcial se conserva", () => {
+    const parcial = "Parcialmente remisionado" as const;
+    expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 200, remisionada: 200 })).toBe(
+      "Remisionado completo",
+    );
+    expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 200, remisionada: 120 })).toBe(
+      "Parcialmente remisionado",
+    );
+    // sin cantidades (o pedida 0) no se afirma que esté completo
+    expect(etiquetaEstadoUnoee(parcial, 0)).toBe("Parcialmente remisionado");
+    expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 0, remisionada: 0 })).toBe(
+      "Parcialmente remisionado",
+    );
+    // facturado completo manda sobre remisionado completo
+    expect(
+      etiquetaEstadoUnoee("Remisionado/Facturado completo", 0, { pedida: 5, remisionada: 5 }),
+    ).toBe("Remisionado/Facturado completo");
+  });
+
   it("estado de ítem: precedencia facturado > remisionado > backorder > comprometido", () => {
     const base = {
       cantidad: 10,
