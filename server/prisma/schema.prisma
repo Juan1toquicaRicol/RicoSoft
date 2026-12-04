@@ -3157,15 +3157,15 @@ model Proforma {
   moneda              String            @default("PESOS") @db.VarChar(20)
   observaciones       String?           @db.Text
   aplicaRetencion     Boolean           @default(false)
-  retencionPct        Decimal           @default(2.5) @db.Decimal(5, 2)
+  retencionPct        Decimal           @default(2.5) @db.Decimal(7, 4)
   /// Retención de IVA (Fase 2): aplica sobre el IVA de la proforma, no sobre
   /// el total bruto — ver domain/ventas/proforma-calculo.ts. Default 15,
   /// desactivada por defecto igual que las otras dos, para que las
   /// proformas ya creadas antes de este campo conserven su comportamiento.
   aplicaRetencionIva  Boolean           @default(false)
-  retencionIvaPct     Decimal           @default(15) @db.Decimal(5, 2)
+  retencionIvaPct     Decimal           @default(15) @db.Decimal(7, 4)
   aplicaIca           Boolean           @default(false)
-  icaPct              Decimal           @default(0.7) @db.Decimal(5, 2)
+  icaPct              Decimal           @default(0.7) @db.Decimal(7, 4)
   /// Máquina de estados: ENVIADA (default) -> ACEPTADA -> PEDIDO_CREADO;
   /// ANULADA desde ENVIADA/ACEPTADA. PEDIDO_CREADO y ANULADA son INMUTABLES
   /// (no admiten edición, aceptación ni anulación). Una proforma NO anulada

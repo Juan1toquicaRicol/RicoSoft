@@ -28,13 +28,13 @@ import {
 } from "./pedidos-compromiso.service";
 import { obtenerEstadoPedidoUnoee } from "./pedidos-estado-unoee.service";
 import { obtenerDespachoPedido } from "./pedidos-despacho.service";
-import { leerAplicaRetencionesCliente, leerCotizacionOrigenPdv } from "./pedidos-siesa.service";
+import { leerConfiguracionRetencionSiesa, leerCotizacionOrigenPdv } from "./pedidos-siesa.service";
 import { leerLineasPdv } from "./pedidos-estado-unoee.service";
 import { editarProformaPedidoSchema } from "./comercial.schemas";
 import {
+  calcularRetencionesSiesa,
   cantidadesAFacturar,
   cantidadesRemisionadas,
-  retencionesDeCliente,
 } from "./pedidos-proforma";
 import { RETENCIONES_DEFECTO } from "../proformas/proformas.controller";
 import { adjuntarActores } from "../../lib/auditoria-usuarios";
@@ -266,7 +266,12 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
   let datosSiesa;
   try {
     datosSiesa = await Promise.all([
-      leerAplicaRetencionesCliente(ciaId, pedido.clienteRowId),
+      leerConfiguracionRetencionSiesa(
+        ciaId,
+        pedido.clienteRowId,
+        pedido.erpRowId,
+        pedido.items.map((it) => it.itemRowId).filter((id): id is number => id !== null),
+      ),
       pedido.erpRowId !== null
         ? leerCotizacionOrigenPdv(ciaId, pedido.erpRowId)
         : Promise.resolve(null),
@@ -278,7 +283,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
       message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
     });
   }
-  const [aplicaPorClase, cotizacionNumero, lineasSiesa] = datosSiesa;
+  const [configRetencion, cotizacionNumero, lineasSiesa] = datosSiesa;
 
   const remisionadas =
     lineasSiesa === null
@@ -311,8 +316,19 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
     where: { tenantId },
     select: { retencionFuentePct: true, retencionIvaPct: true, retencionIcaPct: true },
   });
-  const retenciones = retencionesDeCliente(
-    aplicaPorClase,
+  // Retenciones como la factura real de Siesa (llaves, % base y base mínima).
+  const { retenciones, advertencias } = calcularRetencionesSiesa(
+    itemsProforma.map(({ it, cantidad }) => {
+      const bruto = cantidad * Number(it.precioUnitario);
+      const subtotal = bruto * (1 - Number(it.descuentoPct) / 100);
+      return {
+        itemRowId: it.itemRowId,
+        bruto,
+        iva: subtotal * (Number(it.ivaPct) / 100),
+      };
+    }),
+    pedido.moneda,
+    configRetencion,
     config
       ? {
           retencionFuentePct: Number(config.retencionFuentePct),
@@ -321,6 +337,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
         }
       : RETENCIONES_DEFECTO,
   );
+  for (const a of advertencias) console.warn(`[proforma-desde-pedido] ${a}`);
 
   const crearEnTransaccion = () =>
     prisma.$transaction(async (tx) => {

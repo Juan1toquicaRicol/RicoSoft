@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+﻿import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { getSiesaPool } from "../../config/siesa";
 import { resolverCiaSiesa } from "../../lib/siesa-tenant";
@@ -14,6 +14,12 @@ import {
   avanzarContadorPedidoComercial,
   siguienteNumeroPedidoComercial,
 } from "./pedidos-consecutivo";
+import type {
+  ConfiguracionRetencionSiesa,
+  LlaveRetencionSiesa,
+  ReglaGrupoSiesa,
+  RetencionClienteSiesa,
+} from "./pedidos-proforma";
 
 /**
  * Ingesta de Pedidos (PDV) desde Siesa (UnoEE) hacia PedidoComercial.
@@ -154,29 +160,134 @@ export async function leerPedidosSiesa(
 }
 
 /**
- * Retenciones que Siesa tiene parametrizadas para el cliente (t047): clase ->
- * aplica. Una clase aparece como aplicada si alguna sucursal del cliente la tiene.
+ * Parametrización completa de retenciones para calcular la proforma como la factura
+ * real de Siesa: llaves del cliente (t047, de la sucursal de facturación del PDV si
+ * se conoce; si no, cualquier sucursal), grupo impositivo de los ítems (t120 + t115)
+ * y parámetros de cada llave (t040). Solo lectura; la compañía viene del tenant.
  */
-export async function leerAplicaRetencionesCliente(
+export async function leerConfiguracionRetencionSiesa(
   ciaId: number,
   clienteRowId: number,
-): Promise<Map<number, boolean>> {
+  pdvRowId: number | null,
+  itemRowIds: number[],
+): Promise<ConfiguracionRetencionSiesa> {
   const pool = await getSiesaPool();
-  const { recordset } = await pool
-    .request()
-    .input("ciaId", ciaId)
-    .input("clienteRowId", clienteRowId).query<{ clase: number; valor: number | null }>(`
-      SELECT f047_id_clase_retencion AS clase, f047_id_valor_tercero AS valor
-      FROM t047_mm_cliente_base_retencion
-      WHERE f047_id_cia = @ciaId
-        AND f047_rowid_tercero = @clienteRowId
-        AND f047_id_clase_retencion IN (1, 2, 3, 34)
-    `);
-  const aplica = new Map<number, boolean>();
-  for (const r of recordset) {
-    aplica.set(r.clase, (aplica.get(r.clase) ?? false) || r.valor === 1);
+
+  let sucursal: string | null = null;
+  if (pdvRowId !== null) {
+    const { recordset } = await pool.request().input("ciaId", ciaId).input("rowId", pdvRowId)
+      .query<{ suc: string | null }>(`
+        SELECT RTRIM(f430_id_sucursal_fact) AS suc
+        FROM t430_cm_pv_docto
+        WHERE f430_id_cia = @ciaId AND f430_rowid = @rowId
+      `);
+    sucursal = recordset[0]?.suc ?? null;
   }
-  return aplica;
+
+  const reqClientes = pool.request().input("ciaId", ciaId).input("clienteRowId", clienteRowId);
+  let filtroSucursal = "";
+  if (sucursal) {
+    reqClientes.input("sucursal", sucursal);
+    filtroSucursal = "AND RTRIM(f047_id_sucursal) = @sucursal";
+  }
+  const clientesRs = await reqClientes.query<{
+    clase: number;
+    valor: number | null;
+    llave: string | null;
+  }>(`
+    SELECT f047_id_clase_retencion AS clase, f047_id_valor_tercero AS valor,
+           RTRIM(f047_id_llave_ret) AS llave
+    FROM t047_mm_cliente_base_retencion
+    WHERE f047_id_cia = @ciaId
+      AND f047_rowid_tercero = @clienteRowId
+      AND f047_id_clase_retencion IN (1, 2, 3, 34)
+      ${filtroSucursal}
+  `);
+  const clientes: RetencionClienteSiesa[] = clientesRs.recordset.map((r) => ({
+    clase: r.clase,
+    aplica: r.valor === 1,
+    llave: r.llave?.trim() ? r.llave.trim() : null,
+  }));
+
+  const grupoPorItem = new Map<number, string | null>();
+  let reglasGrupo: ReglaGrupoSiesa[] = [];
+  const ids = [...new Set(itemRowIds)];
+  if (ids.length > 0) {
+    const reqItems = pool.request().input("ciaId", ciaId);
+    ids.forEach((id, i) => reqItems.input(`it${i}`, id));
+    const itemsRs = await reqItems.query<{ rowid: number; grupo: string | null }>(`
+      SELECT f120_rowid AS rowid, RTRIM(f120_id_grupo_impositivo) AS grupo
+      FROM t120_mc_items
+      WHERE f120_id_cia = @ciaId AND f120_rowid IN (${ids.map((_, i) => `@it${i}`).join(",")})
+    `);
+    for (const r of itemsRs.recordset) grupoPorItem.set(r.rowid, r.grupo?.trim() || null);
+
+    const grupos = [...new Set([...grupoPorItem.values()].filter((g): g is string => !!g))];
+    if (grupos.length > 0) {
+      const reqReglas = pool.request().input("ciaId", ciaId);
+      grupos.forEach((g, i) => reqReglas.input(`g${i}`, g));
+      const reglasRs = await reqReglas.query<{
+        grupo: string;
+        clase: number;
+        llave: string | null;
+        pais: string | null;
+        depto: string | null;
+        ciudad: string | null;
+      }>(`
+        SELECT RTRIM(f115_grupo_impositivo) AS grupo, f115_id_clase_retencion AS clase,
+               RTRIM(f115_id_llave_retencion) AS llave,
+               f115_id_pais AS pais, f115_id_depto AS depto, f115_id_ciudad AS ciudad
+        FROM t115_mc_grupos_impo_ret
+        WHERE f115_id_cia = @ciaId
+          AND f115_id_clase_retencion IN (1, 2, 3, 34)
+          AND RTRIM(f115_grupo_impositivo) IN (${grupos.map((_, i) => `@g${i}`).join(",")})
+      `);
+      reglasGrupo = reglasRs.recordset
+        .filter((r) => r.llave?.trim())
+        .map((r) => ({
+          grupo: r.grupo,
+          clase: r.clase,
+          llave: r.llave!.trim(),
+          conGeografia: !!(
+            r.pais?.toString().trim() ||
+            r.depto?.toString().trim() ||
+            r.ciudad?.toString().trim()
+          ),
+        }));
+    }
+  }
+
+  const llaves = new Map<string, LlaveRetencionSiesa>();
+  const nombres = [
+    ...new Set([
+      ...clientes.map((c) => c.llave).filter((l): l is string => !!l),
+      ...reglasGrupo.map((r) => r.llave),
+    ]),
+  ];
+  if (nombres.length > 0) {
+    const reqLlaves = pool.request().input("ciaId", ciaId);
+    nombres.forEach((n, i) => reqLlaves.input(`l${i}`, n));
+    const llavesRs = await reqLlaves.query<{
+      llave: string;
+      tasa: number | null;
+      pb: number | null;
+      mn: number | null;
+    }>(`
+      SELECT RTRIM(f040_id) AS llave, f040_tasa AS tasa, f040_porcentaje_base AS pb,
+             f040_base_minima AS mn
+      FROM t040_mm_llaves_retencion
+      WHERE f040_id_cia = @ciaId AND RTRIM(f040_id) IN (${nombres.map((_, i) => `@l${i}`).join(",")})
+    `);
+    for (const r of llavesRs.recordset) {
+      llaves.set(r.llave, {
+        tasa: Number(r.tasa ?? 0),
+        porcentajeBase: Number(r.pb ?? 100),
+        baseMinima: Number(r.mn ?? 0),
+      });
+    }
+  }
+
+  return { clientes, grupoPorItem, reglasGrupo, llaves };
 }
 
 /**
