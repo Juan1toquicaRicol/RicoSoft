@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { whereAlcance } from "../../lib/alcance";
-import { validarPasswordSegura } from "../../lib/password";
+import { BCRYPT_COST, validarPasswordSegura } from "../../lib/password";
 import { ALGORITMO_JWT } from "../../lib/jwt-config";
 import { esDominioCorporativoValido } from "../../lib/dominios";
 import { parseRolPermisos, primerPermisoQueExcedeAlActor } from "../../lib/permissions";
@@ -102,7 +102,7 @@ export const cambiarPasswordPropio = async (req: AuthenticatedRequest, res: Resp
     // Incrementar tokenVersion invalida cualquier JWT emitido antes de este
     // cambio (robado o de otra sesión activa). Se emite un token nuevo abajo
     // para que la sesión actual del propio usuario no se corte.
-    const nuevoHash = await bcrypt.hash(passwordNueva, 10);
+    const nuevoHash = await bcrypt.hash(passwordNueva, BCRYPT_COST);
     const actualizado = await prisma.user.update({
       where: { id: userId },
       data: { passwordHash: nuevoHash, tokenVersion: { increment: 1 } },
@@ -357,7 +357,7 @@ export const crearUsuario = async (req: AuthenticatedRequest, res: Response) => 
       }
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     const nuevo = await prisma.user.create({
       data: {
         tenantId,
@@ -551,6 +551,20 @@ export const asignarRolUsuario = async (req: AuthenticatedRequest, res: Response
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * ¿El usuario objetivo es superadministrador (propio de su tenant o por membresía activa en
+ * otra empresa)? Lo usan las acciones que equivalen a tomar la cuenta (restablecer la
+ * contraseña y cambiar el correo): solo otro superadministrador puede ejecutarlas sobre él.
+ */
+async function esObjetivoSuperadmin(usuario: { id: string; isSuperadmin: boolean }) {
+  if (usuario.isSuperadmin) return true;
+  const membresia = await prisma.membresia.findFirst({
+    where: { userId: usuario.id, isSuperadmin: true, activo: true },
+    select: { id: true },
+  });
+  return !!membresia;
+}
+
 export const cambiarEmailUsuario = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
@@ -572,6 +586,15 @@ export const cambiarEmailUsuario = async (req: AuthenticatedRequest, res: Respon
       return res.json({ id: usuario.id, nombre: usuario.nombre, email: usuario.email });
     }
 
+    // Anti-escalación: el correo es la identidad de la cuenta (y, con recuperación por
+    // correo, la llave para tomarla). Quien solo tiene "usuarios.editar" no puede cambiar el
+    // de un superadministrador; solo otro superadministrador, igual que el reset de contraseña.
+    if (!req.user!.isSuperadmin && (await esObjetivoSuperadmin(usuario))) {
+      return res.status(403).json({
+        message: "Solo un superadministrador puede cambiar el correo de otro superadministrador.",
+      });
+    }
+
     // El email es único a nivel global (no solo por tenant), según el schema.
     const enUso = await prisma.user.findUnique({ where: { email: emailNuevo } });
     if (enUso) {
@@ -580,7 +603,12 @@ export const cambiarEmailUsuario = async (req: AuthenticatedRequest, res: Respon
 
     const actualizado = await prisma.user.update({
       where: { id },
-      data: { email: emailNuevo },
+      // Cambiar la identidad de una cuenta ajena cierra sus sesiones activas (tokenVersion).
+      // Si es el propio usuario, su sesión actual no se corta.
+      data: {
+        email: emailNuevo,
+        ...(id === req.user!.id ? {} : { tokenVersion: { increment: 1 } }),
+      },
       select: { id: true, nombre: true, email: true },
     });
 
@@ -632,25 +660,17 @@ export const resetPasswordUsuario = async (req: AuthenticatedRequest, res: Respo
     // puede tomar la cuenta de un superadministrador (propio de este tenant o
     // por membresía en otro): solo otro superadministrador puede hacerlo, el
     // mismo criterio que cambiarSuperadminUsuario.
-    if (!req.user!.isSuperadmin) {
-      const objetivoEsSuperadmin = usuario.isSuperadmin
-        ? true
-        : !!(await prisma.membresia.findFirst({
-            where: { userId: id, isSuperadmin: true, activo: true },
-            select: { id: true },
-          }));
-      if (objetivoEsSuperadmin) {
-        return res.status(403).json({
-          message:
-            "Solo un superadministrador puede restablecer la contraseña de otro superadministrador.",
-        });
-      }
+    if (!req.user!.isSuperadmin && (await esObjetivoSuperadmin(usuario))) {
+      return res.status(403).json({
+        message:
+          "Solo un superadministrador puede restablecer la contraseña de otro superadministrador.",
+      });
     }
 
     // Incrementar tokenVersion cierra cualquier sesión activa de ESE usuario:
     // un reset de contraseña administrativo debe forzarlo a volver a iniciar
     // sesión con la nueva clave, en cualquier dispositivo donde estuviera conectado.
-    const nuevoHash = await bcrypt.hash(passwordNueva, 10);
+    const nuevoHash = await bcrypt.hash(passwordNueva, BCRYPT_COST);
     await prisma.user.update({
       where: { id },
       data: { passwordHash: nuevoHash, tokenVersion: { increment: 1 } },
