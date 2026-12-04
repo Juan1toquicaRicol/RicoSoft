@@ -413,6 +413,24 @@ function UsuariosConfigPage() {
     }
   };
 
+  const [desactivandoMfa, setDesactivandoMfa] = useState(false);
+  const handleDesactivarMfa = async () => {
+    if (!usuarioEditando) return;
+    setDesactivandoMfa(true);
+    setErrorModal("");
+    setOkModal("");
+    try {
+      const respuesta = await fetchAuth(`/usuarios/${usuarioEditando.id}/mfa`, {
+        method: "DELETE",
+      });
+      setOkModal(respuesta?.message ?? "Segundo factor desactivado.");
+    } catch (err: unknown) {
+      setErrorModal(err instanceof Error ? err.message : "Error al desactivar el segundo factor.");
+    } finally {
+      setDesactivandoMfa(false);
+    }
+  };
+
   const handleCambiarSuperadmin = async (nuevoValor: boolean) => {
     if (!usuarioEditando) return;
     setCambiandoSuperadmin(true);
@@ -874,6 +892,14 @@ function UsuariosConfigPage() {
                   disabled={guardandoPassword}
                 >
                   {guardandoPassword ? "Restableciendo..." : "Restablecer contraseña"}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleDesactivarMfa}
+                  disabled={desactivandoMfa}
+                >
+                  {desactivandoMfa ? "Desactivando..." : "Quitar verificación en dos pasos"}
                 </Button>
               </div>
             )}

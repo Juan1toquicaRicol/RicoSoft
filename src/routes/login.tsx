@@ -338,6 +338,47 @@ function Login() {
     navigate({ to: "/" });
   };
 
+  // Segundo factor (TOTP): el login devolvió requiresMfa; se pide el código de la app.
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [codigoMfa, setCodigoMfa] = useState("");
+  const [verificandoMfa, setVerificandoMfa] = useState(false);
+
+  const cerrarMfa = () => {
+    setMfaToken(null);
+    setCodigoMfa("");
+    setPassword("");
+    setError("");
+  };
+
+  const handleVerificarMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaToken) return;
+    setError("");
+    if (!/^d{6}$/.test(codigoMfa.trim())) {
+      setError("El código debe tener 6 dígitos.");
+      return;
+    }
+    setVerificandoMfa(true);
+    try {
+      const response = await fetchApi("/auth/mfa/verificar", {
+        method: "POST",
+        body: JSON.stringify({ mfaToken, codigo: codigoMfa.trim() }),
+      });
+      setMfaToken(null);
+      setCodigoMfa("");
+      setPassword("");
+      if (response.requiresTenantSelection) {
+        setTenantSelection({ selectionToken: response.selectionToken, tenants: response.tenants });
+        return;
+      }
+      await finalizarSesion(response);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo verificar el código.");
+    } finally {
+      setVerificandoMfa(false);
+    }
+  };
+
   const handleSeleccionarTenant = async (tenantId: string) => {
     if (!tenantSelection) return;
     setTenantSeleccionando(tenantId);
@@ -429,6 +470,12 @@ function Login() {
         if (recordarCorreo) localStorage.setItem("ricosoft.login.correo", email.trim());
         else localStorage.removeItem("ricosoft.login.correo");
 
+        if (response.requiresMfa) {
+          setMfaToken(response.mfaToken);
+          setCodigoMfa("");
+          return;
+        }
+
         if (response.requiresTenantSelection) {
           setTenantSelection({
             selectionToken: response.selectionToken,
@@ -451,6 +498,82 @@ function Login() {
     setError("");
     setSuccessMessage("");
   };
+
+  if (mfaToken) {
+    return (
+      <div className="min-h-screen bg-white flex">
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-white px-6 py-10 sm:px-10 lg:w-1/2 lg:flex-none lg:px-14">
+          <div className="w-full max-w-[400px]">
+            <div className="mb-8">
+              <span className="text-[2.25rem] font-extrabold tracking-tight text-blue-950">
+                RicoSoft
+              </span>
+            </div>
+
+            <div className="mb-7">
+              <h1 className="text-[1.7rem] font-bold tracking-tight text-slate-900">
+                Verificación en dos pasos
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Escribe el código de 6 dígitos que muestra tu app autenticadora.
+              </p>
+            </div>
+
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerificarMfa} className="space-y-6">
+              <CampoContorno id="codigo-mfa" label="Código de verificación">
+                <Input
+                  id="codigo-mfa"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  placeholder="000000"
+                  value={codigoMfa}
+                  onChange={(e) => setCodigoMfa(e.target.value.replace(/D/g, "").slice(0, 6))}
+                  className={`${CLASE_CONTROL} tracking-[0.5em] text-center text-lg font-semibold`}
+                />
+              </CampoContorno>
+
+              <Button
+                type="submit"
+                disabled={verificandoMfa}
+                className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+              >
+                {verificandoMfa ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Verificando...
+                  </span>
+                ) : (
+                  "Verificar"
+                )}
+              </Button>
+            </form>
+
+            <div className="mt-6 text-xs">
+              <button
+                type="button"
+                onClick={cerrarMfa}
+                className="font-semibold text-slate-500 hover:text-slate-700 hover:underline"
+              >
+                ← Volver a iniciar sesión
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <PanelMarca />
+      </div>
+    );
+  }
 
   if (recuperacion) {
     const enPasoCodigo = recuperacion.paso === "restablecer";
