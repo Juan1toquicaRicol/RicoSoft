@@ -157,7 +157,15 @@ function crearUploadArchivo(carpeta: string) {
         const cabecera = leerCabeceraArchivo(archivo.path);
         const tipoReal = detectarTipoRealPorMagicBytes(cabecera);
         if (tipoReal !== archivo.mimetype) {
-          fs.unlink(archivo.path, () => {});
+          // Borrado SÍNCRONO antes de responder: con fs.unlink asíncrono el
+          // cliente recibía el 400 mientras el temporal seguía en disco (carrera
+          // observada en CI con un disco lento). Es un archivo ya rechazado, y
+          // si ya no existe no hay nada que limpiar.
+          try {
+            fs.unlinkSync(archivo.path);
+          } catch {
+            /* ya no existe */
+          }
           return res.status(400).json({
             message:
               "El contenido del archivo no corresponde al tipo declarado (PDF/PNG/JPG/WEBP). Verifica que el archivo no esté corrupto o renombrado.",
@@ -206,6 +214,14 @@ const documentoExpediente = crearUploadArchivo("expedientes-aduaneros");
 export const UPLOADS_DIR_EXPEDIENTES = documentoExpediente.UPLOADS_DIR;
 export const validarExpedienteIdParaArchivo = documentoExpediente.validarIdParaArchivo;
 export const uploadDocumentoExpediente = documentoExpediente.uploadArchivo;
+
+// Extractos bancarios (Créditos > Conciliación bancaria). Reutiliza la fábrica
+// pero NO usa validarIdParaArchivo: el id del extracto lo genera el servidor
+// después de validar el archivo (no existe aún en la URL). La fábrica admite
+// PDF/PNG/JPG/WEBP; el controlador exige además que sea PDF.
+const extractoBancario = crearUploadArchivo("extractos-bancarios");
+export const UPLOADS_DIR_EXTRACTOS = extractoBancario.UPLOADS_DIR;
+export const uploadExtractoBancario = extractoBancario.uploadArchivo;
 
 // Documento de un visto bueno aduanero (INVIMA/ICA/etc.): :id es el id del
 // propio VistoBuenoAduanero.

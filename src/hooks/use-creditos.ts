@@ -112,6 +112,25 @@ export function useResumenCreditos() {
   return { resumen, loading, error, refresh };
 }
 
+/**
+ * Un documento abierto de cartera en Siesa (factura FVE/FV/FVC, nota, cuota…),
+ * t353_co_saldo_abierto. Estado y días de mora calculados en el backend con la
+ * misma regla que los totales del cliente.
+ */
+export interface DocumentoCarteraSiesa {
+  tipoDocto: string | null;
+  prefijo: string | null;
+  consecutivo: number | null;
+  nroCuota: number | null;
+  /** Fecha del documento (ISO). */
+  fecha: string | null;
+  /** Fecha de vencimiento (ISO). */
+  vence: string;
+  saldo: number;
+  diasMora: number;
+  estado: string;
+}
+
 export interface ClienteCarteraSiesa {
   cliente: string;
   nit: string | null;
@@ -128,6 +147,8 @@ export interface ClienteCarteraSiesa {
   /** Fecha de vencimiento más próxima entre sus documentos abiertos. */
   vence: string;
   estado: string;
+  /** Detalle documento por documento del cliente (solo clientes de la página actual). */
+  documentos?: DocumentoCarteraSiesa[];
 }
 
 export interface ResumenCarteraSiesa {

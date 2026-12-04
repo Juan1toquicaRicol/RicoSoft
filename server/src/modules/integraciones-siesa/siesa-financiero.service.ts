@@ -31,6 +31,22 @@ export interface SaldoAbiertoSiesa {
   vence: Date;
   /** total_db - total_cr. Positivo = nos deben (cartera). Negativo = debemos (CxP). */
   saldo: number;
+  /**
+   * Identificación del documento que origina el saldo (f353_*_cruce), para
+   * mostrar el detalle factura por factura. Opcionales: los consumidores que
+   * solo agregan totales (resumen gerencial) no los necesitan. Columnas
+   * verificadas en vivo vía INFORMATION_SCHEMA (2026-12-03).
+   */
+  /** f353_id_tipo_docto_cruce, sin espacios de relleno (char). Ej. FVE, FV, FVC, CE. */
+  tipoDocto?: string | null;
+  /** f353_prefijo_cruce. */
+  prefijo?: string | null;
+  /** f353_consec_docto_cruce. */
+  consecutivo?: number | null;
+  /** f353_nro_cuota_cruce. */
+  nroCuota?: number | null;
+  /** f353_fecha: fecha del documento en el saldo abierto. */
+  fecha?: Date | null;
 }
 
 /**
@@ -51,13 +67,23 @@ export async function leerSaldosAbiertosSiesa(
     terceroNit: string | null;
     vence: Date;
     saldo: number;
+    tipoDocto: string | null;
+    prefijo: string | null;
+    consecutivo: number | null;
+    nroCuota: number | null;
+    fecha: Date | null;
   }>(`
     SELECT
       s.f353_rowid_tercero AS terceroRowId,
       tc.f200_razon_social AS terceroNombre,
       tc.f200_nit AS terceroNit,
       COALESCE(s.f353_fecha_vcto, s.f353_fecha) AS vence,
-      (s.f353_total_db - s.f353_total_cr) AS saldo
+      (s.f353_total_db - s.f353_total_cr) AS saldo,
+      RTRIM(s.f353_id_tipo_docto_cruce) AS tipoDocto,
+      RTRIM(s.f353_prefijo_cruce) AS prefijo,
+      s.f353_consec_docto_cruce AS consecutivo,
+      s.f353_nro_cuota_cruce AS nroCuota,
+      s.f353_fecha AS fecha
     FROM t353_co_saldo_abierto s
     LEFT JOIN t200_mm_terceros tc ON tc.f200_rowid = s.f353_rowid_tercero
     WHERE s.f353_id_cia = @ciaId
@@ -71,5 +97,10 @@ export async function leerSaldosAbiertosSiesa(
     terceroNit: r.terceroNit,
     vence: r.vence,
     saldo: Number(r.saldo ?? 0),
+    tipoDocto: r.tipoDocto || null,
+    prefijo: r.prefijo || null,
+    consecutivo: r.consecutivo,
+    nroCuota: r.nroCuota,
+    fecha: r.fecha,
   }));
 }

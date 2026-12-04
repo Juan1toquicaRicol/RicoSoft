@@ -27,6 +27,12 @@ model Tenant {
   configuracionComercial         ConfiguracionComercial?
   consecutivosImportacion        ConsecutivoImportacion[]
   creditos                       CreditoCliente[]
+  carteraConciliacionFacturas    CarteraConciliacionFactura[]
+  carteraConciliacionExcluidos   CarteraConciliacionTerceroExcluido[]
+  carteraConciliacionSincs       CarteraConciliacionSincronizacion[]
+  extractosBancarios             ExtractoBancario[]
+  extractosMovimientos           ExtractoMovimiento[]
+  carteraConciliacionAplicaciones CarteraConciliacionAplicacion[]
   departamentos                  Departamento[]
   tomasFisicas                   TomaFisica[]
   planesProduccion               PlanProduccion[]
@@ -882,6 +888,216 @@ model IndicadorCreditoCliente {
 
   @@unique([tenantId, clienteRowId])
   @@index([tenantId])
+}
+
+/// COPIA DE TRABAJO de la cartera de clientes de Siesa para la conciliación
+/// bancaria (Créditos > Conciliación bancaria). NO reemplaza ni modifica la
+/// cartera en vivo (GET /creditos/cartera-siesa): se alimenta bajo demanda con
+/// POST /conciliacion-cartera/sincronizar y RicoSoft NUNCA escribe en Siesa.
+///
+/// Origen: filas abiertas de t353_co_saldo_abierto cuyo documento es una
+/// factura de venta (cruce con t461_cm_docto_factura_venta) de un tercero
+/// cliente (t201_mm_clientes), de la compañía del tenant. Verificado en vivo
+/// (solo lectura, 2026-12-03, compañía 1): f353_rowid es la PK de t353 y entre
+/// las filas abiertas con saldo > 0 no hay claves documento+cuota repetidas.
+///
+/// `saldoSiesa` es un snapshot de SOLO LECTURA: nunca se edita desde RicoSoft.
+/// El saldo por conciliar (saldo menos aplicaciones) NO se guarda aquí: se
+/// deriva por agregado cuando existan las aplicaciones.
+model CarteraConciliacionFactura {
+  id               String    @id @default(uuid()) @db.UniqueIdentifier
+  tenantId         String    @db.UniqueIdentifier
+  /// f353_rowid de t353_co_saldo_abierto (PK en Siesa). Clave estable de la fila.
+  siesaRowId       Int
+  /// f353_rowid_tercero (= f200_rowid del tercero).
+  terceroRowId     Int
+  terceroNit       String?   @db.VarChar(25)
+  terceroNombre    String?   @db.VarChar(100)
+  /// f353_id_tipo_docto_cruce (FVE, FV, FVC, FEX...).
+  tipoDocto        String?   @db.VarChar(10)
+  prefijo          String?   @db.VarChar(20)
+  consecutivo      Int?
+  nroCuota         Int?
+  fechaDocumento   DateTime?
+  fechaVencimiento DateTime
+  /// Moneda del documento según t461 (f461_id_moneda_docto). El saldo siempre
+  /// está en moneda local (COP).
+  monedaDocumento  String    @default("COP") @db.VarChar(3)
+  /// f353_total_db - f353_total_cr en la última sincronización (COP).
+  saldoSiesa       Decimal   @db.Decimal(18, 2)
+  /// Estado de la fila en Siesa en la última sincronización: ABIERTA,
+  /// CANCELADA (fecha_cancelacion informada), SALDO_CERO (saldo <= 0 sin
+  /// cancelación), FUERA_DEL_FILTRO (existe pero ya no cumple el filtro o su
+  /// tercero fue excluido) o NO_ENCONTRADA (la fila ya no existe).
+  estadoSiesa      String    @default("ABIERTA") @db.VarChar(20)
+  canceladaEnSiesa DateTime?
+  /// Última vez que la sincronización confirmó el estado de esta fila.
+  sincronizadoEn   DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+  aplicaciones     CarteraConciliacionAplicacion[]
+
+  @@unique([tenantId, siesaRowId])
+  @@index([tenantId, estadoSiesa])
+  @@index([tenantId, terceroRowId])
+}
+
+/// Terceros que NO entran a la copia de trabajo aunque Siesa los trate como
+/// clientes con facturas de venta (p. ej. empresas del grupo cuya cartera no
+/// se concilia aquí). Se administra por script (sin pantalla). `terceroRowId`
+/// es la identidad técnica; el NIT y el nombre son informativos.
+model CarteraConciliacionTerceroExcluido {
+  id              String   @id @default(uuid()) @db.UniqueIdentifier
+  tenantId        String   @db.UniqueIdentifier
+  terceroRowId    Int
+  terceroNit      String?  @db.VarChar(25)
+  terceroNombre   String?  @db.VarChar(100)
+  motivo          String   @db.VarChar(255)
+  /// Sin FK a User a propósito (misma convención que Auditoria).
+  creadoPorId     String?  @db.UniqueIdentifier
+  creadoPorNombre String?  @db.VarChar(255)
+  createdAt       DateTime @default(now())
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, terceroRowId])
+  @@index([tenantId])
+}
+
+/// Registro de cada sincronización de la copia de trabajo: quién, cuándo y qué
+/// cambió. Sirve para mostrar la "última sincronización" y para evitar dos
+/// sincronizaciones simultáneas del mismo tenant (estado EN_CURSO).
+model CarteraConciliacionSincronizacion {
+  id                 String    @id @default(uuid()) @db.UniqueIdentifier
+  tenantId           String    @db.UniqueIdentifier
+  /// EN_CURSO | OK | ERROR
+  estado             String    @default("EN_CURSO") @db.VarChar(10)
+  ejecutadoPorId     String?   @db.UniqueIdentifier
+  ejecutadoPorNombre String?   @db.VarChar(255)
+  iniciadaEn         DateTime  @default(now())
+  finalizadaEn       DateTime?
+  filasAbiertas      Int       @default(0)
+  creadas            Int       @default(0)
+  actualizadas       Int       @default(0)
+  sinCambios         Int       @default(0)
+  canceladas         Int       @default(0)
+  saldoCero          Int       @default(0)
+  fueraDelFiltro     Int       @default(0)
+  noEncontradas      Int       @default(0)
+  saldoTotal         Decimal   @default(0) @db.Decimal(18, 2)
+  error              String?   @db.VarChar(500)
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, iniciadaEn])
+  @@index([tenantId, estado])
+}
+
+/// Extracto bancario en PDF cargado para la conciliación de cartera. Solo se
+/// procesan ABONOS; el archivo se conserva (carpeta privada, nunca se sirve de
+/// forma estática) para que una persona pueda contrastar cada movimiento.
+/// `hashSha256` impide cargar dos veces el mismo archivo en un tenant.
+model ExtractoBancario {
+  id                    String               @id @default(uuid()) @db.UniqueIdentifier
+  tenantId              String               @db.UniqueIdentifier
+  banco                 String               @db.VarChar(60)
+  cuenta                String?              @db.VarChar(40)
+  archivoNombre         String               @db.VarChar(255)
+  /// Relativa a uploads/extractos-bancarios (formato "<id>/<archivo>").
+  archivoRuta           String               @db.VarChar(500)
+  archivoTamano         Int
+  hashSha256            String               @db.Char(64)
+  paginas               Int
+  periodoDesde          DateTime?
+  periodoHasta          DateTime?
+  /// Líneas que tenían fecha pero no se pudieron interpretar con seguridad.
+  lineasNoInterpretadas Int                  @default(0)
+  cargadoPorId          String?              @db.UniqueIdentifier
+  cargadoPorNombre      String?              @db.VarChar(255)
+  createdAt             DateTime             @default(now())
+  tenant                Tenant               @relation(fields: [tenantId], references: [id])
+  movimientos           ExtractoMovimiento[]
+
+  @@unique([tenantId, hashSha256])
+  @@index([tenantId, createdAt])
+}
+
+/// Un movimiento leído de un extracto. `clasificacion` solo es ABONO_CIERTO
+/// cuando el lector lo pudo afirmar con certeza (columna de crédito); ante la
+/// duda es NO_CLASIFICABLE y no recibe sugerencias ni se aplica hasta que una
+/// persona lo verifique. `valorAbs` siempre es positivo (el signo no se guarda).
+/// El estado de revisión (por revisar / parcial / aplicado) NO se guarda: se
+/// deriva de las aplicaciones no anuladas.
+model ExtractoMovimiento {
+  id                    String                          @id @default(uuid()) @db.UniqueIdentifier
+  tenantId              String                          @db.UniqueIdentifier
+  extractoId            String                          @db.UniqueIdentifier
+  orden                 Int
+  paginaPdf             Int
+  fecha                 DateTime
+  /// Texto literal del banco.
+  descripcion           String                          @db.VarChar(500)
+  valorAbs              Decimal                         @db.Decimal(18, 2)
+  /// ABONO_CIERTO | DEBITO | NO_CLASIFICABLE
+  clasificacion         String                          @db.VarChar(20)
+  clasificacionOriginal String                          @db.VarChar(20)
+  /// Por qué el lector lo clasificó así (p. ej. "Columna de crédito").
+  motivoClasificacion   String                          @db.VarChar(120)
+  verificadoPorId       String?                         @db.UniqueIdentifier
+  verificadoPorNombre   String?                         @db.VarChar(255)
+  verificadoEn          DateTime?
+  /// Hay otro movimiento con la misma fecha, valor y descripción en otro extracto.
+  posibleDuplicado      Boolean                         @default(false)
+  createdAt             DateTime                        @default(now())
+  tenant                Tenant                          @relation(fields: [tenantId], references: [id])
+  extracto              ExtractoBancario                @relation(fields: [extractoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  aplicaciones          CarteraConciliacionAplicacion[]
+
+  @@index([tenantId, extractoId])
+  @@index([tenantId, clasificacion])
+}
+
+/// Relación confirmada por una persona entre un abono y una factura de la copia
+/// (total o parcial; un abono puede repartirse entre varias facturas). Es una
+/// hoja de trabajo previa al registro MANUAL del pago en SIESA: RicoSoft nunca
+/// escribe en SIESA y el sistema nunca cambia `estado` por su cuenta.
+///
+/// LISTA_PARA_SIESA y MARCADA_EN_SIESA descuentan del saldo por conciliar hasta
+/// que una persona verifica el reflejo (REFLEJADA). `primeraMarcaEn` se fija la
+/// primera vez que se marca y nunca se borra: decide si la aplicación se puede
+/// ELIMINAR (nunca marcada, con auditoría) o solo ANULAR (conserva la fila).
+model CarteraConciliacionAplicacion {
+  id                      String                     @id @default(uuid()) @db.UniqueIdentifier
+  tenantId                String                     @db.UniqueIdentifier
+  movimientoId            String                     @db.UniqueIdentifier
+  facturaId               String                     @db.UniqueIdentifier
+  valorAplicado           Decimal                    @db.Decimal(18, 2)
+  /// SUGERIDA | MANUAL
+  origen                  String                     @db.VarChar(10)
+  /// LISTA_PARA_SIESA | MARCADA_EN_SIESA | REFLEJADA | ANULADA
+  estado                  String                     @default("LISTA_PARA_SIESA") @db.VarChar(20)
+  confirmadaPorId         String?                    @db.UniqueIdentifier
+  confirmadaPorNombre     String?                    @db.VarChar(255)
+  createdAt               DateTime                   @default(now())
+  primeraMarcaEn          DateTime?
+  marcadaPorId            String?                    @db.UniqueIdentifier
+  marcadaPorNombre        String?                    @db.VarChar(255)
+  marcadaEn               DateTime?
+  /// Saldo de SIESA de la factura al marcar (base para observar el reflejo).
+  saldoSiesaAlMarcar      Decimal?                   @db.Decimal(18, 2)
+  reflejoVerificadoPorId  String?                    @db.UniqueIdentifier
+  reflejoVerificadoPorNombre String?                 @db.VarChar(255)
+  reflejoVerificadoEn     DateTime?
+  notaReflejo             String?                    @db.VarChar(500)
+  anuladaPorId            String?                    @db.UniqueIdentifier
+  anuladaPorNombre        String?                    @db.VarChar(255)
+  anuladaEn               DateTime?
+  motivoAnulacion         String?                    @db.VarChar(255)
+  tenant                  Tenant                     @relation(fields: [tenantId], references: [id])
+  movimiento              ExtractoMovimiento         @relation(fields: [movimientoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  factura                 CarteraConciliacionFactura @relation(fields: [facturaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([tenantId, movimientoId])
+  @@index([tenantId, facturaId, estado])
+  @@index([tenantId, estado])
 }
 
 /// Toma física mensual — Etapa I del módulo Producción & Planeación.
