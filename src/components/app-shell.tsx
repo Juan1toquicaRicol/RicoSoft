@@ -199,12 +199,12 @@ export function AppShell({ children, title, description, actions }: AppShellProp
 
       {/* ── BARRA LATERAL (SIDEBAR) ── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white text-black flex flex-col border-r border-slate-200 shrink-0 transform transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white text-black flex flex-col border-r border-slate-200 shrink-0 transform transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:self-start lg:translate-x-0 ${
           sidebarAbierto ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {/* Header de Marca */}
-        <div className="p-5 border-b border-slate-200 flex items-center gap-3">
+        <div className="p-5 border-b border-slate-200 flex items-center gap-3 shrink-0">
           <img
             src="/gruporicol-icono.png"
             alt="Grupo Ricol"
@@ -224,7 +224,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
         </div>
 
         {/* Menú Principal */}
-        <nav className="flex-1 p-4 overflow-y-auto text-sm font-medium">
+        <nav className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain text-sm font-medium">
           {/* ── MÓDULOS PRINCIPALES, agrupados por departamento (separados por línea degradada) ── */}
           {gruposModulos.map((grupo, i) => (
             <div key={grupo.nombre}>
@@ -305,7 +305,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
         </nav>
 
         {/* Perfil del Usuario en el footer del Sidebar */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-8 w-8 rounded-full bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center font-bold text-xs shrink-0">
               {user.nombre.substring(0, 2).toUpperCase()}

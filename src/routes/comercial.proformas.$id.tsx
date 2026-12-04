@@ -499,7 +499,7 @@ function ProformaImpresion() {
               <div className="flex flex-wrap gap-1">
                 {proforma.pedidosComerciales.map((p) => (
                   <Link key={p.id} to="/comercial/pedidos/$id" params={{ id: p.id }}>
-                    <Badge variant="outline">PC-{String(p.numero).padStart(5, "0")}</Badge>
+                    <Badge variant="outline">{p.erpNumero ?? "Ver pedido"}</Badge>
                   </Link>
                 ))}
               </div>

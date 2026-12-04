@@ -23,6 +23,7 @@ vi.mock("../../lib/siesa-tenant", () => ({ resolverCiaSiesa: mocks.resolverCia }
 
 import {
   construirCompromiso,
+  estadoMostradoPedido,
   leerCompromisoSiesaPorPdv,
   obtenerCompromisoInventarioPedidos,
   SiesaConsultaError,
@@ -88,7 +89,7 @@ describe("construirCompromiso — clasificación", () => {
       pdvRowId: 10,
       pdvNumero: 1,
       estadoOperativo: "Aprobado" as const,
-      estadoUnoee: c > 0 ? "Comprometido" : "No comprometido",
+      estadoUnoee: c > 0 ? "Cantidad Comprometida" : "Pedido Creado",
       cantidadPedida: 10,
       cantidadComprometida: c,
       cantidadRemisionada: 0,
@@ -217,5 +218,84 @@ describe("obtenerCompromisoInventarioPedidos", () => {
     mocks.findMany.mockResolvedValue([]);
     expect(await obtenerCompromisoInventarioPedidos("t", ["ajeno"])).toEqual([]);
     expect(mocks.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("estadoMostradoPedido (debe coincidir con la bandeja del frontend)", () => {
+  const resumen = {
+    pdvRowId: 10,
+    pdvNumero: 1,
+    estadoOperativo: "Aprobado" as const,
+    estadoUnoee: "Cantidad Comprometida",
+    cantidadPedida: 10,
+    cantidadComprometida: 4,
+    cantidadRemisionada: 0,
+    cantidadFacturada: 0,
+    lineas: 1,
+    lineasComprometidas: 1,
+  };
+
+  it("sin datos de Siesa: el estado comercial", () => {
+    expect(estadoMostradoPedido("LISTO_PARA_ERP", null)).toBe("LISTO_PARA_ERP");
+    expect(estadoMostradoPedido("LISTO_PARA_ERP", undefined)).toBe("LISTO_PARA_ERP");
+  });
+
+  it("sin vínculo, no encontrado y estado UnoEE", () => {
+    expect(estadoMostradoPedido("X", construirCompromiso(pedido("a", null), undefined))).toBe(
+      "Pendiente de envío a ERP",
+    );
+    expect(estadoMostradoPedido("X", construirCompromiso(pedido("a", 10), undefined))).toBe(
+      "No encontrado en Siesa",
+    );
+    expect(estadoMostradoPedido("X", construirCompromiso(pedido("a", 10), resumen))).toBe(
+      "Cantidad Comprometida",
+    );
+  });
+});
+
+describe("f430_ind_ult_estado_aprobado llega como número de Siesa (2 = aprobado)", () => {
+  it("un PDV con valor 2 no sale 'Pendiente de aprobación'; con remisión sale 'Remisionado Parcialmente'", async () => {
+    mocks.query.mockResolvedValue({
+      recordset: [
+        filaSiesa(1, 0, {
+          indUltEstadoAprobado: 2,
+          indRemisionado: 1,
+          cantidadRemisionada: 4,
+        }),
+        filaSiesa(2, 0, { indUltEstadoAprobado: 0 }),
+      ],
+    });
+    const mapa = await leerCompromisoSiesaPorPdv(7, [1, 2]);
+    expect(mapa.get(1)?.estadoOperativo).toBe("Parcialmente remisionado");
+    expect(mapa.get(1)?.estadoUnoee).toBe("Remisionado Parcialmente");
+    expect(mapa.get(2)?.estadoOperativo).toBe("Pendiente de aprobación");
+  });
+
+  it("un PDV aprobado (2) sin remisión ni comprometido queda 'Pedido Creado'", async () => {
+    mocks.query.mockResolvedValue({
+      recordset: [filaSiesa(3, 0, { indUltEstadoAprobado: 2 })],
+    });
+    const mapa = await leerCompromisoSiesaPorPdv(7, [3]);
+    expect(mapa.get(3)?.estadoUnoee).toBe("Pedido Creado");
+  });
+});
+
+describe("retención: motivos y quién la puso", () => {
+  it("nombra las banderas activas y expone usuario y fecha de la retención", async () => {
+    mocks.query.mockResolvedValue({
+      recordset: [
+        filaSiesa(4, 0, {
+          indRetenidoCupo: true,
+          indRetenidoMora: 1,
+          retenidoPor: "sebastian perea  ",
+          retenidoEl: new Date("2026-11-20T10:00:00Z"),
+        }),
+      ],
+    });
+    const mapa = await leerCompromisoSiesaPorPdv(7, [4]);
+    expect(mapa.get(4)?.motivosRetencion).toEqual(["Cupo de crédito", "Mora"]);
+    expect(mapa.get(4)?.retenidoPor).toBe("sebastian perea");
+    expect(mapa.get(4)?.retenidoEl).toEqual(new Date("2026-11-20T10:00:00Z"));
+    expect(mapa.get(4)?.estadoUnoee).toBe("Retenido");
   });
 });

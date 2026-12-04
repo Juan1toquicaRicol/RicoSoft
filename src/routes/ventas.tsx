@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Info, Search, Users } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ChevronDown, ChevronRight, Info, Search, Users } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,11 +21,18 @@ import {
   useDisponibilidadComercial,
   useBusquedaProductos,
   useContextoProducto,
+  useLotesProducto,
+  useDocumentosLoteProducto,
+  usePedidosPendientesFacturar,
   type DisponibilidadComercial,
   type ItemBusqueda,
   type ContextoProducto,
+  type DocumentoLoteProducto,
+  type LoteProducto,
+  type RespuestaLotesProducto,
 } from "@/hooks/use-ventas";
-import { compact, formatCantidad, money } from "@/lib/data";
+import { compact, formatCantidad, formatCantidadKgTon, money } from "@/lib/data";
+import { agruparPendientesPorCliente, filtrarPedidosPendientes } from "@/lib/pedidos-pendientes";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
@@ -441,6 +449,587 @@ function PanelDisponibilidad() {
   );
 }
 
+/** Fecha local YYYY-MM-DD desplazada `dias` respecto a hoy (formato de <input type="date">). */
+function fechaLocal(dias: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  const mes = String(d.getMonth() + 1).padStart(2, "0");
+  const dia = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
+/** Fechas que llegan del servidor como ISO a medianoche UTC: se muestran por su parte de fecha, sin desfase de zona. */
+function fechaCorta(iso: string | null): string {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return `${d}/${m}/${y}`;
+}
+
+const SIN_LOTE = "__sin_lote__";
+
+const cabeceraLote =
+  "px-3 py-2 text-[11px] font-bold tracking-wide text-slate-600 uppercase whitespace-nowrap";
+
+/** Lotes facturados de un producto: participación por lote y, al abrir un lote, sus facturas. */
+function TablaLotes({
+  filas,
+  unidad,
+  expandido,
+  documentos,
+  onToggle,
+  onVerFactura,
+}: {
+  filas: LoteProducto[];
+  unidad: string | null;
+  expandido: string | null;
+  documentos: Record<string, DocumentoLoteProducto[] | string>;
+  onToggle: (lote: string | null) => void;
+  onVerFactura: (documento: DocumentoLoteProducto) => void;
+}) {
+  if (filas.length === 0) {
+    return <p className="mt-4 text-xs text-slate-500">No hay ventas facturadas en este rango.</p>;
+  }
+  const total = filas.reduce((acc, f) => acc + f.cantidad, 0);
+  return (
+    <div className="mt-5">
+      <p className="text-xs text-slate-600">
+        <span className="font-bold text-slate-900">{filas.length}</span>{" "}
+        {filas.length === 1 ? "lote" : "lotes"} · total facturado{" "}
+        <span className="font-bold text-slate-900">{formatCantidadKgTon(total, unidad)}</span>.
+        Pulsa un lote para ver sus facturas.
+      </p>
+      <Table className="mt-2">
+        <TableHeader className="bg-slate-100">
+          <TableRow>
+            <TableHead className={cabeceraLote}>Lote</TableHead>
+            <TableHead className={`${cabeceraLote} text-right`}>Cantidad vendida</TableHead>
+            <TableHead className={cabeceraLote}>Participación</TableHead>
+            <TableHead className={`${cabeceraLote} text-right`}>Facturas</TableHead>
+            <TableHead className={`${cabeceraLote} text-right`}>Clientes</TableHead>
+            <TableHead className={cabeceraLote}>Primera venta</TableHead>
+            <TableHead className={cabeceraLote}>Última venta</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="text-xs text-slate-800">
+          {filas.map((f) => {
+            const clave = f.lote ?? SIN_LOTE;
+            const abierto = expandido === clave;
+            const docs = documentos[clave];
+            const porcentaje = total > 0 ? (f.cantidad / total) * 100 : 0;
+            const Chevron = abierto ? ChevronDown : ChevronRight;
+            return (
+              <Fragment key={clave}>
+                <TableRow
+                  className={cn(f.documentos > 0 && "cursor-pointer", abierto && "bg-blue-50/60")}
+                  onClick={() => f.documentos > 0 && onToggle(f.lote)}
+                >
+                  <TableCell className="px-3 py-2">
+                    <button
+                      type="button"
+                      className="flex items-center gap-1.5 font-mono font-semibold text-slate-900"
+                      aria-expanded={abierto}
+                      disabled={f.documentos === 0}
+                    >
+                      <Chevron className="h-3.5 w-3.5 text-slate-400" />
+                      {f.lote ?? "Sin lote"}
+                    </button>
+                  </TableCell>
+                  <TableCell className="num px-3 py-2 text-right font-semibold whitespace-nowrap">
+                    {formatCantidadKgTon(f.cantidad, unidad)}
+                  </TableCell>
+                  <TableCell className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-blue-600"
+                          style={{ width: `${Math.min(100, Math.max(0, porcentaje))}%` }}
+                        />
+                      </div>
+                      <span className="num w-10 text-right text-slate-600">
+                        {porcentaje.toFixed(1).replace(".", ",")}%
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="num px-3 py-2 text-right">{f.documentos}</TableCell>
+                  <TableCell className="num px-3 py-2 text-right">{f.clientes}</TableCell>
+                  <TableCell className="px-3 py-2 whitespace-nowrap">
+                    {fechaCorta(f.primeraFecha)}
+                  </TableCell>
+                  <TableCell className="px-3 py-2 whitespace-nowrap">
+                    {fechaCorta(f.ultimaFecha)}
+                  </TableCell>
+                </TableRow>
+                {abierto && (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={7} className="border-l-2 border-blue-600 bg-slate-50 p-3">
+                      {docs === undefined && (
+                        <p className="text-[11px] text-slate-500">Cargando facturas...</p>
+                      )}
+                      {typeof docs === "string" && (
+                        <p className="text-[11px] text-slate-500">{docs}</p>
+                      )}
+                      {Array.isArray(docs) && docs.length === 0 && (
+                        <p className="text-[11px] text-slate-500">
+                          No hay facturas para este lote.
+                        </p>
+                      )}
+                      {Array.isArray(docs) && docs.length > 0 && (
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className={cabeceraLote}>Factura</TableHead>
+                              <TableHead className={cabeceraLote}>Fecha</TableHead>
+                              <TableHead className={cabeceraLote}>Cliente</TableHead>
+                              <TableHead className={cabeceraLote}>NIT</TableHead>
+                              <TableHead className={`${cabeceraLote} text-right`}>
+                                Cantidad
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody className="text-[11px] text-slate-700">
+                            {docs.map((d) => (
+                              <TableRow key={d.docRowId} className="bg-white">
+                                <TableCell className="px-3 py-1.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    className="font-mono font-semibold text-blue-700 hover:underline"
+                                    onClick={() => onVerFactura(d)}
+                                    title="Ver la factura"
+                                  >
+                                    {d.numero ?? `Doc. ${d.docRowId}`}
+                                  </button>
+                                </TableCell>
+                                <TableCell className="px-3 py-1.5 whitespace-nowrap">
+                                  {fechaCorta(d.fecha)}
+                                </TableCell>
+                                <TableCell className="px-3 py-1.5 font-semibold">
+                                  {d.clienteNombre ?? "—"}
+                                </TableCell>
+                                <TableCell className="px-3 py-1.5 font-mono">
+                                  {d.clienteNit ?? "—"}
+                                </TableCell>
+                                <TableCell className="num px-3 py-1.5 text-right whitespace-nowrap">
+                                  {formatCantidadKgTon(d.cantidad, unidad)}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+/**
+ * ¿De qué lote se está vendiendo cada producto? Lotes de las líneas
+ * facturadas en el rango; cada lote se expande para ver sus facturas.
+ * Solo lectura (Siesa).
+ */
+function PanelLotesProducto() {
+  const { consultar, loading } = useLotesProducto();
+  const { consultar: consultarDocumentos } = useDocumentosLoteProducto();
+  const [item, setItem] = useState<ItemBusqueda | null>(null);
+  const [desde, setDesde] = useState(() => fechaLocal(-365));
+  const [hasta, setHasta] = useState(() => fechaLocal(0));
+  const [consulta, setConsulta] = useState<{
+    itemRowId: number;
+    desde: string;
+    hasta: string;
+    unidad: string | null;
+  } | null>(null);
+  const [respuesta, setRespuesta] = useState<RespuestaLotesProducto | null>(null);
+  const [motivo, setMotivo] = useState<string | null>(null);
+  const [expandido, setExpandido] = useState<string | null>(null);
+  const [documentos, setDocumentos] = useState<Record<string, DocumentoLoteProducto[] | string>>(
+    {},
+  );
+  const [facturaAbierta, setFacturaAbierta] = useState<DocumentoLoteProducto | null>(null);
+  const busquedaActual = useRef(0);
+
+  const limpiarResultados = () => {
+    busquedaActual.current += 1;
+    setConsulta(null);
+    setRespuesta(null);
+    setMotivo(null);
+    setExpandido(null);
+    setDocumentos({});
+    setFacturaAbierta(null);
+  };
+
+  const handleBuscar = async () => {
+    if (!item) return;
+    if (desde > hasta) {
+      limpiarResultados();
+      setMotivo("La fecha inicial no puede ser posterior a la fecha final.");
+      return;
+    }
+    limpiarResultados();
+    const id = busquedaActual.current;
+    try {
+      const res = await consultar(item.itemRowId, desde, hasta);
+      if (id !== busquedaActual.current) return;
+      if (!res.disponible) {
+        setMotivo(res.motivo ?? "No disponible.");
+        return;
+      }
+      setRespuesta(res);
+      setConsulta({ itemRowId: item.itemRowId, desde, hasta, unidad: item.unidadMedida });
+    } catch (error) {
+      if (id === busquedaActual.current) {
+        setMotivo(error instanceof Error ? error.message : "No se pudieron consultar los lotes.");
+      }
+    }
+  };
+
+  const handleToggleLote = async (lote: string | null) => {
+    if (!consulta) return;
+    const clave = lote ?? SIN_LOTE;
+    if (expandido === clave) {
+      setExpandido(null);
+      return;
+    }
+    setExpandido(clave);
+    if (documentos[clave]) return;
+    const id = busquedaActual.current;
+    try {
+      const res = await consultarDocumentos(
+        consulta.itemRowId,
+        lote,
+        consulta.desde,
+        consulta.hasta,
+      );
+      if (id !== busquedaActual.current) return;
+      setDocumentos((prev) => ({
+        ...prev,
+        [clave]: res.disponible ? (res.documentos ?? []) : (res.motivo ?? "No disponible."),
+      }));
+    } catch (error) {
+      if (id === busquedaActual.current) {
+        setDocumentos((prev) => ({
+          ...prev,
+          [clave]: error instanceof Error ? error.message : "No se pudieron cargar las facturas.",
+        }));
+      }
+    }
+  };
+
+  return (
+    <div className="panel mt-4 p-5 bg-white border-slate-200 shadow-2xs">
+      <h2 className="text-sm font-bold text-slate-900">Lotes por producto</h2>
+      <p className="text-xs text-slate-500">
+        Busca un producto y revisa de qué lote se ha facturado en el rango de fechas.
+      </p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <AutocompletadoProducto
+          seleccionado={item}
+          onSeleccionar={(nuevo) => {
+            setItem(nuevo);
+            limpiarResultados();
+          }}
+        />
+        <div className="space-y-1">
+          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+          <Input
+            type="date"
+            value={desde}
+            onChange={(e) => setDesde(e.target.value)}
+            className="h-9 w-40 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+          <Input
+            type="date"
+            value={hasta}
+            onChange={(e) => setHasta(e.target.value)}
+            className="h-9 w-40 text-xs"
+          />
+        </div>
+        <Button size="sm" onClick={handleBuscar} disabled={!item || !desde || !hasta || loading}>
+          <Search className="mr-1 h-3.5 w-3.5" /> {loading ? "Buscando..." : "Ver lotes"}
+        </Button>
+      </div>
+
+      {motivo && <p className="mt-4 text-xs text-slate-500">{motivo}</p>}
+
+      {respuesta && consulta && (
+        <TablaLotes
+          filas={respuesta.facturado ?? []}
+          unidad={consulta.unidad}
+          expandido={expandido}
+          documentos={documentos}
+          onToggle={handleToggleLote}
+          onVerFactura={setFacturaAbierta}
+        />
+      )}
+
+      <DetalleFacturaVentaDialog
+        docRowId={facturaAbierta?.docRowId ?? null}
+        titulo={facturaAbierta?.numero}
+        onCerrar={() => setFacturaAbierta(null)}
+      />
+    </div>
+  );
+}
+
+/** Barra de avance de facturación (0-100 %). */
+function AvanceFacturado({ porcentaje }: { porcentaje: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200">
+        <div
+          className="h-full rounded-full bg-emerald-600"
+          style={{ width: `${Math.min(100, Math.max(0, porcentaje))}%` }}
+        />
+      </div>
+      <span className="num w-12 text-right text-slate-600">
+        {porcentaje.toFixed(1).replace(".", ",")}%
+      </span>
+    </div>
+  );
+}
+
+const cabeceraPend =
+  "px-3 py-2 text-[11px] font-bold tracking-wide whitespace-nowrap text-slate-600 uppercase";
+
+/**
+ * Pedidos de venta con saldo por facturar, frente a lo ya facturado. Valores sin IVA (misma base
+ * que Analítica). Por pedido o agrupado por cliente. Solo lectura (Siesa).
+ */
+function PanelPedidosPendientes() {
+  const { datos, loading, error, refresh } = usePedidosPendientesFacturar();
+  const [vista, setVista] = useState<"pedido" | "cliente">("pedido");
+  const [filtro, setFiltro] = useState("");
+
+  const pedidos = useMemo(
+    () => filtrarPedidosPendientes(datos?.pedidos ?? [], filtro),
+    [datos, filtro],
+  );
+  const clientes = useMemo(() => agruparPendientesPorCliente(pedidos), [pedidos]);
+  const resumen = datos?.resumen;
+  const mesFacturado = datos?.facturadoMes
+    ? new Date(datos.facturadoMes.desde).toLocaleDateString("es-CO", {
+        timeZone: "UTC",
+        month: "long",
+        year: "numeric",
+      })
+    : "";
+
+  return (
+    <PanelColapsable
+      className="mt-4"
+      title="Pedidos pendientes de facturar"
+      description="Lo pedido que aún no se factura, frente a lo ya facturado. Valores sin IVA."
+      actions={
+        resumen ? (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+            {money(resumen.valorPendiente)}
+          </span>
+        ) : undefined
+      }
+    >
+      {loading && !datos && <p className="text-xs text-slate-500">Cargando pedidos...</p>}
+      {!loading && error && (
+        <p className="text-xs text-red-600">
+          {error}{" "}
+          <button type="button" className="font-semibold underline" onClick={refresh}>
+            Reintentar
+          </button>
+        </p>
+      )}
+      {datos && !datos.disponible && (
+        <p className="text-xs text-slate-500">{datos.motivo ?? "No disponible."}</p>
+      )}
+
+      {datos?.disponible && resumen && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                Pendiente por facturar
+              </p>
+              <p className="num mt-1 text-lg font-bold text-slate-900">
+                {money(resumen.valorPendiente)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {resumen.pedidos} {resumen.pedidos === 1 ? "pedido" : "pedidos"} ·{" "}
+                {resumen.clientes} {resumen.clientes === 1 ? "cliente" : "clientes"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                Ya facturado de estos pedidos
+              </p>
+              <p className="num mt-1 text-lg font-bold text-slate-900">
+                {money(resumen.valorFacturado)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {resumen.porcentajeFacturado.toFixed(1).replace(".", ",")}% de{" "}
+                {money(resumen.valorPedido)} pedidos
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                Facturado en el mes
+              </p>
+              <p className="num mt-1 text-lg font-bold text-slate-900">
+                {money(datos.facturadoMes?.neto ?? 0)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {datos.facturadoMes?.documentos ?? 0} facturas · {mesFacturado}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="inline-flex rounded-md border border-slate-300 p-0.5 text-xs">
+              {(
+                [
+                  ["pedido", "Por pedido"],
+                  ["cliente", "Por cliente"],
+                ] as const
+              ).map(([clave, etiqueta]) => (
+                <button
+                  key={clave}
+                  type="button"
+                  aria-pressed={vista === clave}
+                  onClick={() => setVista(clave)}
+                  className={cn(
+                    "rounded px-3 py-1 font-semibold",
+                    vista === clave
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-slate-100",
+                  )}
+                >
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+            <Input
+              value={filtro}
+              onChange={(e) => setFiltro(e.target.value)}
+              className="h-8 w-64 text-xs"
+              placeholder="Buscar cliente, NIT, vendedor o pedido"
+              aria-label="Buscar pedidos pendientes"
+            />
+          </div>
+
+          {pedidos.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              {filtro.trim()
+                ? "Ningún pedido coincide con la búsqueda."
+                : "No hay pedidos pendientes de facturar."}
+            </p>
+          ) : (
+            <div className="max-h-96 overflow-auto rounded-md border border-slate-200">
+              {vista === "pedido" ? (
+                <Table>
+                  <TableHeader className="sticky top-0 bg-slate-100">
+                    <TableRow className="hover:bg-slate-100">
+                      <TableHead className={cabeceraPend}>Pedido</TableHead>
+                      <TableHead className={cabeceraPend}>Fecha</TableHead>
+                      <TableHead className={cabeceraPend}>Cliente</TableHead>
+                      <TableHead className={cabeceraPend}>Vendedor</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Valor pedido</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Facturado</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Pendiente</TableHead>
+                      <TableHead className={cabeceraPend}>Avance</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Días</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-xs text-slate-800">
+                    {pedidos.map((p) => (
+                      <TableRow key={p.pedidoRowId}>
+                        <TableCell className="px-3 py-2 font-mono font-semibold">
+                          {p.consecutivo ?? "—"}
+                        </TableCell>
+                        <TableCell className="px-3 py-2 whitespace-nowrap">
+                          {fechaCorta(p.fecha)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2">
+                          <div className="max-w-[220px] truncate font-semibold">
+                            {p.clienteNombre ?? "Sin cliente"}
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-3 py-2">
+                          <div className="max-w-[160px] truncate">{p.vendedorNombre ?? "—"}</div>
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right">
+                          {money(p.valorPedido)}
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right">
+                          {money(p.valorFacturado)}
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right font-bold text-slate-900">
+                          {money(p.valorPendiente)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2">
+                          <AvanceFacturado porcentaje={p.porcentajeFacturado} />
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right">{p.diasAbierto}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <Table>
+                  <TableHeader className="sticky top-0 bg-slate-100">
+                    <TableRow className="hover:bg-slate-100">
+                      <TableHead className={cabeceraPend}>Cliente</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Pedidos</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Valor pedidos</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Facturado</TableHead>
+                      <TableHead className={`${cabeceraPend} text-right`}>Pendiente</TableHead>
+                      <TableHead className={cabeceraPend}>Avance</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-xs text-slate-800">
+                    {clientes.map((c) => (
+                      <TableRow key={c.clave}>
+                        <TableCell className="px-3 py-2">
+                          <div className="max-w-[260px] truncate font-semibold">
+                            {c.clienteNombre ?? "Sin cliente"}
+                          </div>
+                          {c.clienteNit && (
+                            <div className="font-mono text-[11px] text-slate-500">
+                              {c.clienteNit}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right">{c.pedidos}</TableCell>
+                        <TableCell className="num px-3 py-2 text-right">
+                          {money(c.valorPedido)}
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right">
+                          {money(c.valorFacturado)}
+                        </TableCell>
+                        <TableCell className="num px-3 py-2 text-right font-bold text-slate-900">
+                          {money(c.valorPendiente)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2">
+                          <AvanceFacturado porcentaje={c.porcentajeFacturado} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </PanelColapsable>
+  );
+}
+
 function Ventas() {
   const { user } = useSession();
   const { centro, loading } = useCentroComercial();
@@ -451,6 +1040,8 @@ function Ventas() {
       description="Centro Operativo Comercial — qué puedo vender, qué no puedo comprometer y qué cliente requiere atención hoy"
     >
       <PanelDisponibilidad key={user?.tenantId ?? "sin-empresa"} />
+      <PanelLotesProducto key={`lotes-${user?.tenantId ?? "sin-empresa"}`} />
+      <PanelPedidosPendientes key={`pendientes-${user?.tenantId ?? "sin-empresa"}`} />
 
       {loading && <p className="mt-4 text-xs text-slate-500">Cargando...</p>}
 

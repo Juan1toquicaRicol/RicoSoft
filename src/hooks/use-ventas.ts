@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchAuth } from "@/lib/session";
+import type { DetalleFacturaSiesa } from "@/hooks/use-creditos";
 
 export type EstadoDisponibilidadComercial =
   "disponible" | "requiere_produccion" | "requiere_produccion_y_compra" | "requiere_compra_directa";
@@ -262,4 +263,253 @@ export function useContextoProducto() {
   }, []);
 
   return { consultar, loading };
+}
+
+/** Lote facturado de un producto en un rango (líneas de factura de venta). */
+export interface LoteProducto {
+  /** null = la línea no trae lote en Siesa. */
+  lote: string | null;
+  cantidad: number;
+  documentos: number;
+  clientes: number;
+  primeraFecha: string | null;
+  ultimaFecha: string | null;
+}
+
+export interface RespuestaLotesProducto {
+  disponible: boolean;
+  motivo?: string;
+  itemRowId?: number;
+  facturado?: LoteProducto[];
+}
+
+export interface DocumentoLoteProducto {
+  docRowId: number;
+  /** "FVE FV-32413"; null si Siesa no trae el consecutivo. */
+  numero: string | null;
+  fecha: string;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  cantidad: number;
+}
+
+export interface RespuestaDocumentosLote {
+  disponible: boolean;
+  motivo?: string;
+  documentos?: DocumentoLoteProducto[];
+}
+
+/** Lotes de un producto en un rango de fechas (ambas fechas inclusivas, YYYY-MM-DD). */
+export function useLotesProducto() {
+  const [loading, setLoading] = useState(false);
+
+  const consultar = useCallback(
+    async (itemRowId: number, desde: string, hasta: string): Promise<RespuestaLotesProducto> => {
+      setLoading(true);
+      try {
+        const qs = new URLSearchParams({ desde, hasta });
+        return await fetchAuth(`/ventas/productos/${itemRowId}/lotes?${qs.toString()}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  return { consultar, loading };
+}
+
+/** Facturas que salieron de un lote concreto (lote "" = líneas sin lote). */
+export function useDocumentosLoteProducto() {
+  const [loading, setLoading] = useState(false);
+
+  const consultar = useCallback(
+    async (
+      itemRowId: number,
+      lote: string | null,
+      desde: string,
+      hasta: string,
+    ): Promise<RespuestaDocumentosLote> => {
+      setLoading(true);
+      try {
+        const qs = new URLSearchParams({ desde, hasta, lote: lote ?? "" });
+        return await fetchAuth(`/ventas/productos/${itemRowId}/lotes/documentos?${qs.toString()}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  return { consultar, loading };
+}
+
+/** Factura de venta con sus líneas (y lote), más número y cliente. */
+export type DetalleFacturaVenta = DetalleFacturaSiesa & {
+  numero?: string | null;
+  clienteNombre?: string | null;
+  clienteNit?: string | null;
+};
+
+/** Detalle de una factura de venta por su id interno de Siesa; se consulta al abrirla. */
+export function useDetalleFacturaVenta(docRowId: number | null) {
+  const [detalle, setDetalle] = useState<DetalleFacturaVenta | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (docRowId === null) {
+      setDetalle(null);
+      return;
+    }
+    let cancelado = false;
+    setDetalle(null);
+    setLoading(true);
+    fetchAuth(`/ventas/facturas/${docRowId}`)
+      .then((data) => !cancelado && setDetalle(data))
+      .catch(
+        () =>
+          !cancelado &&
+          setDetalle({ disponible: false, motivo: "No se pudo leer el detalle de la factura." }),
+      )
+      .finally(() => !cancelado && setLoading(false));
+    return () => {
+      cancelado = true;
+    };
+  }, [docRowId]);
+
+  return { detalle, loading };
+}
+
+/** Pedido de venta con saldo por facturar; valores en pesos, SIN IVA (misma base que Analítica). */
+export interface PedidoPendienteFacturar {
+  pedidoRowId: number;
+  /** Consecutivo del PDV en UnoEE (el número del pedido). */
+  consecutivo: number | null;
+  /** ISO a medianoche UTC. */
+  fecha: string;
+  clienteRowId: number | null;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  vendedorNombre: string | null;
+  valorPedido: number;
+  valorFacturado: number;
+  valorPendiente: number;
+  /** 0-100. */
+  porcentajeFacturado: number;
+  diasAbierto: number;
+}
+
+export interface ResumenPedidosPendientes {
+  pedidos: number;
+  clientes: number;
+  valorPedido: number;
+  valorFacturado: number;
+  valorPendiente: number;
+  porcentajeFacturado: number;
+}
+
+export interface RespuestaPedidosPendientes {
+  disponible: boolean;
+  motivo?: string;
+  resumen?: ResumenPedidosPendientes;
+  pedidos?: PedidoPendienteFacturar[];
+  /** Facturado (sin IVA) en el mes calendario actual, para comparar con lo pendiente. */
+  facturadoMes?: { neto: number; documentos: number; desde: string };
+}
+
+/** Pedidos pendientes de facturar frente a lo ya facturado (Siesa, solo lectura). */
+export function usePedidosPendientesFacturar() {
+  const [datos, setDatos] = useState<RespuestaPedidosPendientes | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setDatos(await fetchAuth("/ventas/pedidos-pendientes-facturar"));
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "No se pudieron cargar los pedidos pendientes.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { datos, loading, error, refresh };
+}
+
+/** Factura de venta de la bandeja (Siesa). Valores en pesos, SIN IVA. */
+export interface FacturaVenta {
+  /** Id interno de Siesa; abre su detalle (GET /ventas/facturas/:id). */
+  id: number;
+  /** "FVE 25343"; null si Siesa no trae el consecutivo. */
+  numero: string | null;
+  /** ISO a medianoche UTC. */
+  fecha: string;
+  bruto: number;
+  dscto: number;
+  /** bruto − descuento. */
+  neto: number;
+  clienteRowId: number | null;
+  clienteNombre: string | null;
+  clienteNit: string | null;
+  vendedorRowId: number | null;
+  vendedorNombre: string | null;
+}
+
+/** Bandeja paginada de facturas de venta (Gestión Comercial > Facturas). */
+export function useFacturasVenta(params: {
+  search?: string;
+  /** Parámetros de filtros avanzados ya limpios (ver lib/filtros-facturas.ts). */
+  filtros?: Record<string, string>;
+  page: number;
+  pageSize: number;
+}) {
+  const [items, setItems] = useState<FacturaVenta[]>([]);
+  const [total, setTotal] = useState(0);
+  const [motivo, setMotivo] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const { search, page, pageSize } = params;
+  // Clave estable: el objeto de filtros se recrea en cada render.
+  const filtrosClave = JSON.stringify(params.filtros ?? {});
+
+  useEffect(() => {
+    let cancelado = false;
+    setLoading(true);
+    setError("");
+    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search) qs.set("search", search);
+    for (const [clave, valor] of Object.entries(
+      JSON.parse(filtrosClave) as Record<string, string>,
+    )) {
+      qs.set(clave, valor);
+    }
+    fetchAuth(`/ventas/facturas?${qs.toString()}`)
+      .then((data) => {
+        if (cancelado) return;
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setMotivo(data.disponible === false ? (data.motivo ?? "No disponible.") : null);
+      })
+      .catch((err: unknown) => {
+        if (cancelado) return;
+        setItems([]);
+        setTotal(0);
+        setError(err instanceof Error ? err.message : "No fue posible cargar las facturas.");
+      })
+      .finally(() => !cancelado && setLoading(false));
+    return () => {
+      cancelado = true;
+    };
+  }, [search, filtrosClave, page, pageSize]);
+
+  return { items, total, motivo, loading, error };
 }

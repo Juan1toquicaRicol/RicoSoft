@@ -172,7 +172,10 @@ export interface VentaVendedor {
 }
 
 export interface VentaDeHoyConHora {
+  /** Id interno de la factura en Siesa; abre su detalle (GET /ventas/facturas/:id). */
   id: number;
+  /** "FVE 25343"; null si Siesa no trae el consecutivo. */
+  numero: string | null;
   /** ISO string — momento real de creación del documento en Siesa (fecha + hora, UTC). */
   hora: string;
   vendedorRowId: number | null;

@@ -1,4 +1,7 @@
+import { Eye } from "lucide-react";
+
 import { EstadoBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -32,13 +35,16 @@ function numeroDocumento(d: DocumentoCarteraSiesa) {
 export function TablaDocumentosCartera({
   documentos,
   className,
+  onVerDetalle,
 }: {
   documentos: DocumentoCarteraSiesa[];
   className?: string;
+  /** Si se da, cada documento muestra un botón para revisar su detalle (líneas). */
+  onVerDetalle?: (documento: DocumentoCarteraSiesa) => void;
 }) {
   // La cuota solo se muestra si algún documento realmente está en cuotas.
   const mostrarCuota = documentos.some((d) => (d.nroCuota ?? 0) > 1);
-  const columnas = mostrarCuota ? 8 : 7;
+  const columnas = (mostrarCuota ? 8 : 7) + (onVerDetalle ? 1 : 0);
 
   return (
     <div className={cn("overflow-auto rounded-md border border-slate-200 bg-white", className)}>
@@ -71,6 +77,11 @@ export function TablaDocumentosCartera({
             <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
               Estado
             </TableHead>
+            {onVerDetalle && (
+              <TableHead className="px-3 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                Detalle
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody className="text-xs text-slate-800">
@@ -108,6 +119,18 @@ export function TablaDocumentosCartera({
                 <TableCell className="px-3 py-2">
                   <EstadoBadge estado={d.estado} />
                 </TableCell>
+                {onVerDetalle && (
+                  <TableCell className="px-3 py-2 text-right">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="h-6 gap-1 text-[10px] font-bold"
+                      onClick={() => onVerDetalle(d)}
+                    >
+                      <Eye className="h-3 w-3" /> Ver
+                    </Button>
+                  </TableCell>
+                )}
               </TableRow>
             ))
           )}

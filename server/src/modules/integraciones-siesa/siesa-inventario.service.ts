@@ -1,5 +1,6 @@
 import { getSiesaPool } from "../../config/siesa";
 import {
+  aprobadoDesdeSiesa,
   determinarEstadoPedidoVentaSiesa,
   type EstadoPedidoVentaSiesa,
 } from "../../lib/pedidos-venta-siesa";
@@ -531,7 +532,7 @@ export async function leerPedidosComprometidosSiesa(
     indRemisionado: r.indRemisionado,
     indFacturado: r.indFacturado,
     estado: determinarEstadoPedidoVentaSiesa({
-      indUltEstadoAprobado: r.indUltEstadoAprobado,
+      indUltEstadoAprobado: aprobadoDesdeSiesa(r.indUltEstadoAprobado),
       indBackorderDocto: r.indBackorderDocto,
       indBackorderLinea: r.indBackorderLinea,
       indRetenidoMargen: r.indRetenidoMargen,

@@ -133,6 +133,14 @@ vi.mock("../../config/siesa", () => ({
   getSiesaPool: (...args: unknown[]) => getSiesaPoolMock(...args),
 }));
 
+// La ingesta automática de pedidos (al abrir la bandeja) también consulta Siesa: aquí se
+// neutraliza para que el conteo de consultas y los rechazos simulados sean los del endpoint
+// bajo prueba. Su comportamiento se prueba en pedidos-siesa.service.test.ts.
+vi.mock("./pedidos-siesa.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pedidos-siesa.service")>()),
+  sincronizarPedidosSiesaAutomatico: vi.fn(async () => undefined),
+}));
+
 import { createApp } from "../../app";
 import { prisma } from "../../config/prisma";
 
@@ -473,7 +481,7 @@ describe.skipIf(!RUN)("GET /comercial/pedidos/:id/compromiso-inventario", () => 
       expect(res.body.encontradoEnSiesa).toBe(true);
       expect(res.body.cabecera).toMatchObject({
         consecutivo: "PDV-00055444",
-        estado: "Comprometido",
+        estado: "Cantidad Comprometida",
         valorTotal: 8000,
         descuentos: 100,
         impuestos: 570,
@@ -562,7 +570,7 @@ describe.skipIf(!RUN)("GET /comercial/pedidos/:id/compromiso-inventario", () => 
             : i.compromiso.siesa?.estadoUnoee,
         )
         .sort();
-      expect(etiquetas).toEqual(["Comprometido", "No comprometido", "SIN_VINCULO"]);
+      expect(etiquetas).toEqual(["Cantidad Comprometida", "Pedido Creado", "SIN_VINCULO"]);
     });
 
     it("sin incluirCompromiso no consulta Siesa; con Siesa caído la bandeja responde 200 y compromisoDisponible=false", async () => {

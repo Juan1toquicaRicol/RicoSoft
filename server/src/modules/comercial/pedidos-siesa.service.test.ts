@@ -28,9 +28,13 @@ vi.mock("../../lib/siesa-tenant", () => ({ resolverCiaSiesa: mocks.resolverCia }
 import { Prisma } from "@prisma/client";
 import { SiesaCiaNoConfiguradaError } from "./cotizaciones-siesa.service";
 import {
+  DIAS_SINCRONIZACION_AUTOMATICA,
+  INTERVALO_SINCRONIZACION_AUTOMATICA_MS,
   formatearConsecutivoPdvSiesa,
   leerPedidosSiesa,
+  reiniciarSincronizacionAutomatica,
   sincronizarPedidosSiesa,
+  sincronizarPedidosSiesaAutomatico,
 } from "./pedidos-siesa.service";
 
 const encabezado = (erpRowId: number, consec: number) => ({
@@ -65,6 +69,7 @@ const actor = { id: "user-1", nombre: "Ana Comercial" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  reiniciarSincronizacionAutomatica();
   mocks.resolverCia.mockResolvedValue(7);
   mocks.pedidoFindMany.mockResolvedValue([]);
   mocks.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mocks.tx));
@@ -203,6 +208,10 @@ describe("sincronizarPedidosSiesa", () => {
       entidadTipo: "PedidoComercial",
       entidadId: "nuevo-id",
     });
+    // Sin el consecutivo interno PC-xxxxx ni "desde Siesa": se dice que viene del CRM.
+    const detalle = mocks.tx.auditoria.create.mock.calls[0][0].data.detalle as string;
+    expect(detalle).toContain("desde el CRM");
+    expect(detalle).not.toMatch(/PC-|Siesa/);
     expect(r).toMatchObject({ modo: "GUARDADO", total: 1, creados: 1, omitidos: 0 });
     expect(r.errores).toEqual([]);
   });
@@ -252,5 +261,68 @@ describe("sincronizarPedidosSiesa", () => {
     expect(r.errores).toEqual([
       { erpRowId: 100, consecutivo: "PDV-1", motivo: "No fue posible guardar este pedido." },
     ]);
+  });
+});
+
+describe("sincronizarPedidosSiesaAutomatico", () => {
+  const ahora = new Date("2026-12-04T12:00:00Z");
+
+  it("crea los pedidos nuevos de los últimos días, con la compañía y el tenant de la sesión", async () => {
+    mocks.query
+      .mockResolvedValueOnce({ recordset: [encabezado(100, 1)] })
+      .mockResolvedValueOnce({ recordset: [linea(100, 1)] });
+
+    await sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora);
+
+    expect(mocks.resolverCia).toHaveBeenCalledWith("tenant-1");
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+    const desde = mocks.input.mock.calls.find((c) => c[0] === "desde")?.[1] as Date;
+    const dias = Math.round((ahora.getTime() - desde.getTime()) / 86_400_000);
+    expect(dias).toBe(DIAS_SINCRONIZACION_AUTOMATICA);
+  });
+
+  it("no repite dentro del intervalo, pero sí después", async () => {
+    mocks.query.mockResolvedValue({ recordset: [] });
+    await sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora);
+    await sincronizarPedidosSiesaAutomatico("tenant-1", actor, new Date(ahora.getTime() + 1000));
+    expect(mocks.resolverCia).toHaveBeenCalledTimes(1);
+
+    await sincronizarPedidosSiesaAutomatico(
+      "tenant-1",
+      actor,
+      new Date(ahora.getTime() + INTERVALO_SINCRONIZACION_AUTOMATICA_MS + 1),
+    );
+    expect(mocks.resolverCia).toHaveBeenCalledTimes(2);
+  });
+
+  it("el intervalo es por tenant", async () => {
+    mocks.query.mockResolvedValue({ recordset: [] });
+    await sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora);
+    await sincronizarPedidosSiesaAutomatico("tenant-2", actor, ahora);
+    expect(mocks.resolverCia).toHaveBeenCalledTimes(2);
+    expect(mocks.resolverCia).toHaveBeenLastCalledWith("tenant-2");
+  });
+
+  it("llamadas simultáneas comparten UNA ejecución", async () => {
+    mocks.query.mockResolvedValue({ recordset: [] });
+    await Promise.all([
+      sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora),
+      sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora),
+    ]);
+    expect(mocks.resolverCia).toHaveBeenCalledTimes(1);
+  });
+
+  it("nunca lanza: tenant sin compañía Siesa o Siesa caído", async () => {
+    mocks.resolverCia.mockResolvedValueOnce(null);
+    await expect(
+      sincronizarPedidosSiesaAutomatico("tenant-sin-cia", actor, ahora),
+    ).resolves.toBeUndefined();
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.query.mockRejectedValueOnce(new Error("Siesa caído"));
+    await expect(
+      sincronizarPedidosSiesaAutomatico("tenant-1", actor, ahora),
+    ).resolves.toBeUndefined();
+    error.mockRestore();
   });
 });

@@ -46,6 +46,32 @@ describe("construirWhereHistorico", () => {
     expect(where).not.toMatch(/= 9\b/);
   });
 
+  it("buscarPorNumero agrega el consecutivo (t350) a la búsqueda; sin él, la búsqueda no cambia", () => {
+    const con = construirWhereHistorico({ ...base, search: "56668", buscarPorNumero: true });
+    expect(con).toContain("CAST(d.f350_consec_docto AS VARCHAR(20)) LIKE @search");
+    const sin = construirWhereHistorico({ ...base, search: "56668" });
+    expect(sin).not.toContain("f350_consec_docto");
+  });
+
+  it("filtros de la bandeja de facturas (cliente, vendedor, valor) siempre parametrizados", () => {
+    const where = construirWhereHistorico({
+      ...base,
+      cliente: "colplast",
+      vendedor: "ana",
+      valorMin: 1000,
+      valorMax: 99999,
+    });
+    expect(where).toContain("(tc.f200_razon_social LIKE @cliente OR tc.f200_nit LIKE @cliente)");
+    expect(where).toContain("tv.f200_razon_social LIKE @vendedor");
+    expect(where).toContain("(f.f461_vlr_bruto - f.f461_vlr_dscto) >= @valorMin");
+    expect(where).toContain("(f.f461_vlr_bruto - f.f461_vlr_dscto) <= @valorMax");
+    for (const valor of ["colplast", "ana", "1000", "99999"]) expect(where).not.toContain(valor);
+  });
+
+  it('valorMin 0 también filtra (cero no es "sin filtro")', () => {
+    expect(construirWhereHistorico({ ...base, valorMin: 0 })).toContain("@valorMin");
+  });
+
   it("combina todos los filtros a la vez con AND, sin perder ninguno", () => {
     const where = construirWhereHistorico({
       ...base,

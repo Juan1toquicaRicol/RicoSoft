@@ -123,6 +123,13 @@ export const asignarErpPedidoSchema = z.object({
   erpRowId: z.coerce.number().int().positive("erpRowId debe ser un entero positivo."),
 });
 
+/** Sugerencias de los filtros de texto de la bandeja (cliente / vendedor). */
+export const sugerenciasDocumentosSchema = z.object({
+  campo: z.enum(["cliente", "vendedor"]),
+  tipo: z.enum(["todos", "proforma", "pedido"]).optional().default("todos"),
+  q: z.string().trim().min(1).max(100),
+});
+
 export const listarDocumentosSchema = z.object({
   tipo: z.enum(["todos", "cotizacion", "proforma", "pedido"]).optional().default("todos"),
   estado: z.string().trim().max(20).optional(),
@@ -131,6 +138,14 @@ export const listarDocumentosSchema = z.object({
   desde: z.coerce.date().optional(),
   hasta: z.coerce.date().optional(),
   search: z.string().trim().max(100).optional(),
+  // Filtros avanzados de la bandeja (ver "Filtros" en Gestión Comercial).
+  cliente: z.string().trim().max(100).optional(),
+  /** Solo pedidos: estado tal como lo muestra la bandeja (UnoEE / "Pendiente de envío a ERP"…). */
+  estadoPedido: z.string().trim().max(60).optional(),
+  /** Solo pedidos: número de la proforma de origen. */
+  proformaNumero: z.coerce.number().int().positive().optional(),
+  valorMin: z.coerce.number().min(0).optional(),
+  valorMax: z.coerce.number().min(0).optional(),
   // Solo aplica a pedidos: enriquece cada pedido de la página con su estado
   // en Siesa (UNA consulta en lote). Nunca acepta ciaId/tenantId.
   incluirCompromiso: z

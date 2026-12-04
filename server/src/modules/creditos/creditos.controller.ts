@@ -2,8 +2,15 @@ import { Response } from "express";
 import { prisma } from "../../config/prisma";
 import { CreditoCliente, Prisma } from "@prisma/client";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
-import { leerSaldosAbiertosSiesa } from "../integraciones-siesa/siesa-financiero.service";
+import {
+  leerSaldosAbiertosSiesa,
+  leerDetalleFacturaCliente,
+} from "../integraciones-siesa/siesa-financiero.service";
 import { leerIndicadorCreditoSiesa } from "../integraciones-siesa/siesa-credito.service";
+import {
+  leerClienteSiesa,
+  leerPedidosPendientesCliente,
+} from "../integraciones-siesa/siesa-clientes.service";
 import {
   clasificarMonto,
   calcularResumenCartera,
@@ -201,6 +208,8 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
     interface ClienteAgregado {
       cliente: string;
       nit: string | null;
+      /** Tercero Siesa (f200_rowid): permite abrir el detalle de cartera del cliente. */
+      clienteRowId: number | null;
       saldo: number;
       vencido: number;
       porVencer: number;
@@ -219,6 +228,7 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
         porCliente.set(clave, {
           cliente: s.terceroNombre || "Sin nombre",
           nit: s.terceroNit,
+          clienteRowId: s.terceroRowId ?? null,
           saldo: s.saldo,
           vencido: c.vencido,
           porVencer: c.porVencer,
@@ -262,6 +272,7 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
     const items = pagina.map((c) => ({
       cliente: c.cliente,
       nit: c.nit,
+      clienteRowId: c.clienteRowId,
       saldo: c.saldo,
       vencido: c.vencido,
       porVencer: c.porVencer,
@@ -584,6 +595,116 @@ export const obtenerCarteraCliente = async (req: AuthenticatedRequest, res: Resp
       items: [],
       resumen: RESUMEN_VACIO,
     });
+  }
+};
+
+/**
+ * Estado de cuenta/cupo de UN cliente (Siesa, solo lectura): lo mismo que el análisis de
+ * cliente del CRM. Cupo total = t201.f201_cupo_credito; cartera = saldos abiertos (t353);
+ * pedidos = PDV aún no facturados (leerPedidosPendientesCliente); cupo disponible = cupo
+ * total − cartera − pedidos. Verificado contra el CRM con RIMOPLASTICAS (200.000.000 −
+ * 151.358.456 − 136.582.250 = −87.940.706) y JPLAST. Puede ser negativo si excede el cupo.
+ * NO VERIFICADO: remisiones sin facturar, POS y cheques (en los casos probados eran $0).
+ * Incluye los documentos abiertos para el estado de cuenta descargable. La compañía Siesa
+ * sale del tenant autenticado; el cliente solo se resuelve dentro de ella.
+ */
+export const obtenerCupoCliente = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const clienteRowId = Number.parseInt(String(req.params.clienteRowId), 10);
+    if (!Number.isInteger(clienteRowId)) {
+      return res.status(400).json({ message: "clienteRowId inválido." });
+    }
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user!.tenantId },
+      select: { siesaCiaId: true },
+    });
+    if (!tenant?.siesaCiaId) {
+      return res.json({
+        disponible: false,
+        motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+      });
+    }
+    const cliente = await leerClienteSiesa(tenant.siesaCiaId, clienteRowId);
+    if (!cliente) {
+      return res.json({ disponible: false, motivo: "El cliente no existe en Siesa." });
+    }
+    const [saldosLeidos, pedidos] = await Promise.all([
+      leerSaldosAbiertosSiesa(tenant.siesaCiaId, clienteRowId),
+      leerPedidosPendientesCliente(tenant.siesaCiaId, clienteRowId),
+    ]);
+    const saldosCliente = saldosLeidos.filter(
+      (s) => s.terceroRowId === clienteRowId && s.saldo > 0,
+    );
+    const carteraTotal = saldosCliente.reduce((acc, s) => acc + s.saldo, 0);
+    const carteraVencida = saldosCliente.reduce(
+      (acc, s) => acc + clasificarMonto(s.saldo, s.vence, null).vencido,
+      0,
+    );
+    return res.json({
+      disponible: true,
+      nombre: cliente.razonSocial,
+      nit: cliente.nit,
+      cupoCredito: cliente.cupoCredito,
+      carteraTotal,
+      carteraVencida,
+      carteraDocumentos: saldosCliente.length,
+      pedidosPendientes: pedidos,
+      cupoDisponible: cliente.cupoCredito - carteraTotal - pedidos.valor,
+      bloqueadoCupo: cliente.bloqueadoCupo,
+      bloqueadoMora: cliente.bloqueadoMora,
+      bloqueadoEstado: cliente.bloqueadoEstado,
+      documentos: construirDocumentosCartera(saldosCliente),
+    });
+  } catch (error) {
+    console.error("Error leyendo el estado de cuenta del cliente en Siesa:", error);
+    return res.status(500).json({ message: "No se pudo leer el estado de cuenta del cliente." });
+  }
+};
+
+/**
+ * Detalle (líneas) de una factura abierta de UN cliente: GET
+ * /creditos/clientes/:clienteRowId/documentos/detalle?tipo=FVE&prefijo=&consecutivo=32413.
+ * La compañía Siesa sale del tenant autenticado y la factura debe ser del cliente indicado.
+ */
+export const obtenerDetalleDocumentoCliente = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const clienteRowId = Number.parseInt(String(req.params.clienteRowId), 10);
+    const consecutivo = Number.parseInt(String(req.query.consecutivo ?? ""), 10);
+    const tipo = typeof req.query.tipo === "string" ? req.query.tipo.trim() : "";
+    const prefijo = typeof req.query.prefijo === "string" ? req.query.prefijo.trim() : "";
+    if (!Number.isInteger(clienteRowId) || !Number.isInteger(consecutivo) || !tipo) {
+      return res
+        .status(400)
+        .json({ message: "Cliente, tipo y consecutivo del documento son obligatorios." });
+    }
+    if (tipo.length > 10 || prefijo.length > 10) {
+      return res.status(400).json({ message: "Tipo o prefijo de documento inválido." });
+    }
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user!.tenantId },
+      select: { siesaCiaId: true },
+    });
+    if (!tenant?.siesaCiaId) {
+      return res.json({
+        disponible: false,
+        motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+      });
+    }
+    const detalle = await leerDetalleFacturaCliente(tenant.siesaCiaId, clienteRowId, {
+      tipoDocto: tipo,
+      prefijo,
+      consecutivo,
+    });
+    if (!detalle) {
+      return res.json({
+        disponible: false,
+        motivo: "Este documento no es una factura de venta; no tiene detalle de líneas.",
+      });
+    }
+    return res.json({ disponible: true, ...detalle });
+  } catch (error) {
+    console.error("Error leyendo el detalle de la factura en Siesa:", error);
+    return res.status(500).json({ message: "No se pudo leer el detalle de la factura." });
   }
 };
 

@@ -87,32 +87,27 @@ beforeEach(() => {
 });
 
 describe("etiquetas de estado UnoEE", () => {
-  it("Aprobado/En proceso: Comprometido (> 0) o No comprometido (0); el resto se conserva", () => {
-    expect(etiquetaEstadoUnoee("Aprobado", 3)).toBe("Comprometido");
-    expect(etiquetaEstadoUnoee("En proceso", 0)).toBe("No comprometido");
+  it("Aprobado/En proceso: Cantidad comprometida (> 0) o No comprometido (0); el resto se conserva", () => {
+    expect(etiquetaEstadoUnoee("Aprobado", 3)).toBe("Cantidad Comprometida");
+    expect(etiquetaEstadoUnoee("En proceso", 0)).toBe("Pedido Creado");
     expect(etiquetaEstadoUnoee("Retenido", 3)).toBe("Retenido");
-    expect(etiquetaEstadoUnoee("Remisionado/Facturado completo", 0)).toBe(
-      "Remisionado/Facturado completo",
-    );
+    expect(etiquetaEstadoUnoee("Backorder", 0)).toBe("Backorder");
+    expect(etiquetaEstadoUnoee("Pendiente de aprobación", 0)).toBe("Pendiente de aprobación");
   });
 
-  it("remisionado por completo y sin facturar -> 'Remisionado completo'; parcial se conserva", () => {
+  it("despacho: Remisionado parcialmente / Remisionado / Facturado parcialmente / Facturado", () => {
     const parcial = "Parcialmente remisionado" as const;
-    expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 200, remisionada: 200 })).toBe(
-      "Remisionado completo",
-    );
+    expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 200, remisionada: 200 })).toBe("Remisionado");
     expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 200, remisionada: 120 })).toBe(
-      "Parcialmente remisionado",
+      "Remisionado Parcialmente",
     );
     // sin cantidades (o pedida 0) no se afirma que esté completo
-    expect(etiquetaEstadoUnoee(parcial, 0)).toBe("Parcialmente remisionado");
+    expect(etiquetaEstadoUnoee(parcial, 0)).toBe("Remisionado Parcialmente");
     expect(etiquetaEstadoUnoee(parcial, 0, { pedida: 0, remisionada: 0 })).toBe(
-      "Parcialmente remisionado",
+      "Remisionado Parcialmente",
     );
-    // facturado completo manda sobre remisionado completo
-    expect(
-      etiquetaEstadoUnoee("Remisionado/Facturado completo", 0, { pedida: 5, remisionada: 5 }),
-    ).toBe("Remisionado/Facturado completo");
+    expect(etiquetaEstadoUnoee("Parcialmente facturado", 0)).toBe("Facturado Parcialmente");
+    expect(etiquetaEstadoUnoee("Remisionado/Facturado completo", 0)).toBe("Facturado");
   });
 
   it("estado de ítem: precedencia facturado > remisionado > backorder > comprometido", () => {
@@ -189,10 +184,13 @@ describe("obtenerEstadoPedidoUnoee", () => {
     expect(dto?.encontradoEnSiesa).toBe(true);
     expect(dto?.cabecera).toEqual({
       consecutivo: "PDV-00055444",
-      estado: "Parcialmente remisionado", // remisionada 5 de 15: manda el flujo de remisión
+      estado: "Remisionado Parcialmente", // remisionada 5 de 15: manda el flujo de remisión
       valorTotal: 19850,
       descuentos: 150,
       impuestos: 3781,
+      motivosRetencion: [],
+      retenidoPor: null,
+      retenidoEl: null,
     });
     expect(dto?.items).toHaveLength(2);
     expect(dto?.items[0]).toEqual({

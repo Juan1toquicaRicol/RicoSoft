@@ -16,13 +16,18 @@ import {
   leerHistoricoComprasClienteSiesa,
   leerHistoricoVentasSiesa,
   contarHistoricoVentasSiesa,
+  leerLotesFacturadosItemSiesa,
+  leerDocumentosLoteFacturadoSiesa,
+  leerResumenVentaDiaSiesa,
 } from "../integraciones-siesa/siesa-ventas.service";
 import { leerClienteSiesa } from "../integraciones-siesa/siesa-clientes.service";
+import { leerDetalleFacturaPorId } from "../integraciones-siesa/siesa-financiero.service";
 import {
   contarPedidosClienteSiesa,
   leerPedidosClienteSiesa,
   leerLineasPedidoClienteSiesa,
   leerTrazabilidadPedidoClienteSiesa,
+  leerPedidosPendientesFacturarSiesa,
 } from "../integraciones-siesa/siesa-pedidos.service";
 import {
   contarRemisionesClienteSiesa,
@@ -30,12 +35,17 @@ import {
   leerLineasRemisionClienteSiesa,
 } from "../integraciones-siesa/siesa-remisiones.service";
 import { calcularClientesEnRiesgoSiesa } from "../../lib/ventas-siesa";
+import { resumirPedidosPendientesFacturar } from "../../lib/pedidos-pendientes-facturar";
 import { calcularDisponibilidadComercial } from "../../domain/ventas/disponibilidad";
 import { construirContextoPlaneacionSiesa } from "../inventario/inventario.controller";
 import {
   consultarDisponibilidadSchema,
   buscarProductosSchema,
   contextoProductoSchema,
+  lotesProductoSchema,
+  documentosLoteProductoSchema,
+  detalleFacturaVentaSchema,
+  listarFacturasVentaSchema,
   historicoClienteSchema,
   clienteResumenSchema,
   listarPedidosClienteSchema,
@@ -260,6 +270,228 @@ export const obtenerContextoProducto = async (req: AuthenticatedRequest, res: Re
     });
   } catch (error) {
     console.error("Error al calcular el contexto del producto desde Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
+/**
+ * Lotes de un producto en un rango de fechas — "¿de qué lote se están
+ * vendiendo?": lotes de las líneas de factura de venta (v470_ventas.v470_id_lote).
+ * Tenant y compañía Siesa salen de la sesión (resolverCiaSiesa), nunca del
+ * cliente. Solo lectura.
+ */
+export const obtenerLotesProducto = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = lotesProductoSchema.safeParse({ ...req.params, ...req.query });
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
+  if (!siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+
+  const { itemRowId, desde, hasta } = parseo.data;
+  // hasta llega inclusivo desde el cliente; la consulta usa fin exclusivo.
+  const filtros = {
+    ciaId: siesaCiaId,
+    itemRowId,
+    desde,
+    hasta: new Date(hasta.getTime() + 24 * 60 * 60 * 1000),
+  };
+
+  try {
+    const facturado = await leerLotesFacturadosItemSiesa(filtros);
+    return res.json({
+      disponible: true,
+      itemRowId,
+      desde: parseo.data.desde,
+      hasta: parseo.data.hasta,
+      facturado,
+    });
+  } catch (error) {
+    console.error("Error al consultar lotes de producto en Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
+/**
+ * Bandeja de facturas de venta de la compañía (Gestión Comercial > Facturas): todas, de la más
+ * reciente a la más antigua, con búsqueda (cliente, NIT, vendedor o número) y filtros por cliente,
+ * vendedor, fechas y valor neto (sin IVA). Paginada en SQL Server (OFFSET/FETCH): nunca trae el
+ * histórico completo. La compañía Siesa sale de la sesión. Solo lectura.
+ */
+export const listarFacturasVenta = async (req: AuthenticatedRequest, res: Response) => {
+  const parseo = listarFacturasVentaSchema.safeParse(req.query);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const { page, pageSize, search, cliente, vendedor, desde, hasta, valorMin, valorMax } =
+    parseo.data;
+
+  const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
+  if (!siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+      items: [],
+      page: 1,
+      pageSize,
+      total: 0,
+    });
+  }
+
+  const ahora = new Date();
+  const manana = new Date(
+    Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() + 1),
+  );
+  const filtros = {
+    ciaId: siesaCiaId,
+    desde: desde ?? new Date(Date.UTC(2000, 0, 1)),
+    // "hasta" llega inclusivo; la consulta usa fin exclusivo.
+    hasta: hasta ? new Date(hasta.getTime() + 24 * 60 * 60 * 1000) : manana,
+    search,
+    cliente,
+    vendedor,
+    valorMin,
+    valorMax,
+    buscarPorNumero: true,
+  };
+  try {
+    const [items, total] = await Promise.all([
+      leerHistoricoVentasSiesa(filtros, page, pageSize),
+      contarHistoricoVentasSiesa(filtros),
+    ]);
+    return res.json({ disponible: true, items, page, pageSize, total });
+  } catch (error) {
+    console.error("Error al listar las facturas de venta desde Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+      items: [],
+      page,
+      pageSize,
+      total: 0,
+    });
+  }
+};
+
+/**
+ * Detalle (líneas con lote) de una factura de venta, para abrirla desde el
+ * detalle de lotes. La compañía Siesa sale de la sesión; el id de factura se
+ * busca SOLO dentro de esa compañía. Solo lectura.
+ */
+export const obtenerDetalleFacturaVenta = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = detalleFacturaVentaSchema.safeParse(req.params);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
+  if (!siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+  try {
+    const detalle = await leerDetalleFacturaPorId(siesaCiaId, parseo.data.docRowId);
+    if (!detalle) {
+      return res.json({ disponible: false, motivo: "No se encontró la factura." });
+    }
+    return res.json({ disponible: true, ...detalle });
+  } catch (error) {
+    console.error("Error al leer el detalle de la factura en Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
+/**
+ * Pedidos de venta con saldo por facturar frente a lo ya facturado. Por pedido: valor, facturado,
+ * pendiente (sin IVA) y antigüedad; arriba, el resumen y lo facturado en el mes calendario actual
+ * (misma base que Analítica: bruto − descuentos, sin IVA). La compañía Siesa sale de la sesión.
+ * Solo lectura.
+ */
+export const obtenerPedidosPendientesFacturar = async (
+  req: AuthenticatedRequest,
+  res: Response,
+) => {
+  const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
+  if (!siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+
+  const ahora = new Date();
+  const inicioMes = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
+  const inicioMesSiguiente = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth() + 1, 1));
+
+  try {
+    const [filas, facturadoMes] = await Promise.all([
+      leerPedidosPendientesFacturarSiesa(siesaCiaId),
+      leerResumenVentaDiaSiesa(siesaCiaId, inicioMes, inicioMesSiguiente),
+    ]);
+    const { pedidos, resumen } = resumirPedidosPendientesFacturar(filas, ahora);
+    return res.json({
+      disponible: true,
+      resumen,
+      pedidos,
+      facturadoMes: {
+        neto: Math.round(facturadoMes.neto),
+        documentos: facturadoMes.documentos,
+        desde: inicioMes,
+      },
+    });
+  } catch (error) {
+    console.error("Error al leer los pedidos pendientes de facturar en Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
+/** Facturas que salieron de un lote concreto de un producto (expansión de una fila de lotes). */
+export const obtenerDocumentosLoteProducto = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = documentosLoteProductoSchema.safeParse({ ...req.params, ...req.query });
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
+  if (!siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+
+  const { itemRowId, desde, hasta, lote } = parseo.data;
+  try {
+    const documentos = await leerDocumentosLoteFacturadoSiesa({
+      ciaId: siesaCiaId,
+      itemRowId,
+      lote: lote.trim() === "" ? null : lote.trim(),
+      desde,
+      hasta: new Date(hasta.getTime() + 24 * 60 * 60 * 1000),
+    });
+    return res.json({ disponible: true, documentos });
+  } catch (error) {
+    console.error("Error al consultar documentos de lote en Siesa:", error);
     return res.json({
       disponible: false,
       motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",

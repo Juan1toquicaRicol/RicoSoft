@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronLeft,
@@ -6,15 +6,17 @@ import {
   ChevronUp,
   Cloud,
   DollarSign,
+  Download,
+  Eye,
   Wallet,
   AlertTriangle,
   Clock,
-  Users,
 } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { PanelConciliacion } from "@/components/creditos/conciliacion/panel-conciliacion";
+import { DetalleFacturaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { TablaDocumentosCartera } from "@/components/creditos/tabla-documentos-cartera";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EstadoBadge } from "@/components/ui/badge";
@@ -36,16 +38,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCarteraSiesa } from "@/hooks/use-creditos";
+import { useCarteraSiesa, useCupoCliente, type DocumentoCarteraSiesa } from "@/hooks/use-creditos";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { money } from "@/lib/data";
+import {
+  PARAMETROS_ESTADO_CUENTA,
+  SELECCION_COMPLETA,
+  descargarEstadoCuentaPdf,
+  type SeleccionEstadoCuenta,
+} from "@/lib/estado-cuenta";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 const OPCIONES_ESTADO_SIESA = ["Todos", "Al día", "Por vencer", "Vencido"];
 
 export const Route = createFileRoute("/creditos")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.CREDITOS_VER),
+  // ?buscar=<NIT o nombre> abre la cartera ya filtrada (p. ej. desde el icono de retención).
+  validateSearch: (search: Record<string, unknown>): { buscar?: string; cliente?: number } => ({
+    buscar: typeof search.buscar === "string" && search.buscar.trim() ? search.buscar : undefined,
+    cliente:
+      typeof search.cliente === "number" && Number.isInteger(search.cliente)
+        ? search.cliente
+        : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Cartera | RicoSoft" },
@@ -66,6 +84,16 @@ export const Route = createFileRoute("/creditos")({
 
 function Creditos() {
   const [pestana, setPestana] = useState("cartera");
+  const { buscar, cliente } = Route.useSearch();
+
+  // Llegando desde el icono de retención de un pedido: SOLO el informe de ese cliente.
+  if (cliente != null) {
+    return (
+      <AppShell title="Cartera" description="Informe de cartera del cliente">
+        <InformeClienteCartera clienteRowId={cliente} />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title="Cartera" description="Saldos y vencimientos de la cartera de clientes">
@@ -81,7 +109,7 @@ function Creditos() {
 
         <TabsContent value="cartera" className="mt-4">
           {/* Cartera real en vivo desde Siesa. Ver PanelCarteraSiesa más abajo. */}
-          <PanelCarteraSiesa />
+          <PanelCarteraSiesa busquedaInicial={buscar} />
         </TabsContent>
 
         <TabsContent value="conciliacion" className="mt-4">
@@ -93,19 +121,218 @@ function Creditos() {
 }
 
 /**
+ * Informe de cartera de UN cliente (abierto desde el icono de retención de un pedido): cupo
+ * total, cartera, pedidos pendientes, cupo disponible, bloqueos y documentos abiertos, con
+ * descarga del estado de cuenta. Mismos datos que el análisis de cliente del CRM. Se muestra
+ * aunque el cliente no tenga documentos abiertos (lo habitual en una retención por cupo).
+ */
+function InformeClienteCartera({ clienteRowId }: { clienteRowId: number }) {
+  const { cupo, loading } = useCupoCliente(clienteRowId);
+  const [descargando, setDescargando] = useState(false);
+  const [errorPdf, setErrorPdf] = useState("");
+  const [seleccion, setSeleccion] = useState<SeleccionEstadoCuenta>(SELECCION_COMPLETA);
+  const [abierto, setAbierto] = useState(false);
+  const [documentoAbierto, setDocumentoAbierto] = useState<DocumentoCarteraSiesa | null>(null);
+  const si = (v?: boolean) => (v ? "Sí" : "No");
+  const router = useRouter();
+  // Vuelve a la pantalla de origen (Pedidos o el detalle del pedido), no a la cartera general.
+  // Si se abrió el enlace directo, sin historial, se cae a la cartera.
+  const volver = (
+    <button
+      type="button"
+      onClick={() =>
+        window.history.length > 1
+          ? router.history.back()
+          : void router.navigate({ to: "/creditos" })
+      }
+      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+    >
+      <ChevronLeft className="h-3.5 w-3.5" /> Volver
+    </button>
+  );
+  if (loading || !cupo || !cupo.disponible) {
+    return (
+      <div className="space-y-3">
+        {volver}
+        <div className="panel rounded-lg border-slate-200 bg-white p-6 text-center text-xs text-slate-500 shadow-2xs">
+          {loading
+            ? "Cargando informe del cliente..."
+            : (cupo?.motivo ?? "No se pudo leer el informe del cliente.")}
+        </div>
+      </div>
+    );
+  }
+  const pedidos = cupo.pedidosPendientes ?? { cantidad: 0, valor: 0 };
+  const excedido = (cupo.cupoDisponible ?? 0) < 0;
+  const tarjetas: { label: string; value: string; detalle?: string; alerta?: boolean }[] = [
+    { label: "Cupo total", value: money(cupo.cupoCredito ?? 0) },
+    {
+      label: "Cartera abierta",
+      value: money(cupo.carteraTotal ?? 0),
+      detalle: `${cupo.carteraDocumentos ?? 0} documentos`,
+    },
+    {
+      label: "Cartera vencida",
+      value: money(cupo.carteraVencida ?? 0),
+      alerta: (cupo.carteraVencida ?? 0) > 0,
+    },
+    {
+      label: "Pedidos pendientes",
+      value: money(pedidos.valor),
+      detalle: `${pedidos.cantidad} ${pedidos.cantidad === 1 ? "pedido" : "pedidos"}`,
+    },
+    {
+      label: "Cupo disponible",
+      value: money(cupo.cupoDisponible ?? 0),
+      alerta: excedido || (cupo.cupoCredito ?? 0) === 0,
+    },
+    { label: "Bloqueo por cupo", value: si(cupo.bloqueadoCupo) },
+    { label: "Bloqueo por mora", value: si(cupo.bloqueadoMora) },
+  ];
+
+  const hayParametros = Object.values(seleccion).some(Boolean);
+
+  const descargar = async () => {
+    setDescargando(true);
+    setErrorPdf("");
+    try {
+      await descargarEstadoCuentaPdf(
+        {
+          nombre: cupo.nombre,
+          nit: cupo.nit,
+          cupoCredito: cupo.cupoCredito ?? 0,
+          carteraTotal: cupo.carteraTotal ?? 0,
+          carteraVencida: cupo.carteraVencida ?? 0,
+          carteraDocumentos: cupo.carteraDocumentos ?? 0,
+          pedidosPendientes: pedidos,
+          cupoDisponible: cupo.cupoDisponible ?? 0,
+          bloqueadoCupo: cupo.bloqueadoCupo,
+          bloqueadoMora: cupo.bloqueadoMora,
+          bloqueadoEstado: cupo.bloqueadoEstado,
+          documentos: cupo.documentos ?? [],
+        },
+        seleccion,
+      );
+      setAbierto(false);
+    } catch {
+      setErrorPdf("No se pudo generar el estado de cuenta.");
+    } finally {
+      setDescargando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {volver}
+      <div className="panel overflow-hidden rounded-lg border-slate-200 bg-white shadow-sm">
+        <div className="px-4 py-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Estado de crédito de {cupo.nombre ?? "el cliente"} (Siesa)
+            </p>
+            <div className="flex items-center gap-2">
+              {errorPdf && <span className="text-[11px] text-red-600">{errorPdf}</span>}
+              <Popover open={abierto} onOpenChange={setAbierto}>
+                <PopoverTrigger asChild>
+                  <Button size="xs" variant="outline" className="h-7 gap-1 text-[11px] font-bold">
+                    <Download className="h-3 w-3" /> Descargar estado de cartera
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-72 space-y-3 p-3">
+                  <p className="text-xs font-bold text-slate-900">¿Qué parámetros incluir?</p>
+                  <div className="space-y-2">
+                    {PARAMETROS_ESTADO_CUENTA.map((p) => (
+                      <label
+                        key={p.clave}
+                        className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                      >
+                        <Checkbox
+                          checked={seleccion[p.clave]}
+                          onCheckedChange={(v) =>
+                            setSeleccion((s) => ({ ...s, [p.clave]: v === true }))
+                          }
+                        />
+                        {p.etiqueta}
+                      </label>
+                    ))}
+                  </div>
+                  <Button
+                    size="xs"
+                    className="h-8 w-full gap-1 text-xs font-bold"
+                    disabled={descargando || !hayParametros}
+                    onClick={() => void descargar()}
+                  >
+                    <Download className="h-3 w-3" />
+                    {descargando ? "Generando..." : "Descargar PDF"}
+                  </Button>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+            {tarjetas.map((k) => (
+              <div key={k.label} className="rounded-lg border border-slate-200 bg-white p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {k.label}
+                </p>
+                <p
+                  className={cn(
+                    "num mt-1 text-sm font-bold",
+                    k.alerta ? "text-red-600" : "text-slate-900",
+                  )}
+                >
+                  {k.value}
+                </p>
+                {k.detalle && <p className="text-[10px] text-slate-400"># {k.detalle}</p>}
+              </div>
+            ))}
+          </div>
+
+          <p className="mb-2 mt-5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Documentos abiertos ({cupo.documentos?.length ?? 0})
+          </p>
+          {(cupo.documentos?.length ?? 0) === 0 ? (
+            <p className="rounded-md border border-slate-200 bg-slate-50 py-6 text-center text-xs text-slate-500">
+              Este cliente no tiene documentos abiertos en cartera.
+            </p>
+          ) : (
+            <TablaDocumentosCartera
+              documentos={cupo.documentos ?? []}
+              className="max-h-96"
+              onVerDetalle={setDocumentoAbierto}
+            />
+          )}
+        </div>
+      </div>
+      <DetalleFacturaDialog
+        clienteRowId={clienteRowId}
+        documento={documentoAbierto}
+        onCerrar={() => setDocumentoAbierto(null)}
+      />
+    </div>
+  );
+}
+
+/**
  * Cartera real por cliente, en vivo desde Siesa — de solo lectura. A
  * diferencia de los cupos llevados a mano en RicoSoft, esto es la cartera de
  * verdad, calculada de los saldos abiertos reales; por eso no tiene botones
  * de "Registrar pago" ni "Paz y salvo" — esas acciones se hacen en Siesa,
  * RicoSoft nunca le escribe.
  */
-function PanelCarteraSiesa() {
+function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
   const { items, resumen, disponible, motivo, total, page, totalPages, loading, refresh } =
-    useCarteraSiesa();
-  const [search, setSearch] = useState("");
+    useCarteraSiesa(busquedaInicial);
+  const [search, setSearch] = useState(busquedaInicial ?? "");
   const [estadoFiltro, setEstadoFiltro] = useState("Todos");
   const [clienteExpandido, setClienteExpandido] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Llegando con ?buscar=: si la búsqueda devuelve un único cliente, se abre su desglose.
+  useEffect(() => {
+    if (!busquedaInicial || loading || items.length !== 1) return;
+    setClienteExpandido(`${items[0].cliente}-${items[0].nit}`);
+  }, [busquedaInicial, loading, items]);
 
   const handleBuscar = (valor: string) => {
     setSearch(valor);
@@ -148,7 +375,7 @@ function PanelCarteraSiesa() {
 
       {/* KPIs: siempre reflejan TODA la cartera (no la página ni el filtro
           actual) — cálculo 100% backend, ver GET /creditos/cartera-siesa. */}
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 p-4">
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 p-4">
         <StatCard label="Por recaudar" value={money(resumen?.porRecaudar ?? 0)} icon={Wallet} />
         <StatCard
           label="Vencido"
@@ -158,12 +385,6 @@ function PanelCarteraSiesa() {
         />
         <StatCard label="Por vencer" value={money(resumen?.porVencer ?? 0)} icon={Clock} />
         <StatCard label="Al día" value={money(resumen?.alDia ?? 0)} icon={DollarSign} />
-        <StatCard
-          label="Clientes en mora"
-          value={String(resumen?.clientesEnMora ?? 0)}
-          icon={Users}
-          enfasis={(resumen?.clientesEnMora ?? 0) > 0 ? "atencion" : "default"}
-        />
       </div>
 
       {/* Barra de distribución: hace evidente que Por recaudar = Vencido +
@@ -238,14 +459,21 @@ function PanelCarteraSiesa() {
             <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
               Estado
             </TableHead>
+            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+              Acción
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody className="text-slate-800 font-medium">
           {items.length === 0 ? (
             <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={7} className="p-0">
+              <TableCell colSpan={8} className="p-0">
                 <div className="py-12 text-center text-xs text-slate-500">
-                  {loading ? "Cargando cartera..." : "No hay clientes con saldo pendiente."}
+                  {loading
+                    ? "Cargando cartera..."
+                    : busquedaInicial && search === busquedaInicial
+                      ? `Sin saldo pendiente en cartera para "${busquedaInicial}": no tiene documentos abiertos en Siesa.`
+                      : "No hay clientes con saldo pendiente."}
                 </div>
               </TableCell>
             </TableRow>
@@ -306,10 +534,30 @@ function PanelCarteraSiesa() {
                     <TableCell className="px-4 py-3">
                       <EstadoBadge estado={c.estado} />
                     </TableCell>
+                    <TableCell className="px-4 py-3 text-right">
+                      {c.clienteRowId != null ? (
+                        // La fila despliega el desglose; el botón abre el informe completo del cliente.
+                        <Link
+                          to="/creditos"
+                          search={{ cliente: c.clienteRowId }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            className="h-7 gap-1 text-[11px] font-bold"
+                          >
+                            <Eye className="h-3 w-3" /> Ver detalle
+                          </Button>
+                        </Link>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">—</span>
+                      )}
+                    </TableCell>
                   </TableRow>
                   {expandido && (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={7} className="bg-slate-50/80 px-4 py-4">
+                      <TableCell colSpan={8} className="bg-slate-50/80 px-4 py-4">
                         <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Desglose de cartera
                         </p>

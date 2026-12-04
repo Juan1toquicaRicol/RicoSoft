@@ -2,7 +2,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { getSiesaPool } from "../../config/siesa";
 import { resolverCiaSiesa } from "../../lib/siesa-tenant";
-import { formatearNumeroPedido } from "./cotizaciones.controller";
 import {
   mapearLineaSiesa,
   MONEDA_POR_DEFECTO,
@@ -287,7 +286,7 @@ async function crearPedidoLocal(
             tenantId,
             usuarioId: actor.id,
             accion: "PEDIDO_COMERCIAL_SIESA_CREADO",
-            detalle: `${actor.nombre} ingresó el pedido ${formatearNumeroPedido(nuevo.numero)} desde Siesa (${p.consecutivo}, rowid ${p.erpRowId}).`,
+            detalle: `Pedido creado desde el CRM (${p.consecutivo}, rowid ${p.erpRowId}).`,
             entidadTipo: "PedidoComercial",
             entidadId: nuevo.id,
             datosNuevos: JSON.stringify({
@@ -391,4 +390,64 @@ export async function sincronizarPedidosSiesa(
       ...(guardar ? [] : ["Modo simulación: no se creó ningún pedido en RicoSoft."]),
     ],
   };
+}
+
+/** Ventana y límite de la ingesta automática (la manual permite elegir la fecha). */
+export const DIAS_SINCRONIZACION_AUTOMATICA = 30;
+/** Mínimo entre dos ingestas automáticas del mismo tenant. */
+export const INTERVALO_SINCRONIZACION_AUTOMATICA_MS = 60_000;
+
+const ultimoIntentoAutomatico = new Map<string, number>();
+const sincronizacionEnCurso = new Map<string, Promise<void>>();
+
+/** Solo para pruebas: olvida los intentos previos. */
+export function reiniciarSincronizacionAutomatica(): void {
+  ultimoIntentoAutomatico.clear();
+  sincronizacionEnCurso.clear();
+}
+
+/**
+ * Ingesta automática de pedidos (PDV) desde Siesa al abrir la bandeja de Pedidos:
+ * la misma ingesta que el botón "Sincronizar desde Siesa CRM" (solo crea los que
+ * aún no existen, ya vinculados; nunca modifica uno existente ni escribe en Siesa),
+ * acotada a los últimos DIAS_SINCRONIZACION_AUTOMATICA días y al tenant de la
+ * sesión. Como la bandeja se abre muchas veces, se limita a una ejecución por
+ * tenant cada INTERVALO_SINCRONIZACION_AUTOMATICA_MS y las llamadas simultáneas
+ * comparten la misma ejecución. NUNCA lanza: si Siesa falla o el tenant no tiene
+ * compañía Siesa, la bandeja sigue mostrando lo que ya existe en RicoSoft.
+ */
+export async function sincronizarPedidosSiesaAutomatico(
+  tenantId: string,
+  actor: ActorSincronizacion,
+  ahora: Date = new Date(),
+): Promise<void> {
+  const enCurso = sincronizacionEnCurso.get(tenantId);
+  if (enCurso) return enCurso;
+
+  const ultimo = ultimoIntentoAutomatico.get(tenantId);
+  if (ultimo !== undefined && ahora.getTime() - ultimo < INTERVALO_SINCRONIZACION_AUTOMATICA_MS) {
+    return;
+  }
+  ultimoIntentoAutomatico.set(tenantId, ahora.getTime());
+
+  const desde = new Date(ahora);
+  desde.setDate(desde.getDate() - DIAS_SINCRONIZACION_AUTOMATICA);
+
+  const ejecucion = (async () => {
+    try {
+      await sincronizarPedidosSiesa(
+        tenantId,
+        { desde, limite: LIMITE_MAXIMO_PEDIDOS, guardar: true },
+        actor,
+      );
+    } catch (error) {
+      if (!(error instanceof SiesaCiaNoConfiguradaError)) {
+        console.error("Error en la ingesta automática de pedidos desde Siesa:", error);
+      }
+    } finally {
+      sincronizacionEnCurso.delete(tenantId);
+    }
+  })();
+  sincronizacionEnCurso.set(tenantId, ejecucion);
+  return ejecucion;
 }

@@ -25,6 +25,8 @@ export const TONOS_ESTADO: readonly TonoEstado[] = [
 const TONO_OPERATIVO: Record<string, TonoEstado> = {
   // Inventario comprometido / operativo Siesa
   Comprometido: "success",
+  "Cantidad Comprometida": "success",
+  "Pedido Creado": "neutral",
   "No comprometido": "neutral",
   "Sin comprometer": "neutral",
   Facturado: "success",
@@ -33,6 +35,8 @@ const TONO_OPERATIVO: Record<string, TonoEstado> = {
   "Sin remisionar": "neutral",
   "Remisionado/Facturado completo": "success",
   "Parcialmente facturado": "info",
+  "Facturado Parcialmente": "info",
+  "Remisionado Parcialmente": "info",
   "Parcialmente remisionado": "info",
   "Pendiente de aprobación": "warning",
   Backorder: "warning",

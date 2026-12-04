@@ -134,6 +134,8 @@ export interface DocumentoCarteraSiesa {
 export interface ClienteCarteraSiesa {
   cliente: string;
   nit: string | null;
+  /** Tercero Siesa; abre el detalle de cartera del cliente. */
+  clienteRowId?: number | null;
   /** Total pendiente de cobro (vencido + porVencer + alDia). */
   saldo: number;
   /** Solo la porción cuya fecha de vencimiento ya pasó. */
@@ -166,7 +168,109 @@ export interface ResumenCarteraSiesa {
  * saldos abiertos. `resumen` refleja SIEMPRE la cartera completa, no solo
  * la página actual ni el filtro de búsqueda vigente.
  */
-export function useCarteraSiesa() {
+export interface LineaFacturaSiesa {
+  referencia: string | null;
+  descripcion: string | null;
+  unidadMedida: string | null;
+  /** Lote de la línea; null si Siesa no lo trae. */
+  lote: string | null;
+  cantidad: number;
+  precioUnitario: number;
+  bruto: number;
+  descuento: number;
+  impuestos: number;
+  neto: number;
+}
+
+export interface DetalleFacturaSiesa {
+  disponible: boolean;
+  motivo?: string;
+  fecha?: string;
+  bruto?: number;
+  descuento?: number;
+  impuestos?: number;
+  neto?: number;
+  cuentasPorCobrar?: number;
+  lineas?: LineaFacturaSiesa[];
+}
+
+/** Detalle (líneas) de una factura abierta de un cliente; se consulta al abrir el documento. */
+export function useDetalleFactura(clienteRowId: number, doc: DocumentoCarteraSiesa | null) {
+  const [detalle, setDetalle] = useState<DetalleFacturaSiesa | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!doc || doc.consecutivo == null) {
+      setDetalle(null);
+      return;
+    }
+    let cancelado = false;
+    setDetalle(null);
+    setLoading(true);
+    const params = new URLSearchParams({
+      tipo: doc.tipoDocto ?? "",
+      prefijo: doc.prefijo ?? "",
+      consecutivo: String(doc.consecutivo),
+    });
+    fetchAuth(`/creditos/clientes/${clienteRowId}/documentos/detalle?${params.toString()}`)
+      .then((data) => !cancelado && setDetalle(data))
+      .catch(
+        () =>
+          !cancelado &&
+          setDetalle({ disponible: false, motivo: "No se pudo leer el detalle de la factura." }),
+      )
+      .finally(() => !cancelado && setLoading(false));
+    return () => {
+      cancelado = true;
+    };
+  }, [clienteRowId, doc]);
+
+  return { detalle, loading };
+}
+
+export interface CupoClienteSiesa {
+  disponible: boolean;
+  motivo?: string;
+  nombre?: string | null;
+  nit?: string | null;
+  cupoCredito?: number;
+  carteraTotal?: number;
+  carteraVencida?: number;
+  carteraDocumentos?: number;
+  pedidosPendientes?: { cantidad: number; valor: number };
+  documentos?: DocumentoCarteraSiesa[];
+  /** Cupo total − cartera abierta − pedidos pendientes (negativo si excede el cupo). */
+  cupoDisponible?: number;
+  bloqueadoCupo?: boolean;
+  bloqueadoMora?: boolean;
+  bloqueadoEstado?: boolean;
+}
+
+/** Cupo y bloqueos de crédito de un cliente (Siesa, solo lectura). */
+export function useCupoCliente(clienteRowId?: number) {
+  const [cupo, setCupo] = useState<CupoClienteSiesa | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (clienteRowId == null) {
+      setCupo(null);
+      return;
+    }
+    let cancelado = false;
+    setLoading(true);
+    fetchAuth(`/creditos/clientes/${clienteRowId}/cupo`)
+      .then((data) => !cancelado && setCupo(data))
+      .catch(() => !cancelado && setCupo({ disponible: false, motivo: "No se pudo leer el cupo." }))
+      .finally(() => !cancelado && setLoading(false));
+    return () => {
+      cancelado = true;
+    };
+  }, [clienteRowId]);
+
+  return { cupo, loading };
+}
+
+export function useCarteraSiesa(busquedaInicial?: string) {
   const [items, setItems] = useState<ClienteCarteraSiesa[]>([]);
   const [resumen, setResumen] = useState<ResumenCarteraSiesa | null>(null);
   const [disponible, setDisponible] = useState(true);
@@ -205,8 +309,8 @@ export function useCarteraSiesa() {
   );
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    refresh(busquedaInicial ? { search: busquedaInicial } : undefined);
+  }, [refresh, busquedaInicial]);
 
   return { items, resumen, disponible, motivo, total, page, totalPages, loading, error, refresh };
 }

@@ -240,7 +240,7 @@ function DetalleCotizacion() {
                 <div className="flex flex-wrap justify-end gap-1">
                   {cotizacion.pedidos.map((p) => (
                     <Link key={p.id} to="/comercial/pedidos/$id" params={{ id: p.id }}>
-                      <Badge variant="outline">PC-{String(p.numero).padStart(5, "0")}</Badge>
+                      <Badge variant="outline">{p.erpNumero ?? "Ver pedido"}</Badge>
                     </Link>
                   ))}
                 </div>

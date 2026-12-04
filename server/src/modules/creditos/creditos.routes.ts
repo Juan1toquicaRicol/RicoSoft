@@ -7,6 +7,8 @@ import {
   listarCarteraSiesa,
   obtenerCarteraCliente,
   obtenerIndicadorCreditoCliente,
+  obtenerCupoCliente,
+  obtenerDetalleDocumentoCliente,
   crearCredito,
   actualizarCredito,
   registrarPagoCredito,
@@ -34,6 +36,12 @@ router.get(
   requirePermission("creditos.ver"),
   obtenerIndicadorCreditoCliente,
 );
+router.get(
+  "/clientes/:clienteRowId/documentos/detalle",
+  requirePermission("creditos.ver"),
+  obtenerDetalleDocumentoCliente,
+);
+router.get("/clientes/:clienteRowId/cupo", requirePermission("creditos.ver"), obtenerCupoCliente);
 router.post("/", requirePermission("creditos.gestionar"), crearCredito);
 router.patch("/:id", requirePermission("creditos.gestionar"), actualizarCredito);
 router.post("/:id/pago", requirePermission("creditos.gestionar"), registrarPagoCredito);

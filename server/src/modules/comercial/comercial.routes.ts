@@ -8,7 +8,7 @@ import {
 } from "../../middleware/auth.middleware";
 import { attachTenantPrisma } from "../../middleware/tenant-prisma.middleware";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
-import { listarDocumentosComerciales } from "./documentos.controller";
+import { listarDocumentosComerciales, sugerirNombresDocumentos } from "./documentos.controller";
 import { asyncHandler } from "../../lib/async-handler";
 import { sincronizarCotizacionesSiesaController } from "./cotizaciones-siesa.controller";
 import { sincronizarPedidosSiesaController } from "./pedidos-siesa.controller";
@@ -61,6 +61,17 @@ router.get(
     PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER,
   ]),
   listarDocumentosComerciales,
+);
+// Sugerencias para los filtros Cliente/Vendedor de la bandeja (mismo acceso que la bandeja;
+// el controller limita por sección y tenant).
+router.get(
+  "/documentos/sugerencias",
+  requireAnyPermission([
+    PERMISOS_SISTEMA.COTIZACIONES_VER,
+    PERMISOS_SISTEMA.PROFORMAS_VER,
+    PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER,
+  ]),
+  sugerirNombresDocumentos,
 );
 
 // Cotizaciones

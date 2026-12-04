@@ -10,7 +10,6 @@ import {
   accionConObservacionSchema,
   asignarErpPedidoSchema,
 } from "./comercial.schemas";
-import { formatearNumeroPedido } from "./cotizaciones.controller";
 import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { leerPdvSiesa } from "../integraciones-siesa/siesa-pedidos.service";
 import {
@@ -39,7 +38,14 @@ import {
 } from "./pedidos-proforma";
 import { RETENCIONES_DEFECTO } from "../proformas/proformas.controller";
 import { adjuntarActores } from "../../lib/auditoria-usuarios";
-import { construirSeguimiento, ENTIDAD_AUDITORIA_PEDIDO } from "./pedidos-seguimiento";
+import {
+  construirEventosSiesa,
+  construirSeguimiento,
+  ENTIDAD_AUDITORIA_PEDIDO,
+  unirSeguimiento,
+  type EventoSeguimientoPedido,
+} from "./pedidos-seguimiento";
+import { leerHechosSiesaPedido } from "./pedidos-seguimiento-siesa.service";
 
 function esViolacionUnicidad(error: unknown, modelName: string): boolean {
   return (
@@ -95,7 +101,7 @@ function serializarPedido(p: {
   const totales = calcularTotalesComercial(items);
   return {
     ...p,
-    numeroFormateado: formatearNumeroPedido(p.numero as number),
+    numeroFormateado: (p.erpNumero as string | null | undefined) ?? "Pedido",
     items,
     ...totales,
   };
@@ -168,7 +174,7 @@ export const listarPedidos = async (req: AuthenticatedRequest, res: Response) =>
   return res.json({
     items: items.map((p) => ({
       ...p,
-      numeroFormateado: formatearNumeroPedido(p.numero),
+      numeroFormateado: p.erpNumero ?? "Pedido",
       ...(incluirCompromiso ? { compromiso: compromisoPorPedido?.get(p.id) ?? null } : {}),
     })),
     page,
@@ -368,7 +374,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
           tenantId,
           usuarioId: req.user!.id,
           accion: "PROFORMA_CREADA_DESDE_PEDIDO",
-          detalle: `${req.user!.nombre} creó la proforma ${proforma.numero} desde el pedido ${formatearNumeroPedido(pedido.numero)}.`,
+          detalle: `${req.user!.nombre} creó la proforma ${proforma.numero} desde el pedido.`,
           entidadTipo: "Proforma",
           entidadId: proforma.id,
         },
@@ -378,7 +384,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
           tenantId,
           usuarioId: req.user!.id,
           accion: "PEDIDO_COMERCIAL_PROFORMA_VINCULADA",
-          detalle: `${req.user!.nombre} vinculó el pedido ${formatearNumeroPedido(pedido.numero)} con la proforma ${proforma.numero}.`,
+          detalle: `${req.user!.nombre} vinculó el pedido con la proforma ${proforma.numero}.`,
           entidadTipo: "PedidoComercial",
           entidadId: pedido.id,
           datosNuevos: JSON.stringify({ proformaId: proforma.id, proformaNumero: proforma.numero }),
@@ -562,7 +568,7 @@ export const eliminarProformaDePedido = async (req: AuthenticatedRequest, res: R
         tenantId,
         usuarioId: req.user!.id,
         accion: "PROFORMA_ELIMINADA_DESDE_PEDIDO",
-        detalle: `${req.user!.nombre} eliminó la proforma ${proforma.numero} creada desde el pedido ${formatearNumeroPedido(pedido.numero)}.`,
+        detalle: `${req.user!.nombre} eliminó la proforma ${proforma.numero} creada desde el pedido.`,
         entidadTipo: "Proforma",
         entidadId: proforma.id,
       },
@@ -572,7 +578,7 @@ export const eliminarProformaDePedido = async (req: AuthenticatedRequest, res: R
         tenantId,
         usuarioId: req.user!.id,
         accion: "PEDIDO_COMERCIAL_PROFORMA_DESVINCULADA",
-        detalle: `${req.user!.nombre} desvinculó la proforma ${proforma.numero} del pedido ${formatearNumeroPedido(pedido.numero)}.`,
+        detalle: `${req.user!.nombre} desvinculó la proforma ${proforma.numero} del pedido.`,
         entidadTipo: "PedidoComercial",
         entidadId: pedido.id,
         datosAnteriores: JSON.stringify({
@@ -586,9 +592,12 @@ export const eliminarProformaDePedido = async (req: AuthenticatedRequest, res: R
 };
 
 /**
- * GET /comercial/pedidos/:id/seguimiento — historial del pedido reconstruido de
- * Auditoria (solo lectura). El pedido se valida primero contra el tenant de la
- * sesión: un id de otra empresa responde 404 y nunca llega a consultar eventos.
+ * GET /comercial/pedidos/:id/seguimiento — historial del pedido: lo hecho en RicoSoft
+ * (Auditoria) más, si el pedido está vinculado a Siesa, lo que ocurrió allá (aprobación,
+ * compromiso, remisiones y facturas; solo lectura). El pedido se valida primero contra el
+ * tenant de la sesión: un id de otra empresa responde 404 y nunca llega a consultar eventos.
+ * La compañía de Siesa sale del tenant de la sesión. Si Siesa falla, se devuelven igual los
+ * eventos de RicoSoft con `siesaDisponible: false`.
  */
 export const obtenerSeguimientoPedido = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
@@ -598,7 +607,7 @@ export const obtenerSeguimientoPedido = async (req: AuthenticatedRequest, res: R
   }
   const pedido = await prisma.pedidoComercial.findFirst({
     where: { id: parseo.data.id, tenantId },
-    select: { id: true },
+    select: { id: true, vendedorNombre: true, erpRowId: true },
   });
   if (!pedido) {
     return res.status(404).json({ message: "Pedido no encontrado." });
@@ -618,7 +627,30 @@ export const obtenerSeguimientoPedido = async (req: AuthenticatedRequest, res: R
     },
   });
   const eventos = await adjuntarActores(tenantId, filas);
-  return res.json({ eventos: construirSeguimiento(eventos) });
+
+  let eventosSiesa: EventoSeguimientoPedido[] = [];
+  let creadoEnCrmEl: Date | null = null;
+  let siesaDisponible = true;
+  if (pedido.erpRowId !== null && pedido.erpRowId !== undefined) {
+    try {
+      const ciaId = await resolverCiaSiesa(tenantId);
+      if (!ciaId) {
+        siesaDisponible = false;
+      } else {
+        const hechos = await leerHechosSiesaPedido(ciaId, pedido.erpRowId);
+        eventosSiesa = hechos ? construirEventosSiesa(hechos) : [];
+        creadoEnCrmEl = hechos?.creadoEl ?? null;
+      }
+    } catch (error) {
+      siesaDisponible = false;
+      console.error("Error leyendo el seguimiento del pedido en Siesa:", error);
+    }
+  }
+  const eventosRicosoft = construirSeguimiento(eventos, pedido.vendedorNombre, creadoEnCrmEl);
+  return res.json({
+    eventos: unirSeguimiento(eventosRicosoft, eventosSiesa),
+    siesaDisponible,
+  });
 };
 
 /** Nombre real del índice único filtrado (migración
@@ -725,7 +757,7 @@ export const crearPedidoDesdeProforma = async (req: AuthenticatedRequest, res: R
           tenantId,
           usuarioId: req.user!.id,
           accion: "PEDIDO_COMERCIAL_CREADO",
-          detalle: `${req.user!.nombre} creó el pedido ${formatearNumeroPedido(pedido.numero)} desde la proforma ${proforma.numero} (proforma: ${ESTADO_PROFORMA.ACEPTADA} → ${ESTADO_PROFORMA.PEDIDO_CREADO}).`,
+          detalle: `${req.user!.nombre} creó el pedido desde la proforma ${proforma.numero} (proforma: ${ESTADO_PROFORMA.ACEPTADA} → ${ESTADO_PROFORMA.PEDIDO_CREADO}).`,
           entidadTipo: "PedidoComercial",
           entidadId: pedido.id,
           datosAnteriores: JSON.stringify({ proformaEstado: ESTADO_PROFORMA.ACEPTADA }),
@@ -884,9 +916,7 @@ async function cambiarEstadoPedido(
       tenantId,
       usuarioId: req.user!.id,
       accion: accionAuditoria,
-      detalle:
-        observacion ??
-        `${req.user!.nombre} cambió el pedido ${formatearNumeroPedido(actualizado.numero)} a ${siguiente}.`,
+      detalle: observacion ?? `${req.user!.nombre} cambió el pedido a ${siguiente}.`,
       entidadTipo: "PedidoComercial",
       entidadId: actualizado.id,
       datosAnteriores: JSON.stringify({ estado: existente.estado }),
@@ -1030,7 +1060,7 @@ export const asignarErpPedido = async (req: AuthenticatedRequest, res: Response)
           tenantId,
           usuarioId: req.user!.id,
           accion: "PEDIDO_COMERCIAL_ERP_VINCULADO",
-          detalle: `${req.user!.nombre} vinculó el pedido ${formatearNumeroPedido(pedidoActualizado.numero)} con el documento Siesa ${pdv.pdvNumero} (rowid ${pdv.pdvRowId}).`,
+          detalle: `${req.user!.nombre} vinculó el pedido con el documento Siesa ${pdv.pdvNumero} (rowid ${pdv.pdvRowId}).`,
           entidadTipo: "PedidoComercial",
           entidadId: pedidoActualizado.id,
         },
@@ -1084,7 +1114,7 @@ export const eliminarPedido = async (req: AuthenticatedRequest, res: Response) =
         tenantId,
         usuarioId: req.user!.id,
         accion: "PEDIDO_COMERCIAL_ELIMINADO",
-        detalle: `${req.user!.nombre} eliminó permanentemente el pedido ${formatearNumeroPedido(existente.numero)}.`,
+        detalle: `${req.user!.nombre} eliminó permanentemente el pedido.`,
         entidadTipo: "PedidoComercial",
         entidadId: existente.id,
       },

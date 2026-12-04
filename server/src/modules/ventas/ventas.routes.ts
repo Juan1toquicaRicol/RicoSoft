@@ -6,6 +6,11 @@ import {
   obtenerCentroComercial,
   buscarProductosVenta,
   obtenerContextoProducto,
+  obtenerLotesProducto,
+  obtenerDocumentosLoteProducto,
+  obtenerDetalleFacturaVenta,
+  listarFacturasVenta,
+  obtenerPedidosPendientesFacturar,
   obtenerHistoricoComprasCliente,
   obtenerClienteResumen,
   listarPedidosCliente,
@@ -28,6 +33,19 @@ router.get(
   requirePermission("ventas.ver"),
   obtenerContextoProducto,
 );
+router.get("/productos/:itemRowId/lotes", requirePermission("ventas.ver"), obtenerLotesProducto);
+router.get(
+  "/productos/:itemRowId/lotes/documentos",
+  requirePermission("ventas.ver"),
+  obtenerDocumentosLoteProducto,
+);
+router.get(
+  "/pedidos-pendientes-facturar",
+  requirePermission("ventas.ver"),
+  obtenerPedidosPendientesFacturar,
+);
+router.get("/facturas", requirePermission("ventas.ver"), listarFacturasVenta);
+router.get("/facturas/:docRowId", requirePermission("ventas.ver"), obtenerDetalleFacturaVenta);
 router.get(
   "/clientes/:clienteRowId/historico",
   requirePermission("ventas.ver"),

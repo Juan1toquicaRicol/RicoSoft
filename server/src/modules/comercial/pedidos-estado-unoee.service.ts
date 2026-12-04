@@ -40,6 +40,11 @@ export interface CabeceraEstadoUnoee {
   valorTotal: number;
   descuentos: number;
   impuestos: number;
+  /** Retención activa (cupo, mora, margen, bloqueo, anticipo). Se muestra aparte del estado. */
+  motivosRetencion: string[];
+  retenidoPor: string | null;
+  /** ISO-8601 o null. */
+  retenidoEl: string | null;
 }
 
 export interface EstadoPedidoUnoeeDto {
@@ -168,6 +173,9 @@ export function construirCabecera(
     valorTotal: lineas.reduce((acc, l) => acc + l.valorNeto, 0),
     descuentos: lineas.reduce((acc, l) => acc + l.item.descuentos, 0),
     impuestos: lineas.reduce((acc, l) => acc + l.impuesto, 0),
+    motivosRetencion: resumen.motivosRetencion,
+    retenidoPor: resumen.retenidoPor,
+    retenidoEl: resumen.retenidoEl ? resumen.retenidoEl.toISOString() : null,
   };
 }
 

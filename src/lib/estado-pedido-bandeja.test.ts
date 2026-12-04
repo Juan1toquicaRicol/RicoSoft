@@ -21,6 +21,9 @@ const dto = (compromiso: EstadoCompromiso, estadoUnoee?: string): CompromisoInve
         cantidadFacturada: 0,
         lineas: 1,
         lineasComprometidas: 1,
+        motivosRetencion: [],
+        retenidoPor: null,
+        retenidoEl: null,
       }
     : null,
 });

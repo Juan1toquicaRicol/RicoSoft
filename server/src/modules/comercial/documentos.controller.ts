@@ -2,13 +2,16 @@ import { Response } from "express";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
-import { listarDocumentosSchema } from "./comercial.schemas";
+import { listarDocumentosSchema, sugerenciasDocumentosSchema } from "./comercial.schemas";
+import { sugerirPorSimilitud } from "../../lib/similitud-texto";
 import { compararPorConsecutivoErpDesc } from "./documentos-orden";
-import { formatearNumeroCotizacion, formatearNumeroPedido } from "./cotizaciones.controller";
+import { formatearNumeroCotizacion } from "./cotizaciones.controller";
 import {
+  estadoMostradoPedido,
   obtenerCompromisoInventarioPedidos,
   type CompromisoInventarioPedidoDto,
 } from "./pedidos-compromiso.service";
+import { sincronizarPedidosSiesaAutomatico } from "./pedidos-siesa.service";
 
 type DocumentoBandeja = {
   tipo: "cotizacion" | "proforma" | "pedido";
@@ -20,6 +23,10 @@ type DocumentoBandeja = {
   valor: number;
   documentoRelacionado: string | null;
   erp: string | null;
+  /** Solo pedidos: cliente de RicoSoft (enlace a su cartera). */
+  clienteRowId?: number;
+  /** Solo pedidos: NIT del cliente (búsqueda en la pantalla de Cartera). */
+  clienteNit?: string | null;
   /** Solo pedidos con incluirCompromiso=true. */
   compromiso?: CompromisoInventarioPedidoDto | null;
 };
@@ -46,6 +53,11 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
     desde,
     hasta,
     search,
+    cliente,
+    estadoPedido,
+    proformaNumero,
+    valorMin,
+    valorMax,
     incluirCompromiso,
     page,
     pageSize,
@@ -78,6 +90,7 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
         ...(estado ? { estado } : {}),
         ...(clienteRowId !== undefined ? { clienteRowId } : {}),
         ...(vendedorNombre ? { vendedorNombre: { contains: vendedorNombre } } : {}),
+        ...(cliente ? { clienteNombre: { contains: cliente } } : {}),
         ...(filtroFecha ? { fecha: filtroFecha } : {}),
         ...(search
           ? { OR: [{ clienteNombre: { contains: search } }, { erpNumero: { contains: search } }] }
@@ -113,6 +126,7 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
         ...(estado ? { estado } : {}),
         ...(clienteRowId !== undefined ? { clienteRowId } : {}),
         ...(vendedorNombre ? { vendedorNombre: { contains: vendedorNombre } } : {}),
+        ...(cliente ? { clienteNombre: { contains: cliente } } : {}),
         ...(filtroFecha ? { createdAt: filtroFecha } : {}),
         ...(search
           ? {
@@ -147,12 +161,21 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
   }
 
   if ((tipo === "todos" || tipo === "pedido") && puedeVerPedidos) {
+    // Los pedidos de Siesa entran solos al abrir la bandeja (sin pulsar "Sincronizar").
+    if (tipo === "pedido") {
+      await sincronizarPedidosSiesaAutomatico(tenantId, {
+        id: req.user!.id,
+        nombre: req.user!.nombre,
+      });
+    }
     const pedidos = await prisma.pedidoComercial.findMany({
       where: {
         tenantId,
+        ...(proformaNumero !== undefined ? { proforma: { is: { numero: proformaNumero } } } : {}),
         ...(estado ? { estado } : {}),
         ...(clienteRowId !== undefined ? { clienteRowId } : {}),
         ...(vendedorNombre ? { vendedorNombre: { contains: vendedorNombre } } : {}),
+        ...(cliente ? { clienteNombre: { contains: cliente } } : {}),
         ...(filtroFecha ? { fecha: filtroFecha } : {}),
         ...(search
           ? { OR: [{ clienteNombre: { contains: search } }, { erpNumero: { contains: search } }] }
@@ -170,8 +193,11 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
       documentos.push({
         tipo: "pedido",
         id: p.id,
-        numero: formatearNumeroPedido(p.numero),
+        // El consecutivo interno PC-xxxxx no se muestra: el pedido se identifica por su número del CRM.
+        numero: p.erpNumero ?? "—",
         cliente: p.clienteNombre,
+        clienteRowId: p.clienteRowId,
+        clienteNit: p.clienteNit,
         fecha: p.fecha,
         estado: p.estado,
         valor,
@@ -181,30 +207,59 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
     }
   }
 
-  documentos.sort(
+  // Rango de valor: el valor sale de los ítems, así que se filtra en memoria.
+  let candidatos =
+    valorMin !== undefined || valorMax !== undefined
+      ? documentos.filter(
+          (d) =>
+            (valorMin === undefined || d.valor >= valorMin) &&
+            (valorMax === undefined || d.valor <= valorMax),
+        )
+      : documentos;
+
+  // Estado de Siesa por pedido. Para filtrar por el estado VISIBLE hay que consultarlo
+  // para todos los candidatos (en lotes de 500, sin N+1); si no, solo los de la página.
+  let compromisoDisponible = true;
+  let compromisoPorId: Map<string, CompromisoInventarioPedidoDto> | null = null;
+  const consultarCompromiso = async (ids: string[]) => {
+    if (ids.length === 0) return new Map<string, CompromisoInventarioPedidoDto>();
+    try {
+      const dtos = await obtenerCompromisoInventarioPedidos(tenantId, ids);
+      return new Map(dtos.map((d) => [d.pedidoId, d]));
+    } catch (error) {
+      console.error("Error enriqueciendo la bandeja de pedidos con Siesa:", error);
+      compromisoDisponible = false;
+      return new Map<string, CompromisoInventarioPedidoDto>();
+    }
+  };
+  if (tipo === "pedido" && estadoPedido) {
+    if (incluirCompromiso) {
+      compromisoPorId = await consultarCompromiso(
+        candidatos.filter((d) => d.tipo === "pedido").map((d) => d.id),
+      );
+    }
+    const mapa = compromisoPorId;
+    candidatos = candidatos.filter(
+      (d) => estadoMostradoPedido(d.estado, mapa?.get(d.id)) === estadoPedido,
+    );
+  }
+
+  candidatos.sort(
     tipo === "pedido"
       ? compararPorConsecutivoErpDesc
       : (a, b) => b.fecha.getTime() - a.fecha.getTime(),
   );
-  const total = documentos.length;
-  const paginados = documentos.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+  const total = candidatos.length;
+  const paginados = candidatos.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
 
   // Estado en Siesa de los PEDIDOS de la página, en UN lote (sin N+1). Si Siesa
   // falla, la bandeja sigue funcionando: compromisoDisponible=false.
-  let compromisoDisponible = true;
   if (incluirCompromiso) {
-    const idsPedidos = paginados.filter((d) => d.tipo === "pedido").map((d) => d.id);
-    if (idsPedidos.length > 0) {
-      try {
-        const dtos = await obtenerCompromisoInventarioPedidos(tenantId, idsPedidos);
-        const porId = new Map(dtos.map((d) => [d.pedidoId, d]));
-        for (const d of paginados) {
-          if (d.tipo === "pedido") d.compromiso = porId.get(d.id) ?? null;
-        }
-      } catch (error) {
-        console.error("Error enriqueciendo la bandeja de pedidos con Siesa:", error);
-        compromisoDisponible = false;
-      }
+    const porId =
+      compromisoPorId ??
+      (await consultarCompromiso(paginados.filter((d) => d.tipo === "pedido").map((d) => d.id)));
+    for (const d of paginados) {
+      if (d.tipo === "pedido") d.compromiso = porId.get(d.id) ?? null;
     }
   }
 
@@ -214,5 +269,57 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
     pageSize,
     total,
     ...(incluirCompromiso ? { compromisoDisponible } : {}),
+  });
+};
+
+/** GET /comercial/documentos/sugerencias?campo=cliente|vendedor&tipo=&q= — nombres de
+ * cliente o vendedor de la bandeja parecidos a lo que el usuario escribe (tolera tildes
+ * y errores de digitación). Solo de las secciones que el usuario puede ver y SIEMPRE
+ * del tenant de la sesión. */
+export const sugerirNombresDocumentos = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const parseo = sugerenciasDocumentosSchema.safeParse(req.query);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  const { campo, tipo, q } = parseo.data;
+
+  const puede = (permiso: string) => req.user!.isSuperadmin || req.user!.permisos.includes(permiso);
+  const nombres: string[] = [];
+
+  if ((tipo === "todos" || tipo === "proforma") && puede(PERMISOS_SISTEMA.PROFORMAS_VER)) {
+    if (campo === "cliente") {
+      const filas = await prisma.proforma.groupBy({ by: ["clienteNombre"], where: { tenantId } });
+      for (const f of filas) nombres.push(f.clienteNombre);
+    } else {
+      const filas = await prisma.proforma.groupBy({
+        by: ["vendedorNombre"],
+        where: { tenantId, vendedorNombre: { not: null } },
+      });
+      for (const f of filas) if (f.vendedorNombre) nombres.push(f.vendedorNombre);
+    }
+  }
+
+  if ((tipo === "todos" || tipo === "pedido") && puede(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER)) {
+    if (campo === "cliente") {
+      const filas = await prisma.pedidoComercial.groupBy({
+        by: ["clienteNombre"],
+        where: { tenantId },
+      });
+      for (const f of filas) nombres.push(f.clienteNombre);
+    } else {
+      const filas = await prisma.pedidoComercial.groupBy({
+        by: ["vendedorNombre"],
+        where: { tenantId, vendedorNombre: { not: null } },
+      });
+      for (const f of filas) if (f.vendedorNombre) nombres.push(f.vendedorNombre);
+    }
+  }
+
+  return res.json({
+    sugerencias: sugerirPorSimilitud(
+      q,
+      nombres.map((n) => n.trim()),
+    ),
   });
 };
