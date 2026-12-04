@@ -16,6 +16,7 @@ import { permisoClaveDeSecciones } from "../../lib/catalogo-permisos";
  * solo se crea una vez), y hacía falta un UPDATE a mano por cada cambio.
  */
 const PERMISO_CLAVE_HISTORICO: Record<string, string[]> = {
+  inventario: ["analitica.ver"],
   "gestion-comercial": [
     "cotizaciones.ver",
     "cotizaciones.ver,proformas.ver,pedidos_comerciales.ver",
@@ -28,6 +29,7 @@ const PERMISO_CLAVE_HISTORICO: Record<string, string[]> = {
  */
 const NOMBRE_HISTORICO: Record<string, string[]> = {
   importaciones: ["Importaciones y Exportaciones"],
+  creditos: ["Créditos de Clientes"],
 };
 
 /**
@@ -91,7 +93,7 @@ const CATALOGO_DEFECTO: Array<{
   },
   {
     clave: "creditos",
-    nombre: "Créditos de Clientes",
+    nombre: "Cartera",
     ruta: "/creditos",
     icono: "CreditCard",
     permisoClave: "creditos.ver",
@@ -155,7 +157,7 @@ const CATALOGO_DEFECTO: Array<{
     nombre: "Inventario",
     ruta: "/inventario",
     icono: "Package",
-    permisoClave: "analitica.ver",
+    permisoClave: "inventario.ver,analitica.ver",
   },
   {
     clave: "oportunidades",

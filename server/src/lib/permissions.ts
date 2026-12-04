@@ -100,6 +100,7 @@ export const PERMISOS_SISTEMA = {
   IMPORTACIONES_CORREOS_CONFIGURAR: "importaciones.correos_configurar",
   INTEGRACION_SIESA_VER: "integracion_siesa.ver",
   INTEGRACION_SIESA_SINCRONIZAR: "integracion_siesa.sincronizar",
+  INVENTARIO_VER: "inventario.ver",
   INVENTARIO_CONFIGURAR: "inventario.configurar",
   TOMA_FISICA_VER: "toma_fisica.ver",
   TOMA_FISICA_GESTIONAR: "toma_fisica.gestionar",

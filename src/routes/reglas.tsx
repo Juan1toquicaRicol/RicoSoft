@@ -31,8 +31,10 @@ import { useReglas } from "@/hooks/use-reglas";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/reglas")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.REGLAS_VER),
   head: () => ({
     meta: [
       { title: "Motor de reglas | RicoSoft" },
@@ -54,6 +56,7 @@ function Reglas() {
   const { reglas, loading, error, toggleActiva, addRegla, eliminarRegla } = useReglas();
   const { user } = useSession();
   const puedeEliminar = hasPermission(user, PERMISOS_SISTEMA.REGLAS_ELIMINAR);
+  const puedeCrear = hasPermission(user, PERMISOS_SISTEMA.REGLAS_CREAR);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({ nombre: "", prioridad: 1, condicion: "", accion: "" });
   const [reglaAEliminar, setReglaAEliminar] = useState<{ id: string; nombre: string } | null>(null);
@@ -96,9 +99,11 @@ function Reglas() {
       title="Motor de reglas"
       description="Distribución automática de facturas según condiciones de negocio"
       actions={
-        <Button size="sm" className="gap-2" onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" /> Nueva regla
-        </Button>
+        puedeCrear ? (
+          <Button size="sm" className="gap-2" onClick={() => setModalOpen(true)}>
+            <Plus className="h-4 w-4" /> Nueva regla
+          </Button>
+        ) : undefined
       }
     >
       <div className="space-y-4">
@@ -182,11 +187,17 @@ function Reglas() {
               <EmptyState
                 icon={ArrowRight}
                 title="No hay reglas configuradas"
-                description='Haz clic en "Nueva regla" para automatizar la distribución de facturas.'
+                description={
+                  puedeCrear
+                    ? 'Haz clic en "Nueva regla" para automatizar la distribución de facturas.'
+                    : "Aún no hay reglas para automatizar la distribución de facturas."
+                }
                 action={
-                  <Button size="sm" onClick={() => setModalOpen(true)} className="gap-2">
-                    <Plus className="h-4 w-4" /> Nueva regla
-                  </Button>
+                  puedeCrear ? (
+                    <Button size="sm" onClick={() => setModalOpen(true)} className="gap-2">
+                      <Plus className="h-4 w-4" /> Nueva regla
+                    </Button>
+                  ) : undefined
                 }
               />
             )}

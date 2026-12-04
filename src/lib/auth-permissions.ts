@@ -98,7 +98,7 @@ export const PERMISOS_SISTEMA = {
   REGLAS_EDITAR: "reglas.editar",
   REGLAS_ELIMINAR: "reglas.eliminar",
 
-  // Módulo Créditos de Clientes
+  // Módulo Cartera (antes "Créditos de Clientes")
   CREDITOS_VER: "creditos.ver",
   CREDITOS_GESTIONAR: "creditos.gestionar",
   CREDITOS_ELIMINAR: "creditos.eliminar",
@@ -137,6 +137,7 @@ export const PERMISOS_SISTEMA = {
   IMPORTACIONES_CORREOS_CONFIGURAR: "importaciones.correos_configurar",
   INTEGRACION_SIESA_VER: "integracion_siesa.ver",
   INTEGRACION_SIESA_SINCRONIZAR: "integracion_siesa.sincronizar",
+  INVENTARIO_VER: "inventario.ver",
   INVENTARIO_CONFIGURAR: "inventario.configurar",
   TOMA_FISICA_VER: "toma_fisica.ver",
   TOMA_FISICA_GESTIONAR: "toma_fisica.gestionar",
@@ -197,7 +198,7 @@ export interface PermisoDefinicion {
     | "Solicitudes de Compra"
     | "Servicios"
     | "Motor de Reglas"
-    | "Créditos"
+    | "Cartera"
     | "Gestión Humana"
     | "Analítica"
     | "Importaciones"
@@ -621,25 +622,28 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
   // Créditos
   {
     id: PERMISOS_SISTEMA.CREDITOS_VER,
-    modulo: "Créditos",
-    nombre: "Ver créditos de clientes",
-    descripcion: "Permite consultar cupos y saldos de crédito.",
+    modulo: "Cartera",
+    nombre: "Ver cartera",
+    descripcion:
+      "Permite consultar la cartera de clientes: saldos, vencimientos y documentos abiertos.",
   },
   {
     id: PERMISOS_SISTEMA.CREDITOS_GESTIONAR,
-    modulo: "Créditos",
-    nombre: "Gestionar créditos",
-    descripcion: "Permite crear créditos, registrar pagos y marcar paz y salvo.",
+    modulo: "Cartera",
+    nombre: "Gestionar créditos manuales",
+    descripcion:
+      "Permite crear créditos manuales, registrar pagos y marcar paz y salvo por API. La pantalla de Cartera ya no ofrece estas acciones.",
   },
   {
     id: PERMISOS_SISTEMA.CREDITOS_ELIMINAR,
-    modulo: "Créditos",
-    nombre: "Eliminar créditos",
-    descripcion: "Permite eliminar un crédito de cliente registrado.",
+    modulo: "Cartera",
+    nombre: "Eliminar créditos manuales",
+    descripcion:
+      "Permite eliminar un crédito manual registrado por API. La pantalla de Cartera ya no ofrece esta acción.",
   },
   {
     id: PERMISOS_SISTEMA.CREDITOS_CONCILIAR,
-    modulo: "Créditos",
+    modulo: "Cartera",
     nombre: "Conciliar cartera con extractos bancarios",
     descripcion:
       "Permite sincronizar la copia de trabajo de la cartera de clientes desde SIESA y operar la conciliación bancaria. Requiere también ver créditos.",
@@ -711,8 +715,9 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
   {
     id: PERMISOS_SISTEMA.ANALITICA_VER,
     modulo: "Analítica",
-    nombre: "Ver analítica y proyecciones",
-    descripcion: "Permite consultar dashboards analíticos y proyecciones financieras.",
+    nombre: "Ver analítica, centro gerencial y proyecciones",
+    descripcion:
+      "Abre Analítica, Centro Gerencial, Oportunidades y Proyección financiera. También sigue abriendo Inventario (para acceso solo a inventario use inventario.ver).",
   },
   {
     id: PERMISOS_SISTEMA.PROYECCION_GESTIONAR,
@@ -828,6 +833,13 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
       "Permite disparar y cancelar manualmente la sincronización de datos maestros desde Siesa/UnoEE.",
   },
   {
+    id: PERMISOS_SISTEMA.INVENTARIO_VER,
+    modulo: "Inventario",
+    nombre: "Ver inventario",
+    descripcion:
+      "Permite abrir la pantalla Inventario (existencias, cobertura, abastecimiento y demanda). También la abre analitica.ver.",
+  },
+  {
     id: PERMISOS_SISTEMA.INVENTARIO_CONFIGURAR,
     modulo: "Inventario",
     nombre: "Configurar umbrales de inventario",
@@ -862,14 +874,15 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
     id: PERMISOS_SISTEMA.GESTION_LIQUIDACION_VER,
     modulo: "Inventario",
     nombre: "Ver gestión de liquidación",
-    descripcion: "Permite consultar las gestiones de liquidación y su estado.",
+    descripcion:
+      "Permite consultar las gestiones de liquidación y su estado por API. Aún no hay pantalla que las muestre.",
   },
   {
     id: PERMISOS_SISTEMA.GESTION_LIQUIDACION_GESTIONAR,
     modulo: "Inventario",
     nombre: "Gestionar liquidación",
     descripcion:
-      "Permite crear gestiones de liquidación y avanzar su estado (aprobar, rechazar, ejecutar).",
+      "Permite crear gestiones de liquidación y avanzar su estado (aprobar, rechazar, ejecutar) por API. Aún no hay pantalla.",
   },
   {
     id: PERMISOS_SISTEMA.VENTAS_VER,
@@ -985,7 +998,7 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
     modulo: "Objetivos",
     nombre: "Asignar objetivos",
     descripcion:
-      "Permite asignar una meta individual a un vendedor desde el flujo de Centro Gerencial.",
+      "Reservado para asignar metas individuales a vendedores. Todavía no controla ninguna acción: no está implementado en el backend ni en pantalla.",
   },
 
   // Biométrico (Gestión Humana)
@@ -1072,3 +1085,17 @@ export const LISTA_PERMISOS_DEFINICION: PermisoDefinicion[] = [
     descripcion: "Permite agregar, renombrar y activar/desactivar EPS, ARL y fondos de pensiones.",
   },
 ];
+
+/**
+ * Descripción de un permiso del sistema. La columna `Permiso.descripcion` de la
+ * base nunca se siembra (queda NULL), así que las pantallas de Roles y Permisos
+ * recurren a esta lista cuando el backend no trae descripción propia.
+ */
+const DESCRIPCION_POR_CODIGO: Map<string, string> = new Map(
+  LISTA_PERMISOS_DEFINICION.map((d) => [d.id as string, d.descripcion] as const),
+);
+
+export function descripcionPermiso(codigo: string, descripcionBackend?: string | null): string {
+  const propia = descripcionBackend?.trim();
+  return propia || DESCRIPCION_POR_CODIGO.get(codigo) || "";
+}

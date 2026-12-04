@@ -22,6 +22,8 @@ import { AppShell } from "@/components/app-shell";
 import { useAnalitica, useResumenGerencial } from "@/hooks/use-analitica";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 const BUCKET_LABELS: {
   key: "vencido" | "dias0a30" | "dias31a60" | "dias61a90" | "mas90";
@@ -48,6 +50,7 @@ const tooltipStyle = {
 };
 
 export const Route = createFileRoute("/proyeccion")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
   head: () => ({
     meta: [
       { title: "Proyección financiera | RicoSoft" },

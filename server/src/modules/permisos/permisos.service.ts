@@ -1,6 +1,11 @@
 import { prisma } from "../../config/prisma";
 import { PERMISOS_SISTEMA, PERMISOS_LEGACY } from "../../lib/permissions";
-import { moduloPermiso, nombrePermiso } from "../../lib/catalogo-permisos";
+import {
+  etiquetaPermiso,
+  moduloPermiso,
+  nombrePermiso,
+  resolverPermiso,
+} from "../../lib/catalogo-permisos";
 
 // Nombre y módulo salen de la jerarquía Módulo → Sección (lib/catalogo-permisos.ts),
 // no del prefijo del código: así "pedidos_comerciales.ver" se siembra como
@@ -53,6 +58,54 @@ async function asegurarCatalogoSembrado(tenantId: string): Promise<void> {
 }
 
 /**
+ * Nombres que el catálogo tuvo antes y que se siembran UNA vez por tenant. Si
+ * la fila todavía conserva uno (nadie la renombró) se actualiza al vigente; un
+ * nombre o agrupador personalizado por un administrador nunca se toca. Mismo
+ * criterio que NOMBRE_HISTORICO de módulos (modulos.controller.ts).
+ */
+const MODULO_HISTORICO: Record<string, string[]> = {
+  creditos: ["Créditos de Clientes"],
+};
+const SECCION_HISTORICA: Record<string, string[]> = {
+  creditos: ["Créditos"],
+};
+
+/** Cambios de nombre/agrupador que corresponden a una fila de sistema, o null. */
+export function cambiosDeNombre(p: {
+  codigo: string;
+  nombre: string;
+  modulo: string;
+  esSistema: boolean;
+}): { nombre?: string; modulo?: string } | null {
+  if (!p.esSistema) return null;
+  const ubicacion = resolverPermiso(p.codigo);
+  if (!ubicacion) return null;
+
+  const cambios: { nombre?: string; modulo?: string } = {};
+
+  // Siembra antigua: "Toma Fisica Ver" y agrupador "Toma_fisica" (derivados del código).
+  const prefijo = p.codigo.slice(0, p.codigo.indexOf("."));
+  const nombresAutomaticos = [
+    etiquetaPermiso(p.codigo),
+    ...(SECCION_HISTORICA[ubicacion.moduloClave] ?? []).map((s) => nombrePermiso(p.codigo, s)),
+  ];
+  const nombreVigente = nombrePermiso(p.codigo);
+  if (p.nombre !== nombreVigente && nombresAutomaticos.includes(p.nombre)) {
+    cambios.nombre = nombreVigente;
+  }
+
+  const modulosAutomaticos = [
+    prefijo.charAt(0).toUpperCase() + prefijo.slice(1),
+    ...(MODULO_HISTORICO[ubicacion.moduloClave] ?? []),
+  ];
+  if (p.modulo !== ubicacion.moduloNombre && modulosAutomaticos.includes(p.modulo)) {
+    cambios.modulo = ubicacion.moduloNombre;
+  }
+
+  return cambios.nombre || cambios.modulo ? cambios : null;
+}
+
+/**
  * Catálogo visible/asignable del tenant. Las filas de códigos LEGACY se
  * conservan en base (nunca se borran: un rol guardado puede seguir
  * teniéndolas y se siguen honrando vía expandirLegacy) pero se ocultan aquí,
@@ -66,7 +119,32 @@ export async function listarCatalogoPermisos(tenantId: string) {
     where: { tenantId },
     orderBy: [{ modulo: "asc" }, { nombre: "asc" }],
   });
-  return permisos.filter((p) => !(p.codigo in PERMISOS_LEGACY));
+
+  // Reconcilia nombres/agrupadores sembrados con versiones anteriores del
+  // catálogo (ver cambiosDeNombre). Solo toca lo que nadie personalizó.
+  const pendientes = permisos
+    .map((p) => ({ p, cambios: cambiosDeNombre(p) }))
+    .filter(
+      (x): x is { p: (typeof permisos)[number]; cambios: NonNullable<typeof x.cambios> } =>
+        x.cambios !== null,
+    );
+  if (pendientes.length > 0) {
+    await Promise.all(
+      pendientes.map(({ p, cambios }) =>
+        prisma.permiso.update({ where: { id: p.id }, data: cambios }),
+      ),
+    );
+    for (const { p, cambios } of pendientes) Object.assign(p, cambios);
+  }
+
+  const vigentes = new Set<string>(Object.values(PERMISOS_SISTEMA));
+  return (
+    permisos
+      .filter((p) => !(p.codigo in PERMISOS_LEGACY))
+      // Fila de sistema cuyo código ya no existe en el catálogo (p. ej. los
+      // contratos.* de un módulo retirado): no es asignable ni debe mostrarse.
+      .filter((p) => !p.esSistema || vigentes.has(p.codigo))
+  );
 }
 
 /**

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Key, Plus, Trash2, Lock } from "lucide-react";
 import { toast } from "sonner";
 
-import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { PERMISOS_SISTEMA, descripcionPermiso } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
@@ -206,7 +206,9 @@ function PermisosConfigPage() {
                         </span>
                       </TableCell>
                       <TableCell className="font-medium text-slate-800">{p.nombre}</TableCell>
-                      <TableCell className="text-slate-500">{p.descripcion || "—"}</TableCell>
+                      <TableCell className="text-slate-500">
+                        {descripcionPermiso(p.codigo, p.descripcion) || "—"}
+                      </TableCell>
                       <TableCell className="w-24">
                         {p.activo ? (
                           <Badge

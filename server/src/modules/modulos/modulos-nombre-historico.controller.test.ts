@@ -80,6 +80,27 @@ describe("módulos: nombre histórico", () => {
     expect(cambiosDeNombre).toHaveLength(0);
   });
 
+  it("renombra 'Créditos de Clientes' a 'Cartera' cuando nadie lo personalizó", async () => {
+    m.findMany.mockResolvedValueOnce([fila("creditos", "Créditos de Clientes")]);
+    m.findMany.mockResolvedValue([fila("creditos", "Cartera")]);
+    const res = respuesta();
+    await listarModulosMenu(peticion(), res as never);
+
+    expect(m.update.mock.calls.map((c) => c[0])).toContainEqual({
+      where: { id: "id-creditos" },
+      data: { nombre: "Cartera" },
+    });
+    const body = res.body as Array<{ clave: string; nombre: string }>;
+    expect(body.find((x) => x.clave === "creditos")?.nombre).toBe("Cartera");
+  });
+
+  it("respeta un nombre personalizado del módulo de cartera", async () => {
+    m.findMany.mockResolvedValue([fila("creditos", "Cobranza")]);
+    const res = respuesta();
+    await listarModulosMenu(peticion(), res as never);
+    expect(m.update.mock.calls.filter((c) => c[0]?.data?.nombre !== undefined)).toHaveLength(0);
+  });
+
   it("no toca filas de otro tenant (solo las propias)", async () => {
     m.findMany.mockResolvedValue([
       fila("importaciones", "Importaciones y Exportaciones", { tenantId: "ten-2" }),

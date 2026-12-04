@@ -27,8 +27,11 @@ import {
 import { compact, formatCantidad, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/ventas")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.VENTAS_VER),
   head: () => ({
     meta: [
       { title: "Ventas | RicoSoft" },

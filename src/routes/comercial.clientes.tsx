@@ -14,6 +14,8 @@ import { useCentroComercial } from "@/hooks/use-ventas";
 import { useOportunidadComercial } from "@/hooks/use-oportunidades";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 /**
  * Comercial > Clientes — Motor de Decisiones, Fase 2.1 P0: responde "¿qué
@@ -25,6 +27,7 @@ import { cn } from "@/lib/utils";
  * presentación, no un cálculo nuevo.
  */
 export const Route = createFileRoute("/comercial/clientes")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.VENTAS_VER),
   head: () => ({
     meta: [
       { title: "Clientes | RicoSoft" },

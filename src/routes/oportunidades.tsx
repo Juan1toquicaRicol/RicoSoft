@@ -40,8 +40,11 @@ import {
 import { useCatalogo } from "@/hooks/use-catalogos";
 import { formatCantidad, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { requirePermisoGuard } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/oportunidades")({
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
   head: () => ({
     meta: [
       { title: "Oportunidades | RicoSoft" },

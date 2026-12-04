@@ -17,7 +17,7 @@ import { fetchAuth } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { requirePermisoGuard } from "@/lib/route-guards";
-import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
+import { PERMISOS_SISTEMA, descripcionPermiso } from "@/lib/auth-permissions";
 import { usePermisosCatalogo, type PermisoCatalogo } from "@/hooks/use-permisos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -461,7 +461,9 @@ function RolesConfigPage() {
                                           : "Gestionar"
                                         : p!.nombre}
                                     </span>
-                                    <span className="block text-slate-500">{p!.descripcion}</span>
+                                    <span className="block text-slate-500">
+                                      {descripcionPermiso(p!.codigo, p!.descripcion)}
+                                    </span>
                                   </span>
                                 </label>
                               ))}
@@ -492,7 +494,9 @@ function RolesConfigPage() {
                                       >
                                         especial
                                       </Badge>
-                                      <span className="block text-slate-500">{p.descripcion}</span>
+                                      <span className="block text-slate-500">
+                                        {descripcionPermiso(p.codigo, p.descripcion)}
+                                      </span>
                                     </span>
                                   </label>
                                 ))}
@@ -515,7 +519,9 @@ function RolesConfigPage() {
                                 />
                                 <span>
                                   <span className="font-medium text-slate-800">{p.nombre}</span>
-                                  <span className="block text-slate-500">{p.descripcion}</span>
+                                  <span className="block text-slate-500">
+                                    {descripcionPermiso(p.codigo, p.descripcion)}
+                                  </span>
                                 </span>
                               </label>
                             ))}
