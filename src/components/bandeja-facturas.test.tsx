@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const estado = vi.hoisted(() => ({
@@ -32,6 +32,7 @@ const factura = (over: Record<string, unknown> = {}) => ({
   bruto: 5300000,
   dscto: 0,
   neto: 5300000,
+  total: 6307000,
   clienteRowId: 7,
   clienteNombre: "ARCOLOR S.A.S.",
   clienteNit: "811010410",
@@ -53,7 +54,10 @@ describe("BandejaFacturas", () => {
     expect(html).toContain("ARCOLOR S.A.S.");
     expect(html).toContain("JARAMILLO TORO LUZ ENIDH");
     expect(html).toContain("8/7/2025");
-    expect(html).toContain("Valor (sin IVA)");
+    expect(html).toContain("Valor facturado");
+    // La columna muestra el total facturado (con IVA), no bruto − descuento.
+    expect(html).toContain("6.307.000");
+    expect(html).not.toContain("5.300.000");
     expect(html).toContain("64.679 facturas");
     expect(html).toContain("Página 1 de 2.588");
   });
