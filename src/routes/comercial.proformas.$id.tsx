@@ -716,7 +716,7 @@ function ProformaImpresion() {
         {/* 5. DETALLE DE PRODUCTOS — Referencia y Descripción ahora son
             columnas separadas (antes se mezclaban en una sola celda "REF -
             Descripción"); orden de columnas igual al pedido: Referencia,
-            Descripción, Bodega, U.M., Cantidad[, Paquetes], Precio unitario,
+            Descripción, U.M., Cantidad[, Paquetes], Precio unitario,
             Descuento, IVA, Subtotal. Las descripciones largas se ajustan en
             varias líneas (sin `truncate`/`overflow-hidden`), nunca se
             cortan. El LOTE no se imprime a propósito: pertenece a
@@ -744,18 +744,11 @@ function ProformaImpresion() {
               Referencia
             </Celda>
             <Celda
-              col="2 / 5"
+              col="2 / 6"
               row="1"
               className={cn(etq, "border-b border-l px-1 py-1 text-center")}
             >
               Descripción
-            </Celda>
-            <Celda
-              col="5 / 6"
-              row="1"
-              className={cn(etq, "border-b border-l px-1 py-1 text-center")}
-            >
-              Bodega
             </Celda>
             <Celda
               col="6 / 7"
@@ -829,18 +822,11 @@ function ProformaImpresion() {
                     {valorONulo(it.referencia) ?? "—"}
                   </Celda>
                   <Celda
-                    col="2 / 5"
+                    col="2 / 6"
                     row={String(fila)}
                     className={cn(val, "border-t border-l break-words px-1 py-1")}
                   >
                     {it.descripcion}
-                  </Celda>
-                  <Celda
-                    col="5 / 6"
-                    row={String(fila)}
-                    className={cn(val, "border-t border-l px-1 py-1 text-center")}
-                  >
-                    {valorONulo(it.bodega) ?? "—"}
                   </Celda>
                   <Celda
                     col="6 / 7"
