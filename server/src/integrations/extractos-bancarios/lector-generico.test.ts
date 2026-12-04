@@ -186,6 +186,41 @@ describe("leerExtracto — columna única de valor (no se adivina)", () => {
     expect(r.movimientos[0].motivo).toMatch(/sin indicador/);
   });
 
+  it("sin indicador, una descripción «PAGO A ...» o de nómina es egreso (DEBITO)", () => {
+    const fila = (y: number, desc: string, importe: string): ItemTexto[] => [
+      izq(40, y, "01/12/2026"),
+      izq(120, y, desc),
+      der(490, y, importe),
+    ];
+    const r = leerExtracto([
+      pagina(1, [
+        ...encabezadoValor(700),
+        ...fila(680, "PAGO A PROVEEDOR XYZ", "100.000,00"),
+        ...fila(660, "PAGO NOMINA DICIEMBRE", "200.000,00"),
+        ...fila(640, "PAGO DE PROV FLEXIBLES TOCAN", "300.000,00"),
+        ...fila(620, "PAGO AL DIA", "400.000,00"),
+      ]),
+    ]);
+    expect(r.movimientos.map((m) => m.clasificacion)).toEqual([
+      "DEBITO",
+      "DEBITO",
+      "NO_CLASIFICABLE",
+      "NO_CLASIFICABLE",
+    ]);
+  });
+
+  it("la descripción nunca contradice una columna o marca: una marca CR sigue siendo abono", () => {
+    const r = leerExtracto([
+      pagina(1, [
+        ...encabezadoValor(700),
+        izq(40, 680, "01/12/2026"),
+        izq(120, 680, "PAGO A PROVEEDOR"),
+        der(490, 680, "100,00 CR"),
+      ]),
+    ]);
+    expect(r.movimientos[0].clasificacion).toBe("ABONO_CIERTO");
+  });
+
   it("un importe NEGATIVO es débito", () => {
     const r = leerExtracto([pagina(1, [...encabezadoValor(700), ...conValor(680, "-250.000,00")])]);
     expect(r.movimientos[0]).toMatchObject({ clasificacion: "DEBITO", valorAbs: 250000 });
