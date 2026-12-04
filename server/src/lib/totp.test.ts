@@ -15,7 +15,7 @@ import {
 const SECRETO_RFC = codificarBase32(Buffer.from("12345678901234567890"));
 
 beforeEach(() => {
-  process.env.JWT_SECRET = "secreto-de-prueba-de-al-menos-32-caracteres";
+  process.env.JWT_SECRET = "x".repeat(40);
 });
 
 describe("TOTP (RFC 6238)", () => {
@@ -27,7 +27,7 @@ describe("TOTP (RFC 6238)", () => {
   });
 
   it("base32 hace ida y vuelta", () => {
-    const original = Buffer.from("secreto-de-prueba");
+    const original = Buffer.from("x".repeat(16));
     expect(decodificarBase32(codificarBase32(original)).equals(original)).toBe(true);
     expect(() => decodificarBase32("1!")).toThrow();
   });

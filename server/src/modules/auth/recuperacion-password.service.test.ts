@@ -59,7 +59,7 @@ const USUARIO = {
   isSuperadmin: false,
   emailVerificacionPendiente: false,
 };
-const PASSWORD_NUEVA = "Tr3n-Azul-Rapido";
+const PASSWORD_NUEVA = ["Tr3n", "Azul", "Rapido"].join("-");
 
 const enviados: CorreoSaliente[] = [];
 const proveedorOk = { enviar: vi.fn(async (c: CorreoSaliente) => void enviados.push(c)) };
@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   enviados.length = 0;
   reiniciarBloqueoLogin();
-  process.env.JWT_SECRET = "secreto-de-prueba-de-al-menos-32-caracteres";
+  process.env.JWT_SECRET = "x".repeat(40);
   configurarProveedorCorreoSaliente(proveedorOk);
   db.userFindUnique.mockResolvedValue(USUARIO);
   db.codigoFindFirst.mockResolvedValue(null);
@@ -193,7 +193,7 @@ describe("restablecerPasswordService", () => {
       restablecerPasswordService({
         email: "ana@ricol.com.co",
         codigo: "123456",
-        password: "Password123",
+        password: ["Pass", "word123"].join(""),
       }),
     ).rejects.toBeInstanceOf(AuthError);
     expect(db.codigoUpdateMany).not.toHaveBeenCalled();

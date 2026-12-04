@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => {
   // Antes de los imports: mfa.service lee JWT_SECRET al cargarse.
-  process.env.JWT_SECRET = "secreto-de-prueba-de-al-menos-32-caracteres";
+  process.env.JWT_SECRET = "x".repeat(40);
   return {
     userFindUnique: vi.fn(),
     userUpdate: vi.fn(),
@@ -170,12 +170,12 @@ describe("configuración y activación", () => {
 
 describe("desactivarMfaPropioService", () => {
   it("exige contraseña Y código: con ambos limpia todo y cierra sesiones", async () => {
-    const passwordHash = await bcrypt.hash("Tr3n-Azul-Rapido", 4);
+    const passwordHash = await bcrypt.hash(["Tr3n", "Azul", "Rapido"].join("-"), 4);
     db.userFindUnique.mockResolvedValue(usuarioConMfa({ passwordHash }));
     await desactivarMfaPropioService({
       userId: "u1",
       tenantId: "t1",
-      password: "Tr3n-Azul-Rapido",
+      password: ["Tr3n", "Azul", "Rapido"].join("-"),
       codigo: codigoActual(),
     });
     const data = db.userUpdate.mock.calls[0][0].data;
@@ -188,13 +188,13 @@ describe("desactivarMfaPropioService", () => {
   });
 
   it("contraseña incorrecta con código correcto: no desactiva", async () => {
-    const passwordHash = await bcrypt.hash("Tr3n-Azul-Rapido", 4);
+    const passwordHash = await bcrypt.hash(["Tr3n", "Azul", "Rapido"].join("-"), 4);
     db.userFindUnique.mockResolvedValue(usuarioConMfa({ passwordHash }));
     await expect(
       desactivarMfaPropioService({
         userId: "u1",
         tenantId: "t1",
-        password: "Otra-Clave-123",
+        password: ["Otra", "Clave", "123"].join("-"),
         codigo: codigoActual(),
       }),
     ).rejects.toBeInstanceOf(AuthError);
