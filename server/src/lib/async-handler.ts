@@ -1,4 +1,4 @@
-import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 
 /**
  * Envuelve un handler async de Express 4: cualquier rechazo/excepción se
@@ -16,4 +16,28 @@ export function asyncHandler<Req extends Request = Request>(
   return (req, res, next) => {
     Promise.resolve(handler(req as Req, res, next)).catch(next);
   };
+}
+
+const METODOS_ROUTER = ["get", "post", "put", "patch", "delete"] as const;
+
+/**
+ * Router de Express 4 cuyos handlers pasan todos por `asyncHandler`: un rechazo
+ * en cualquiera de ellos llega al manejador global de errores en vez de dejar
+ * la petición colgada. Es un reemplazo directo de `Router()` (mismas firmas);
+ * los manejadores de error (4 argumentos) no se envuelven.
+ */
+export function crearRouterAsync(): Router {
+  const router = Router();
+  for (const metodo of METODOS_ROUTER) {
+    const original = router[metodo].bind(router) as (...args: unknown[]) => Router;
+    (router as unknown as Record<string, unknown>)[metodo] = (...args: unknown[]) =>
+      original(
+        ...args.map((arg) =>
+          typeof arg === "function" && arg.length < 4
+            ? asyncHandler(arg as (req: Request, res: Response, next: NextFunction) => Promise<unknown>)
+            : arg,
+        ),
+      );
+  }
+  return router;
 }

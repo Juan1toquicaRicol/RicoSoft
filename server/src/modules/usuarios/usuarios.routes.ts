@@ -31,6 +31,8 @@ import {
   desactivarMfaUsuario,
   cambiarSuperadminUsuario,
   eliminarUsuario,
+  obtenerPermisosEfectivosUsuario,
+  obtenerResumenAccesoUsuarios,
 } from "./usuarios.controller"; // <-- Mismo directorio
 
 const router = Router();
@@ -49,6 +51,12 @@ router.patch("/me/password", validarBody(cambiarPasswordPropioSchema), cambiarPa
 router.get("/por-departamento/:departamentoId", listarUsuariosPorDepartamento);
 
 router.get("/", requirePermission("usuarios.ver"), listarUsuarios);
+router.get("/resumen-acceso", requirePermission("usuarios.ver"), obtenerResumenAccesoUsuarios);
+router.get(
+  "/:id/permisos-efectivos",
+  requirePermission("usuarios.ver"),
+  obtenerPermisosEfectivosUsuario,
+);
 router.post(
   "/",
   requirePermission("usuarios.crear"),

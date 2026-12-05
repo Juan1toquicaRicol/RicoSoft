@@ -139,6 +139,7 @@ export const PERMISOS_SISTEMA = {
   OBJETIVOS_CREAR: "objetivos.crear",
   OBJETIVOS_EDITAR: "objetivos.editar",
   OBJETIVOS_ELIMINAR: "objetivos.eliminar",
+  // Reservado: ninguna ruta lo exige hoy (ver permisos-huerfanos.test.ts).
   OBJETIVOS_ASIGNAR: "objetivos.asignar",
   BIOMETRICO_VER: "biometrico.ver",
   BIOMETRICO_SINCRONIZAR: "biometrico.sincronizar",
@@ -265,7 +266,7 @@ export interface TenantAccesible {
  * Compartida por loadSessionUser (un usuario) y listarUsuariosConPermiso
  * (en bloque, para saber a quién notificar), para no calcular esto dos veces.
  */
-function calcularPermisosEfectivos(user: UsuarioConPermisosCrudos): Set<string> {
+export function calcularPermisosEfectivos(user: UsuarioConPermisosCrudos): Set<string> {
   const permisos = new Set<string>();
   if (!user.activo) return permisos;
 
@@ -292,7 +293,7 @@ function calcularPermisosEfectivos(user: UsuarioConPermisosCrudos): Set<string> 
  * ligado al usuario, no a la membresía) — sus permisos vienen solo de su rol
  * o de isSuperadmin dentro de ese tenant.
  */
-function calcularPermisosEfectivosMembresia(membresia: {
+export function calcularPermisosEfectivosMembresia(membresia: {
   activo: boolean;
   isSuperadmin: boolean;
   departamento: { esSistemas: boolean } | null;

@@ -42,6 +42,10 @@ function DetalleCotizacion() {
 
   const puedeAprobar = hasPermission(user, PERMISOS_SISTEMA.COTIZACIONES_APROBAR);
   const puedeManipular = hasPermission(user, PERMISOS_SISTEMA.COTIZACIONES_GESTIONAR);
+  // Crear proforma desde la cotización cruza dos secciones: el backend exige
+  // cotizaciones.gestionar Y proformas.gestionar (comercial.routes.ts).
+  const puedeCrearProforma =
+    puedeManipular && hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_GESTIONAR);
 
   const asignarErp = async () => {
     const rowId = Number(erpRowIdInput.trim());
@@ -123,7 +127,7 @@ function DetalleCotizacion() {
               <ArrowLeft className="h-3.5 w-3.5" /> Volver
             </Button>
           </Link>
-          {puedeAprobar && cotizacion.estado === "BORRADOR" && (
+          {puedeManipular && cotizacion.estado === "BORRADOR" && (
             <Button
               size="sm"
               disabled={procesando}
@@ -158,7 +162,7 @@ function DetalleCotizacion() {
               </Button>
             </>
           )}
-          {puedeAprobar && ["BORRADOR", "ENVIADA", "APROBADA"].includes(cotizacion.estado) && (
+          {puedeManipular && ["BORRADOR", "ENVIADA", "APROBADA"].includes(cotizacion.estado) && (
             <Button
               size="sm"
               variant="outline"
@@ -169,21 +173,22 @@ function DetalleCotizacion() {
               <Ban className="h-3.5 w-3.5" /> Anular
             </Button>
           )}
-          {puedeAprobar && ["BORRADOR", "ENVIADA", "APROBADA"].includes(cotizacion.estado) && (
-            <Button
-              size="sm"
-              disabled={procesando}
-              className="gap-1.5"
-              onClick={() =>
-                ejecutar(
-                  () => acciones.crearProforma(cotizacion.id),
-                  "Proforma creada desde la cotización.",
-                )
-              }
-            >
-              <FileOutput className="h-3.5 w-3.5" /> Crear Proforma
-            </Button>
-          )}
+          {puedeCrearProforma &&
+            ["BORRADOR", "ENVIADA", "APROBADA"].includes(cotizacion.estado) && (
+              <Button
+                size="sm"
+                disabled={procesando}
+                className="gap-1.5"
+                onClick={() =>
+                  ejecutar(
+                    () => acciones.crearProforma(cotizacion.id),
+                    "Proforma creada desde la cotización.",
+                  )
+                }
+              >
+                <FileOutput className="h-3.5 w-3.5" /> Crear Proforma
+              </Button>
+            )}
         </>
       }
     >

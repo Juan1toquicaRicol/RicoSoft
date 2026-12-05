@@ -328,13 +328,22 @@ export function ProformaDialog({
     if (!abierto) return;
     consultarSiguienteNumero().then(setNumero);
     setEditandoNumero(false);
-    if (configComercial) {
-      setRetencionPct(configComercial.retencionFuentePct);
-      setRetencionIvaPct(configComercial.retencionIvaPct);
-      setIcaPct(configComercial.retencionIcaPct);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto]);
+
+  // Las tasas de retención vienen de la configuración de la empresa. Si ésta
+  // termina de cargar DESPUÉS de abrir el diálogo, también se aplican (antes
+  // quedaban los valores fijos iniciales y se guardaba una proforma con tasas
+  // distintas a las configuradas).
+  const cfgFuente = configComercial?.retencionFuentePct;
+  const cfgIva = configComercial?.retencionIvaPct;
+  const cfgIca = configComercial?.retencionIcaPct;
+  useEffect(() => {
+    if (!abierto || cfgFuente === undefined || cfgIva === undefined || cfgIca === undefined) return;
+    setRetencionPct(cfgFuente);
+    setRetencionIvaPct(cfgIva);
+    setIcaPct(cfgIca);
+  }, [abierto, cfgFuente, cfgIva, cfgIca]);
 
   const resetForm = () => {
     setCotizacion(null);
@@ -455,7 +464,11 @@ export function ProformaDialog({
       toast.error("Selecciona un cliente antes de crear la proforma.");
       return;
     }
-    if (!numero || numero <= 0) {
+    // Solo se valida/envía el número si la persona lo editó a mano: el número que
+    // se muestra es una SUGERENCIA (GET /proformas/siguiente-numero) y no está
+    // reservado; si se enviara siempre, dos usuarios simultáneos chocarían (409)
+    // en vez de recibir cada uno el siguiente consecutivo automático.
+    if (editandoNumero && (!numero || numero <= 0)) {
       toast.error("El número de proforma debe ser mayor a 0.");
       return;
     }
@@ -465,7 +478,7 @@ export function ProformaDialog({
     }
     try {
       const creada = await crear({
-        numero,
+        numero: editandoNumero && numero ? numero : undefined,
         cotizacionIdExterno: cotizacion?.cotizacionIdExterno ?? null,
         clienteRowId,
         clienteNombre: clienteNombre.trim(),

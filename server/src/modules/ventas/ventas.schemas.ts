@@ -80,11 +80,16 @@ const paginacionClienteSchema = {
 
 export const listarPedidosClienteSchema = z.object(paginacionClienteSchema);
 export const listarRemisionesClienteSchema = z.object(paginacionClienteSchema);
-export const listarFacturasClienteSchema = z.object({
-  ...paginacionClienteSchema,
-  desde: z.coerce.date().optional(),
-  hasta: z.coerce.date().optional(),
-});
+export const listarFacturasClienteSchema = z
+  .object({
+    ...paginacionClienteSchema,
+    desde: z.coerce.date().optional(),
+    hasta: z.coerce.date().optional(),
+  })
+  .refine((v) => !v.desde || !v.hasta || v.desde.getTime() <= v.hasta.getTime(), {
+    message: "La fecha inicial no puede ser posterior a la final.",
+    path: ["desde"],
+  });
 
 export const trazabilidadPedidoSchema = z.object({
   clienteRowId: z.coerce.number({ required_error: "clienteRowId es requerido." }).int(),

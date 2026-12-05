@@ -1,4 +1,3 @@
-import { Router } from "express";
 import {
   authenticateJWT,
   requireAllPermissions,
@@ -9,7 +8,7 @@ import {
 import { attachTenantPrisma } from "../../middleware/tenant-prisma.middleware";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { listarDocumentosComerciales, sugerirNombresDocumentos } from "./documentos.controller";
-import { asyncHandler } from "../../lib/async-handler";
+import { asyncHandler, crearRouterAsync } from "../../lib/async-handler";
 import { sincronizarCotizacionesSiesaController } from "./cotizaciones-siesa.controller";
 import { sincronizarPedidosSiesaController } from "./pedidos-siesa.controller";
 import {
@@ -45,7 +44,7 @@ import {
 
 import { limitarConsultasPesadas } from "../../middleware/rate-limit-usuario";
 
-const router = Router();
+const router = crearRouterAsync();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);

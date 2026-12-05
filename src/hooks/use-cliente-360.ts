@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { fetchAuth } from "@/lib/session";
 import type { DocumentoCarteraSiesa } from "@/hooks/use-creditos";
 
@@ -73,23 +73,30 @@ function usePaginadoCliente<T>(endpoint: (clienteRowId: number) => string) {
   const [disponible, setDisponible] = useState(true);
   const [motivo, setMotivo] = useState<string | undefined>();
 
+  // Solo la petición más reciente puede escribir estado: al paginar rápido o
+  // cambiar de cliente, una respuesta tardía no pisa a la nueva.
+  const ultimaSolicitud = useRef(0);
+
   const cargar = useCallback(
     async (clienteRowId: number, paginaSolicitada = 1) => {
+      const solicitud = ++ultimaSolicitud.current;
       setLoading(true);
       setError("");
       try {
         const data: RespuestaPaginada<T> = await fetchAuth(
           `${endpoint(clienteRowId)}?page=${paginaSolicitada}&pageSize=${pageSize}`,
         );
+        if (solicitud !== ultimaSolicitud.current) return;
         setDisponible(data.disponible);
         setMotivo(data.motivo);
         setItems(data.items ?? []);
         setTotal(data.total ?? 0);
         setPage(paginaSolicitada);
       } catch (err: unknown) {
+        if (solicitud !== ultimaSolicitud.current) return;
         setError(err instanceof Error ? err.message : "Error cargando la información.");
       } finally {
-        setLoading(false);
+        if (solicitud === ultimaSolicitud.current) setLoading(false);
       }
     },
     [endpoint, pageSize],

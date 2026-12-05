@@ -9,6 +9,7 @@ import { ALGORITMO_JWT } from "../../lib/jwt-config";
 import { esDominioCorporativoValido } from "../../lib/dominios";
 import { parseRolPermisos, primerPermisoQueExcedeAlActor } from "../../lib/permissions";
 import { datosActualizacionNombre, resolverNombreUsuario } from "../../lib/nombre-persona";
+import { detallarPermisosUsuario } from "../../lib/permisos-detalle";
 import { verificacionCorreoHabilitada } from "../auth/verificacion-correo.service";
 
 const JWT_SECRET = process.env.JWT_SECRET as string;
@@ -997,5 +998,78 @@ export const asignarDepartamentoUsuario = async (req: AuthenticatedRequest, res:
   } catch (error) {
     console.error("Error al asignar departamento al usuario:", error);
     return res.status(500).json({ message: "Error al asignar el departamento." });
+  }
+};
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * GET /usuarios/:id/permisos-efectivos — qué puede hacer el usuario en la
+ * empresa ACTIVA y por qué (rol, permiso directo, revocación). Solo lectura,
+ * con las mismas funciones que la autorización real. Aislamiento: el usuario
+ * debe pertenecer al tenant de la sesión (nativo o por membresía); cualquier
+ * otro id responde 404 igual que uno inexistente.
+ */
+export const obtenerPermisosEfectivosUsuario = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const tenantId = req.user!.tenantId;
+    const { id } = req.params;
+    if (!GUID.test(id)) return res.status(404).json({ message: "Usuario no encontrado." });
+
+    const nativo = await prisma.user.findFirst({
+      where: { id, tenantId },
+      include: { rolRel: true, permisosDirectos: true, departamento: true },
+    });
+    if (nativo) return res.json(detallarPermisosUsuario(nativo));
+
+    const membresia = await prisma.membresia.findFirst({
+      where: { userId: id, tenantId },
+      include: { rolRel: true, departamento: true, user: { select: { activo: true } } },
+    });
+    if (!membresia) return res.status(404).json({ message: "Usuario no encontrado." });
+    return res.json(
+      detallarPermisosUsuario({
+        activo: membresia.activo && membresia.user.activo,
+        isSuperadmin: membresia.isSuperadmin,
+        departamento: membresia.departamento,
+        rolRel: membresia.rolRel,
+      }),
+    );
+  } catch (error) {
+    console.error("Error al obtener los permisos efectivos:", error);
+    return res.status(500).json({ message: "Error al obtener los permisos efectivos." });
+  }
+};
+
+/**
+ * GET /usuarios/resumen-acceso — usuarios del tenant que merecen revisión:
+ * activos sin rol (y sin ser superadmin) o con un rol desactivado, que por eso
+ * no tienen ningún permiso. Solo nombres, acotado a 20 por categoría.
+ */
+export const obtenerResumenAccesoUsuarios = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const tenantId = req.user!.tenantId;
+    const base = { tenantId, activo: true, isSuperadmin: false };
+    const [sinRol, conRolInactivo] = await Promise.all([
+      prisma.user.findMany({
+        where: { ...base, rolId: null },
+        select: { nombre: true },
+        orderBy: { nombre: "asc" },
+        take: 20,
+      }),
+      prisma.user.findMany({
+        where: { ...base, rolRel: { is: { activo: false } } },
+        select: { nombre: true },
+        orderBy: { nombre: "asc" },
+        take: 20,
+      }),
+    ]);
+    return res.json({
+      sinRol: sinRol.map((u) => u.nombre),
+      conRolInactivo: conRolInactivo.map((u) => u.nombre),
+    });
+  } catch (error) {
+    console.error("Error al obtener el resumen de acceso:", error);
+    return res.status(500).json({ message: "Error al obtener el resumen de acceso." });
   }
 };

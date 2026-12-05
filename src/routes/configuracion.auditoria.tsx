@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +38,13 @@ import { History } from "lucide-react";
 
 export const Route = createFileRoute("/configuracion/auditoria")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.AUDITORIA_VER),
+  // Permite llegar filtrado a una entidad (p. ej. el historial de un rol).
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { entidadTipo?: string; entidadId?: string } => ({
+    entidadTipo: typeof search.entidadTipo === "string" ? search.entidadTipo : undefined,
+    entidadId: typeof search.entidadId === "string" ? search.entidadId : undefined,
+  }),
   component: AuditoriaConfigPage,
 });
 
@@ -88,6 +95,8 @@ function formatearValor(valor: unknown): string {
 function AuditoriaConfigPage() {
   const { user: sesion } = useSession();
   const puedeExportar = hasPermission(sesion, PERMISOS_SISTEMA.AUDITORIA_EXPORTAR);
+  const { entidadTipo, entidadId } = Route.useSearch();
+  const navigate = useNavigate();
 
   const [expandido, setExpandido] = useState<string | null>(null);
   const [agrupacion, setAgrupacion] = useState(OPCION_SIN_AGRUPAR.value);
@@ -100,7 +109,7 @@ function AuditoriaConfigPage() {
   const PAGE_SIZE = 50;
 
   const { data: opcionesFiltro } = useQuery<OpcionesFiltroAuditoria>({
-    queryKey: ["auditoria-filtros"],
+    queryKey: ["auditoria-filtros", sesion?.tenantId],
     queryFn: () => fetchAuth("/auditoria/filtros"),
     staleTime: 5 * 60_000,
   });
@@ -122,11 +131,13 @@ function AuditoriaConfigPage() {
     if (hasta) params.set("hasta", hasta);
     if (modulo) params.set("modulo", modulo);
     if (usuarioId) params.set("usuarioId", usuarioId);
+    if (entidadTipo) params.set("entidadTipo", entidadTipo);
+    if (entidadId) params.set("entidadId", entidadId);
     return params;
-  }, [desde, hasta, modulo, usuarioId, page]);
+  }, [desde, hasta, modulo, usuarioId, entidadTipo, entidadId, page]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["auditoria", paramsFiltro.toString()],
+    queryKey: ["auditoria", sesion?.tenantId, paramsFiltro.toString()],
     queryFn: () => fetchAuth(`/auditoria?${paramsFiltro.toString()}`),
   });
 
@@ -146,6 +157,8 @@ function AuditoriaConfigPage() {
       if (hasta) filtroExport.set("hasta", hasta);
       if (modulo) filtroExport.set("modulo", modulo);
       if (usuarioId) filtroExport.set("usuarioId", usuarioId);
+      if (entidadTipo) filtroExport.set("entidadTipo", entidadTipo);
+      if (entidadId) filtroExport.set("entidadId", entidadId);
       const blob = await fetchAuthBlob(`/auditoria/exportar?${filtroExport.toString()}`);
       const url = URL.createObjectURL(blob);
       const enlace = document.createElement("a");
@@ -192,6 +205,21 @@ function AuditoriaConfigPage() {
           </Button>
         )}
       </div>
+
+      {entidadId && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+          <span>
+            Filtrado por {entidadTipo ?? "entidad"} · {entidadId.slice(0, 8)}
+          </span>
+          <button
+            type="button"
+            className="font-semibold underline cursor-pointer"
+            onClick={() => navigate({ to: "/configuracion/auditoria", search: {} })}
+          >
+            Quitar filtro
+          </button>
+        </div>
+      )}
 
       <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 bg-slate-50/80 p-3">

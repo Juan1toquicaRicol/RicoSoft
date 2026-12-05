@@ -3207,6 +3207,11 @@ model Proforma {
   items               ProformaItem[]
   pedidosComerciales  PedidoComercial[]
 
+  /// Una cotización tiene a lo sumo UNA proforma activa (estado <> ANULADA). Lo impone la
+  /// BD con dos índices únicos FILTRADOS (no representables en Prisma Schema Language):
+  /// Proforma_tenantId_cotizacionId_activa_filtered_uq y
+  /// Proforma_tenantId_cotizacionIdExterno_activa_filtered_uq (migración
+  /// 20261205101000_proforma_cotizacion_activa_filtered_unique). No declarar @@unique aquí.
   @@unique([tenantId, numero])
   @@index([tenantId, clienteRowId])
   @@index([tenantId, cotizacionIdExterno])

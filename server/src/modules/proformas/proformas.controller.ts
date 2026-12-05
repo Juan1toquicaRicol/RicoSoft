@@ -719,12 +719,25 @@ export const obtenerSiguienteNumeroProforma = async (req: AuthenticatedRequest, 
  * @@unique([tenantId, numero]) (el id es un UUID recién generado, nunca
  * colisiona), así que cualquier P2002 sobre este modelo en este flujo es la
  * violación de número duplicado. */
-function esViolacionUnicidad(error: unknown): boolean {
+function esP2002DeProforma(error: unknown): error is Prisma.PrismaClientKnownRequestError {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === "P2002" &&
     error.meta?.modelName === "Proforma"
   );
+}
+
+/** P2002 de los índices únicos filtrados "una proforma ACTIVA por cotización"
+ * (Proforma_tenantId_cotizacionId[Externo]_activa_filtered_uq, migración
+ * 20261205101000): dos solicitudes simultáneas pasaron el chequeo de la
+ * aplicación para la MISMA cotización. NO es una colisión de número. */
+function esViolacionCotizacionActiva(error: unknown): boolean {
+  return esP2002DeProforma(error) && /cotizacion/i.test(String(error.meta?.target ?? ""));
+}
+
+/** P2002 por el número de proforma (@@unique([tenantId, numero])). */
+function esViolacionUnicidad(error: unknown): boolean {
+  return esP2002DeProforma(error) && !esViolacionCotizacionActiva(error);
 }
 
 /** P2002 sobre ConfiguracionComercial: dos transacciones intentaron crear a la
@@ -978,6 +991,12 @@ export const crearProforma = async (req: AuthenticatedRequest, res: Response) =>
     if (error instanceof DuplicadoCotizacionError) {
       return res.status(409).json({ message: error.message });
     }
+    if (esViolacionCotizacionActiva(error)) {
+      return res.status(409).json({
+        message:
+          "Esa cotización ya tiene una proforma activa (otra solicitud la creó al mismo tiempo). Recarga la lista.",
+      });
+    }
     if (esViolacionUnicidad(error)) {
       return res.status(409).json({
         message:
@@ -990,6 +1009,8 @@ export const crearProforma = async (req: AuthenticatedRequest, res: Response) =>
     return res.status(500).json({ message: "No fue posible crear la proforma." });
   }
 };
+
+class ProformaYaNoEditableError extends Error {}
 
 export const actualizarProforma = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
@@ -1027,6 +1048,17 @@ export const actualizarProforma = async (req: AuthenticatedRequest, res: Respons
 
   try {
     const actualizada = await prisma.$transaction(async (tx) => {
+      // Reclama la fila solo si SIGUE editable: evita que una edición concurrente
+      // pise a una aceptación/creación de pedido/anulación que acaba de ganar.
+      const reclamada = await tx.proforma.updateMany({
+        where: {
+          id: existente.id,
+          tenantId,
+          estado: { in: [ESTADO_PROFORMA.ENVIADA, ESTADO_PROFORMA.ACEPTADA] },
+        },
+        data: { updatedAt: new Date() },
+      });
+      if (reclamada.count === 0) throw new ProformaYaNoEditableError();
       await tx.proformaItem.deleteMany({ where: { proformaId: existente.id } });
       return tx.proforma.update({
         where: { id: existente.id },
@@ -1054,6 +1086,11 @@ export const actualizarProforma = async (req: AuthenticatedRequest, res: Respons
     });
     return res.json(serializarProforma(actualizada));
   } catch (error) {
+    if (error instanceof ProformaYaNoEditableError) {
+      return res
+        .status(409)
+        .json({ message: "La proforma cambió de estado y ya no admite cambios. Recárgala." });
+    }
     if (esViolacionUnicidad(error)) {
       return res.status(409).json({ message: `Ya existe una proforma con el número ${numero}.` });
     }
