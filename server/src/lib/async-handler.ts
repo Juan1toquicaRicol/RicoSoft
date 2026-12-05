@@ -1,4 +1,10 @@
-import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 
 /**
  * Envuelve un handler async de Express 4: cualquier rechazo/excepción se
@@ -34,7 +40,9 @@ export function crearRouterAsync(): Router {
       original(
         ...args.map((arg) =>
           typeof arg === "function" && arg.length < 4
-            ? asyncHandler(arg as (req: Request, res: Response, next: NextFunction) => Promise<unknown>)
+            ? asyncHandler(
+                arg as (req: Request, res: Response, next: NextFunction) => Promise<unknown>,
+              )
             : arg,
         ),
       );
