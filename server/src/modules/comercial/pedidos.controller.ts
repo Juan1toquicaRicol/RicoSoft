@@ -28,13 +28,13 @@ import {
 } from "./pedidos-compromiso.service";
 import { obtenerEstadoPedidoUnoee } from "./pedidos-estado-unoee.service";
 import { obtenerDespachoPedido } from "./pedidos-despacho.service";
-import { leerAplicaRetencionesCliente, leerCotizacionOrigenPdv } from "./pedidos-siesa.service";
+import { leerConfiguracionRetencionSiesa, leerCotizacionOrigenPdv } from "./pedidos-siesa.service";
 import { leerLineasPdv } from "./pedidos-estado-unoee.service";
 import { editarProformaPedidoSchema } from "./comercial.schemas";
 import {
+  calcularRetencionesSiesa,
   cantidadesAFacturar,
   cantidadesRemisionadas,
-  retencionesDeCliente,
 } from "./pedidos-proforma";
 import { RETENCIONES_DEFECTO } from "../proformas/proformas.controller";
 import { adjuntarActores } from "../../lib/auditoria-usuarios";
@@ -255,6 +255,10 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
   if (pedido.proformaId) {
     return res.status(409).json({ message: "Este pedido ya tiene una proforma." });
   }
+  // Decisión del responsable (2026-12-04): un pedido ANULADO no genera proforma.
+  if (pedido.estado === "ANULADO") {
+    return res.status(409).json({ message: "Un pedido anulado no puede generar una proforma." });
+  }
 
   const ciaId = await resolverCiaSiesa(tenantId);
   if (!ciaId) {
@@ -266,7 +270,12 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
   let datosSiesa;
   try {
     datosSiesa = await Promise.all([
-      leerAplicaRetencionesCliente(ciaId, pedido.clienteRowId),
+      leerConfiguracionRetencionSiesa(
+        ciaId,
+        pedido.clienteRowId,
+        pedido.erpRowId,
+        pedido.items.map((it) => it.itemRowId).filter((id): id is number => id !== null),
+      ),
       pedido.erpRowId !== null
         ? leerCotizacionOrigenPdv(ciaId, pedido.erpRowId)
         : Promise.resolve(null),
@@ -278,7 +287,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
       message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
     });
   }
-  const [aplicaPorClase, cotizacionNumero, lineasSiesa] = datosSiesa;
+  const [configRetencion, cotizacionNumero, lineasSiesa] = datosSiesa;
 
   const remisionadas =
     lineasSiesa === null
@@ -311,8 +320,19 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
     where: { tenantId },
     select: { retencionFuentePct: true, retencionIvaPct: true, retencionIcaPct: true },
   });
-  const retenciones = retencionesDeCliente(
-    aplicaPorClase,
+  // Retenciones como la factura real de Siesa (llaves, % base y base mínima).
+  const { retenciones, advertencias } = calcularRetencionesSiesa(
+    itemsProforma.map(({ it, cantidad }) => {
+      const bruto = cantidad * Number(it.precioUnitario);
+      const subtotal = bruto * (1 - Number(it.descuentoPct) / 100);
+      return {
+        itemRowId: it.itemRowId,
+        bruto,
+        iva: subtotal * (Number(it.ivaPct) / 100),
+      };
+    }),
+    pedido.moneda,
+    configRetencion,
     config
       ? {
           retencionFuentePct: Number(config.retencionFuentePct),
@@ -321,6 +341,7 @@ export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: R
         }
       : RETENCIONES_DEFECTO,
   );
+  for (const a of advertencias) console.warn(`[proforma-desde-pedido] ${a}`);
 
   const crearEnTransaccion = () =>
     prisma.$transaction(async (tx) => {
@@ -707,23 +728,42 @@ export const crearPedidoDesdeProforma = async (req: AuthenticatedRequest, res: R
 
   const crearEnTransaccion = () =>
     prisma.$transaction(async (tx) => {
+      // 1) Reclamar la proforma: transición CONDICIONAL, solo si sigue ACEPTADA.
+      //    Si otra petición ya la pasó a PEDIDO_CREADO/ANULADA, count = 0 y toda
+      //    la transacción se revierte. Al tomar primero este bloqueo de fila,
+      //    una edición concurrente de la proforma espera y luego recibe 409.
+      const { count } = await tx.proforma.updateMany({
+        where: { id: proforma.id, tenantId, estado: ESTADO_PROFORMA.ACEPTADA },
+        data: { estado: ESTADO_PROFORMA.PEDIDO_CREADO },
+      });
+      if (count === 0) throw new ProformaYaNoAceptadaError();
+
+      // 2) Leer encabezado e ítems DENTRO de la transacción, ya reclamada: el
+      //    pedido copia exactamente lo que quedó en la proforma, no un snapshot
+      //    anterior a una edición.
+      const vigente = await tx.proforma.findFirst({
+        where: { id: proforma.id, tenantId },
+        include: { items: { orderBy: { orden: "asc" } } },
+      });
+      if (!vigente) throw new ProformaYaNoAceptadaError();
+
       const numero = await siguienteNumeroPedidoComercial(tx, tenantId);
       const pedido = await tx.pedidoComercial.create({
         data: {
           tenantId,
           numero,
-          cotizacionId: proforma.cotizacionId,
-          proformaId: proforma.id,
-          clienteRowId: proforma.clienteRowId,
-          clienteNombre: proforma.clienteNombre,
-          clienteNit: proforma.clienteNit,
-          vendedorNombre: proforma.vendedorNombre,
-          moneda: proforma.moneda,
-          observaciones: observacionesExtra ?? proforma.observaciones,
+          cotizacionId: vigente.cotizacionId,
+          proformaId: vigente.id,
+          clienteRowId: vigente.clienteRowId,
+          clienteNombre: vigente.clienteNombre,
+          clienteNit: vigente.clienteNit,
+          vendedorNombre: vigente.vendedorNombre,
+          moneda: vigente.moneda,
+          observaciones: observacionesExtra ?? vigente.observaciones,
           creadoPorId: req.user!.id,
           creadoPorNombre: req.user!.nombre,
           items: {
-            create: proforma.items.map((it, idx) => ({
+            create: vigente.items.map((it, idx) => ({
               orden: idx,
               itemRowId: it.itemRowId,
               referencia: it.referencia,
@@ -740,15 +780,6 @@ export const crearPedidoDesdeProforma = async (req: AuthenticatedRequest, res: R
         },
         include: { items: { orderBy: { orden: "asc" } } },
       });
-
-      // Transición CONDICIONAL: solo si la proforma sigue ACEPTADA. Si otra
-      // petición ya la pasó a PEDIDO_CREADO/ANULADA, count = 0 y toda la
-      // transacción (incluido el pedido recién creado) se revierte.
-      const { count } = await tx.proforma.updateMany({
-        where: { id: proforma.id, tenantId, estado: ESTADO_PROFORMA.ACEPTADA },
-        data: { estado: ESTADO_PROFORMA.PEDIDO_CREADO },
-      });
-      if (count === 0) throw new ProformaYaNoAceptadaError();
 
       await avanzarContadorPedidoComercial(tx, tenantId, numero);
 
@@ -906,25 +937,36 @@ async function cambiarEstadoPedido(
     });
   }
 
-  const actualizado = await prisma.pedidoComercial.update({
-    where: { id: existente.id },
-    data: { estado: siguiente },
+  // Transición condicional + auditoría en UNA transacción: si otro usuario cambió
+  // el estado entre la lectura y la escritura (p. ej. anuló mientras éste
+  // confirmaba) no se pisa su cambio (409), y nunca hay cambio sin auditoría.
+  const aplicado = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.pedidoComercial.updateMany({
+      where: { id: existente.id, tenantId, estado: existente.estado },
+      data: { estado: siguiente },
+    });
+    if (count === 0) return false;
+    await tx.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: accionAuditoria,
+        detalle: observacion ?? `${req.user!.nombre} cambió el pedido a ${siguiente}.`,
+        entidadTipo: "PedidoComercial",
+        entidadId: existente.id,
+        datosAnteriores: JSON.stringify({ estado: existente.estado }),
+        datosNuevos: JSON.stringify({ estado: siguiente }),
+      },
+    });
+    return true;
   });
+  if (!aplicado) {
+    return res
+      .status(409)
+      .json({ message: "El pedido cambió de estado mientras se procesaba. Recárgalo." });
+  }
 
-  await prisma.auditoria.create({
-    data: {
-      tenantId,
-      usuarioId: req.user!.id,
-      accion: accionAuditoria,
-      detalle: observacion ?? `${req.user!.nombre} cambió el pedido a ${siguiente}.`,
-      entidadTipo: "PedidoComercial",
-      entidadId: actualizado.id,
-      datosAnteriores: JSON.stringify({ estado: existente.estado }),
-      datosNuevos: JSON.stringify({ estado: siguiente }),
-    },
-  });
-
-  return res.json({ id: actualizado.id, estado: actualizado.estado });
+  return res.json({ id: existente.id, estado: siguiente });
 }
 
 export const confirmarPedido = (req: AuthenticatedRequest, res: Response) =>

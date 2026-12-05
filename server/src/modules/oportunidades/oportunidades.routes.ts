@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { crearRouterAsync } from "../../lib/async-handler";
 import { authenticateJWT, requirePermission } from "../../middleware/auth.middleware";
 import { attachTenantPrisma } from "../../middleware/tenant-prisma.middleware";
 import {
@@ -8,7 +8,7 @@ import {
   completarCompromiso,
 } from "./oportunidades.controller";
 
-const router = Router();
+const router = crearRouterAsync();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);

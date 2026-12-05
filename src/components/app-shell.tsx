@@ -49,6 +49,7 @@ import {
   LogoEmpresa,
   POSICION_Y_LOGO_EMPRESA,
 } from "@/lib/tenant-context";
+import { MenuConfiguracion } from "@/components/menu-configuracion";
 import { NotificationBell } from "@/components/notification-bell";
 import {
   DropdownMenu,
@@ -225,81 +226,88 @@ export function AppShell({ children, title, description, actions }: AppShellProp
 
         {/* Menú Principal */}
         <nav className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain text-sm font-medium">
-          {/* ── MÓDULOS PRINCIPALES, agrupados por departamento (separados por línea degradada) ── */}
-          {gruposModulos.map((grupo, i) => (
-            <div key={grupo.nombre}>
-              {i > 0 && (
-                <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-              )}
+          {pathname.startsWith("/configuracion") ? (
+            <MenuConfiguracion pathname={pathname} />
+          ) : (
+            <>
+              {/* ── MÓDULOS PRINCIPALES, agrupados por departamento (separados por línea degradada) ── */}
+              {gruposModulos.map((grupo, i) => (
+                <div key={grupo.nombre}>
+                  {i > 0 && (
+                    <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
+                  )}
+                  <div className="mb-3 space-y-1">
+                    <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+                      {grupo.nombre}
+                    </div>
+                    {grupo.modulos.map((m) => {
+                      const Icon = ICONOS_MODULO[m.icono] ?? LayoutGrid;
+                      const activa =
+                        m.ruta === "/" ? pathname === "/" : pathname.startsWith(m.ruta);
+                      return (
+                        <Link
+                          key={m.id}
+                          to={m.ruta}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                            activa
+                              ? "bg-blue-50 text-blue-800 font-semibold border border-blue-100"
+                              : "hover:bg-slate-100 text-black border border-transparent"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                          <span>{m.nombre}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {/* ── MI CUENTA (visible para cualquier usuario autenticado) ── */}
+              <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
               <div className="mb-3 space-y-1">
                 <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
-                  {grupo.nombre}
+                  Mi cuenta
                 </div>
-                {grupo.modulos.map((m) => {
-                  const Icon = ICONOS_MODULO[m.icono] ?? LayoutGrid;
-                  const activa = m.ruta === "/" ? pathname === "/" : pathname.startsWith(m.ruta);
-                  return (
-                    <Link
-                      key={m.id}
-                      to={m.ruta}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                        activa
-                          ? "bg-blue-50 text-blue-800 font-semibold border border-blue-100"
-                          : "hover:bg-slate-100 text-black border border-transparent"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span>{m.nombre}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-
-          {/* ── MI CUENTA (visible para cualquier usuario autenticado) ── */}
-          <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-          <div className="mb-3 space-y-1">
-            <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
-              Mi cuenta
-            </div>
-            <Link
-              to="/perfil"
-              className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                pathname.startsWith("/perfil")
-                  ? "bg-blue-50 text-blue-800 font-semibold border border-blue-100"
-                  : "hover:bg-slate-100 text-black border border-transparent"
-              }`}
-            >
-              <UserCircle className="h-4 w-4" />
-              <span>Mi Perfil</span>
-            </Link>
-          </div>
-
-          {/* ── SECCIÓN ADMINISTRATIVA (Renderizado por Autorización Real) ── */}
-          {tieneAccesoAdmin && (
-            <>
-              <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-              <div>
-                <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
-                  Administración Global
-                </div>
-
-                {/* Va directo a /configuracion (que ya tiene su propia barra
-                    de pestañas con las subrutas autorizadas) — sin desplegar
-                    un submenú aparte en el sidebar. */}
                 <Link
-                  to="/configuracion"
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                    pathname.startsWith("/configuracion")
-                      ? "bg-slate-100 text-black font-semibold"
-                      : "hover:bg-slate-100 text-black"
+                  to="/perfil"
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                    pathname.startsWith("/perfil")
+                      ? "bg-blue-50 text-blue-800 font-semibold border border-blue-100"
+                      : "hover:bg-slate-100 text-black border border-transparent"
                   }`}
                 >
-                  <Settings className="h-4 w-4 text-black" />
-                  <span>Configuración</span>
+                  <UserCircle className="h-4 w-4" />
+                  <span>Mi Perfil</span>
                 </Link>
               </div>
+
+              {/* ── SECCIÓN ADMINISTRATIVA (Renderizado por Autorización Real) ── */}
+              {tieneAccesoAdmin && (
+                <>
+                  <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
+                  <div>
+                    <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+                      Administración Global
+                    </div>
+
+                    {/* Va directo a /configuracion (que ya tiene su propia barra
+                    de pestañas con las subrutas autorizadas) — sin desplegar
+                    un submenú aparte en el sidebar. */}
+                    <Link
+                      to="/configuracion"
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                        pathname.startsWith("/configuracion")
+                          ? "bg-slate-100 text-black font-semibold"
+                          : "hover:bg-slate-100 text-black"
+                      }`}
+                    >
+                      <Settings className="h-4 w-4 text-black" />
+                      <span>Configuración</span>
+                    </Link>
+                  </div>
+                </>
+              )}
             </>
           )}
         </nav>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import express from "express";
 import request from "supertest";
-import { asyncHandler } from "./async-handler";
+import { asyncHandler, crearRouterAsync } from "./async-handler";
 
 function crearApp(handler: express.RequestHandler) {
   const app = express();
@@ -41,5 +41,38 @@ describe("asyncHandler", () => {
     const res = await request(app).get("/x");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
+  });
+});
+
+describe("crearRouterAsync", () => {
+  it("un rechazo en un handler async del router llega al manejador de errores", async () => {
+    const router = crearRouterAsync();
+    router.get("/boom", async () => {
+      throw new Error("router-boom");
+    });
+    const app = express();
+    app.use(router);
+    app.use(
+      (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+        res.status(500).json({ detalle: err.message });
+      },
+    );
+    const res = await request(app).get("/boom").timeout(2000);
+    expect(res.status).toBe(500);
+    expect(res.body.detalle).toBe("router-boom");
+  });
+
+  it("los middlewares con next() y los handlers normales siguen funcionando", async () => {
+    const router = crearRouterAsync();
+    router.get(
+      "/ok",
+      (_req, _res, next) => next(),
+      async (_req, res) => res.json({ ok: true }),
+    );
+    const app = express();
+    app.use(router);
+    const res = await request(app).get("/ok").timeout(2000);
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
   });
 });

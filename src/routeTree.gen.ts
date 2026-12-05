@@ -45,6 +45,7 @@ import { Route as ConfiguracionPermisosRouteImport } from './routes/configuracio
 import { Route as ConfiguracionProveedoresRouteImport } from './routes/configuracion.proveedores'
 import { Route as ConfiguracionPublicacionesRouteImport } from './routes/configuracion.publicaciones'
 import { Route as ConfiguracionReglasDestinatariosRouteImport } from './routes/configuracion.reglas-destinatarios'
+import { Route as ConfiguracionResumenRouteImport } from './routes/configuracion.resumen'
 import { Route as ConfiguracionRolesRouteImport } from './routes/configuracion.roles'
 import { Route as ConfiguracionUsuariosRouteImport } from './routes/configuracion.usuarios'
 import { Route as DespachosIdRouteImport } from './routes/despachos.$id'
@@ -255,6 +256,11 @@ const ConfiguracionReglasDestinatariosRoute =
     path: '/reglas-destinatarios',
     getParentRoute: () => ConfiguracionRoute,
   } as any)
+const ConfiguracionResumenRoute = ConfiguracionResumenRouteImport.update({
+  id: '/resumen',
+  path: '/resumen',
+  getParentRoute: () => ConfiguracionRoute,
+} as any)
 const ConfiguracionRolesRoute = ConfiguracionRolesRouteImport.update({
   id: '/roles',
   path: '/roles',
@@ -405,6 +411,7 @@ export interface FileRoutesByFullPath {
   '/configuracion/proveedores': typeof ConfiguracionProveedoresRoute
   '/configuracion/publicaciones': typeof ConfiguracionPublicacionesRoute
   '/configuracion/reglas-destinatarios': typeof ConfiguracionReglasDestinatariosRoute
+  '/configuracion/resumen': typeof ConfiguracionResumenRoute
   '/configuracion/roles': typeof ConfiguracionRolesRoute
   '/configuracion/usuarios': typeof ConfiguracionUsuariosRoute
   '/despachos/$id': typeof DespachosIdRoute
@@ -464,6 +471,7 @@ export interface FileRoutesByTo {
   '/configuracion/proveedores': typeof ConfiguracionProveedoresRoute
   '/configuracion/publicaciones': typeof ConfiguracionPublicacionesRoute
   '/configuracion/reglas-destinatarios': typeof ConfiguracionReglasDestinatariosRoute
+  '/configuracion/resumen': typeof ConfiguracionResumenRoute
   '/configuracion/roles': typeof ConfiguracionRolesRoute
   '/configuracion/usuarios': typeof ConfiguracionUsuariosRoute
   '/despachos/$id': typeof DespachosIdRoute
@@ -525,6 +533,7 @@ export interface FileRoutesById {
   '/configuracion/proveedores': typeof ConfiguracionProveedoresRoute
   '/configuracion/publicaciones': typeof ConfiguracionPublicacionesRoute
   '/configuracion/reglas-destinatarios': typeof ConfiguracionReglasDestinatariosRoute
+  '/configuracion/resumen': typeof ConfiguracionResumenRoute
   '/configuracion/roles': typeof ConfiguracionRolesRoute
   '/configuracion/usuarios': typeof ConfiguracionUsuariosRoute
   '/despachos/$id': typeof DespachosIdRoute
@@ -587,6 +596,7 @@ export interface FileRouteTypes {
     | '/configuracion/proveedores'
     | '/configuracion/publicaciones'
     | '/configuracion/reglas-destinatarios'
+    | '/configuracion/resumen'
     | '/configuracion/roles'
     | '/configuracion/usuarios'
     | '/despachos/$id'
@@ -646,6 +656,7 @@ export interface FileRouteTypes {
     | '/configuracion/proveedores'
     | '/configuracion/publicaciones'
     | '/configuracion/reglas-destinatarios'
+    | '/configuracion/resumen'
     | '/configuracion/roles'
     | '/configuracion/usuarios'
     | '/despachos/$id'
@@ -706,6 +717,7 @@ export interface FileRouteTypes {
     | '/configuracion/proveedores'
     | '/configuracion/publicaciones'
     | '/configuracion/reglas-destinatarios'
+    | '/configuracion/resumen'
     | '/configuracion/roles'
     | '/configuracion/usuarios'
     | '/despachos/$id'
@@ -1027,6 +1039,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfiguracionReglasDestinatariosRouteImport
       parentRoute: typeof ConfiguracionRoute
     }
+    '/configuracion/resumen': {
+      id: '/configuracion/resumen'
+      path: '/resumen'
+      fullPath: '/configuracion/resumen'
+      preLoaderRoute: typeof ConfiguracionResumenRouteImport
+      parentRoute: typeof ConfiguracionRoute
+    }
     '/configuracion/roles': {
       id: '/configuracion/roles'
       path: '/roles'
@@ -1198,6 +1217,7 @@ interface ConfiguracionRouteChildren {
   ConfiguracionProveedoresRoute: typeof ConfiguracionProveedoresRoute
   ConfiguracionPublicacionesRoute: typeof ConfiguracionPublicacionesRoute
   ConfiguracionReglasDestinatariosRoute: typeof ConfiguracionReglasDestinatariosRoute
+  ConfiguracionResumenRoute: typeof ConfiguracionResumenRoute
   ConfiguracionRolesRoute: typeof ConfiguracionRolesRoute
   ConfiguracionUsuariosRoute: typeof ConfiguracionUsuariosRoute
   ConfiguracionIndexRoute: typeof ConfiguracionIndexRoute
@@ -1217,6 +1237,7 @@ const ConfiguracionRouteChildren: ConfiguracionRouteChildren = {
   ConfiguracionProveedoresRoute: ConfiguracionProveedoresRoute,
   ConfiguracionPublicacionesRoute: ConfiguracionPublicacionesRoute,
   ConfiguracionReglasDestinatariosRoute: ConfiguracionReglasDestinatariosRoute,
+  ConfiguracionResumenRoute: ConfiguracionResumenRoute,
   ConfiguracionRolesRoute: ConfiguracionRolesRoute,
   ConfiguracionUsuariosRoute: ConfiguracionUsuariosRoute,
   ConfiguracionIndexRoute: ConfiguracionIndexRoute,

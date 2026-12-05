@@ -46,6 +46,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money } from "@/lib/data";
+import { formatearFechaDocumento } from "@/lib/fecha-local";
 import {
   useClienteResumen,
   usePedidosCliente,
@@ -77,7 +78,9 @@ export const Route = createFileRoute("/comercial/clientes/$clienteRowId")({
 
 function formatFecha(iso: string | null | undefined) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("es-CO");
+  // Las fechas de Siesa llegan a medianoche UTC: formatearFechaDocumento evita
+  // el corrimiento de un día en Colombia (UTC-5).
+  return formatearFechaDocumento(iso);
 }
 
 function formatFechaHora(iso: string | null | undefined) {
@@ -178,11 +181,24 @@ function BadgeOk() {
 function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
   const { consultar, loading } = useIndicadorCreditoCliente();
   const [data, setData] = useState<Awaited<ReturnType<typeof consultar>> | null>(null);
+  const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelado = false;
+    setData(null);
+    setErrorConsulta(null);
     consultar(clienteRowId)
-      .then(setData)
-      .catch(() => {});
+      .then((d) => {
+        if (!cancelado) setData(d);
+      })
+      .catch((e: unknown) => {
+        // Se muestra el motivo real (p. ej. falta de permiso creditos.ver) en vez
+        // de un mensaje genérico que culpaba a Siesa.
+        if (!cancelado) setErrorConsulta(e instanceof Error ? e.message : null);
+      });
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 
@@ -192,7 +208,11 @@ function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
       <EmptyState
         icon={CreditCard}
         title="Sin indicador de crédito disponible"
-        description={data?.motivo ?? "Siesa no tiene este análisis registrado para el cliente."}
+        description={
+          data?.motivo ??
+          errorConsulta ??
+          "Siesa no tiene este análisis registrado para el cliente."
+        }
       />
     );
   }
@@ -242,11 +262,22 @@ function BadgeAlertaTexto({ texto }: { texto: string }) {
 function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
   const { consultar, loading } = useCarteraCliente();
   const [data, setData] = useState<Awaited<ReturnType<typeof consultar>> | null>(null);
+  const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelado = false;
+    setData(null);
+    setErrorConsulta(null);
     consultar(clienteRowId)
-      .then(setData)
-      .catch(() => {});
+      .then((d) => {
+        if (!cancelado) setData(d);
+      })
+      .catch((e: unknown) => {
+        if (!cancelado) setErrorConsulta(e instanceof Error ? e.message : null);
+      });
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 
@@ -256,7 +287,9 @@ function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
       <EmptyState
         icon={Wallet}
         title="Sin cartera disponible"
-        description={data?.motivo ?? "No fue posible consultar la cartera en Siesa."}
+        description={
+          data?.motivo ?? errorConsulta ?? "No fue posible consultar la cartera en Siesa."
+        }
       />
     );
   }
@@ -934,16 +967,30 @@ function ClienteFichaPage() {
   const [noDisponible, setNoDisponible] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(clienteRowId)) return;
+    // Al cambiar de cliente en la misma instancia se descarta el anterior y se
+    // ignora cualquier respuesta tardía de la consulta previa.
+    let cancelado = false;
+    setCliente(null);
+    setNoDisponible(null);
+    if (!Number.isInteger(clienteRowId)) {
+      setNoDisponible("El identificador del cliente no es válido.");
+      return;
+    }
     consultar(clienteRowId)
       .then((data) => {
+        if (cancelado) return;
         if (data.disponible && data.cliente) {
           setCliente(data.cliente);
         } else {
           setNoDisponible(data.motivo ?? "Cliente no disponible.");
         }
       })
-      .catch(() => setNoDisponible("No fue posible conectar con Siesa."));
+      .catch(() => {
+        if (!cancelado) setNoDisponible("No fue posible conectar con Siesa.");
+      });
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 

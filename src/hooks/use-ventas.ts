@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { fetchAuth } from "@/lib/session";
 import type { DetalleFacturaSiesa } from "@/hooks/use-creditos";
 
@@ -444,7 +444,8 @@ export function usePedidosPendientesFacturar() {
   return { datos, loading, error, refresh };
 }
 
-/** Factura de venta de la bandeja (Siesa). Valores en pesos, SIN IVA. */
+/** Factura de venta de la bandeja (Siesa). Valores en pesos; 
+eto es sin IVA y 	otal es el facturado. */
 export interface FacturaVenta {
   /** Id interno de Siesa; abre su detalle (GET /ventas/facturas/:id). */
   id: number;
@@ -454,8 +455,10 @@ export interface FacturaVenta {
   fecha: string;
   bruto: number;
   dscto: number;
-  /** bruto − descuento. */
+  /** bruto − descuento (sin IVA). */
   neto: number;
+  /** Total facturado según Siesa (con IVA, antes de retenciones). */
+  total: number;
   clienteRowId: number | null;
   clienteNombre: string | null;
   clienteNit: string | null;

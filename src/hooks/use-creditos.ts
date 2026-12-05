@@ -182,6 +182,24 @@ export interface LineaFacturaSiesa {
   neto: number;
 }
 
+/** Certificación DIAN de la factura, tal como la guarda Siesa (t305_co_cfd). */
+export interface FacturaElectronicaSiesa {
+  mensaje: string | null;
+  rechazada: boolean;
+  motivoRechazo: string | null;
+  cufe: string | null;
+  numero: string | null;
+  fecha: string | null;
+  hora: string | null;
+  nitEmisor: string | null;
+  nitAdquirente: string | null;
+  valorFactura: number | null;
+  valorIva: number | null;
+  valorOtrosImpuestos: number | null;
+  valorTotal: number | null;
+  urlQr: string | null;
+}
+
 export interface DetalleFacturaSiesa {
   disponible: boolean;
   motivo?: string;
@@ -190,8 +208,10 @@ export interface DetalleFacturaSiesa {
   descuento?: number;
   impuestos?: number;
   neto?: number;
+  retenciones?: number;
   cuentasPorCobrar?: number;
   lineas?: LineaFacturaSiesa[];
+  facturaElectronica?: FacturaElectronicaSiesa | null;
 }
 
 /** Detalle (líneas) de una factura abierta de un cliente; se consulta al abrir el documento. */

@@ -198,9 +198,12 @@ export const crearCotizacion = async (req: AuthenticatedRequest, res: Response) 
     return res.status(201).json(serializarCotizacion(creada));
   } catch (error) {
     if (esViolacionUnicidad(error, "Cotizacion")) {
-      return res
-        .status(409)
-        .json({ message: `Ya existe una cotización con el número ${numeroSolicitado}.` });
+      return res.status(409).json({
+        message:
+          numeroSolicitado !== undefined
+            ? `Ya existe una cotización con el número ${numeroSolicitado}.`
+            : "Otro usuario creó una cotización al mismo tiempo y el consecutivo se ocupó. Intenta de nuevo.",
+      });
     }
     console.error("Error creando la cotización:", error);
     return res.status(500).json({ message: "No fue posible crear la cotización." });
@@ -312,27 +315,38 @@ async function cambiarEstadoCotizacion(
     });
   }
 
-  const actualizada = await prisma.cotizacion.update({
-    where: { id: existente.id },
-    data: { estado: siguiente },
+  // Transición condicional por estado + auditoría en UNA transacción: si otro
+  // usuario o la sincronización con Siesa cambió el estado entre la lectura y la
+  // escritura no se pisa su cambio (409), y nunca hay cambio sin auditoría.
+  const aplicada = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.cotizacion.updateMany({
+      where: { id: existente.id, tenantId, estado: existente.estado },
+      data: { estado: siguiente },
+    });
+    if (count === 0) return false;
+    await tx.auditoria.create({
+      data: {
+        tenantId,
+        usuarioId: req.user!.id,
+        accion: accionAuditoria,
+        detalle:
+          observacion ??
+          `${req.user!.nombre} cambió la cotización ${formatearNumeroCotizacion(existente.numero)} a ${siguiente}.`,
+        entidadTipo: "Cotizacion",
+        entidadId: existente.id,
+        datosAnteriores: JSON.stringify({ estado: existente.estado }),
+        datosNuevos: JSON.stringify({ estado: siguiente }),
+      },
+    });
+    return true;
   });
+  if (!aplicada) {
+    return res
+      .status(409)
+      .json({ message: "La cotización cambió de estado mientras se procesaba. Recárgala." });
+  }
 
-  await prisma.auditoria.create({
-    data: {
-      tenantId,
-      usuarioId: req.user!.id,
-      accion: accionAuditoria,
-      detalle:
-        observacion ??
-        `${req.user!.nombre} cambió la cotización ${formatearNumeroCotizacion(actualizada.numero)} a ${siguiente}.`,
-      entidadTipo: "Cotizacion",
-      entidadId: actualizada.id,
-      datosAnteriores: JSON.stringify({ estado: existente.estado }),
-      datosNuevos: JSON.stringify({ estado: siguiente }),
-    },
-  });
-
-  return res.json({ id: actualizada.id, estado: actualizada.estado });
+  return res.json({ id: existente.id, estado: siguiente });
 }
 
 export const enviarCotizacion = (req: AuthenticatedRequest, res: Response) =>

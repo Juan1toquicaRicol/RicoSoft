@@ -3,6 +3,7 @@ import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { parseRolPermisos, PERMISOS_SISTEMA, PERMISOS_LEGACY } from "../../lib/permissions";
 import { obtenerCodigosPermisosAsignables } from "../permisos/permisos.service";
+import { DEPENDENCIAS_PERMISO } from "../../lib/catalogo-permisos";
 import { whereAlcance } from "../../lib/alcance";
 
 function serializar(r: {
@@ -321,5 +322,36 @@ export const eliminarRol = async (req: AuthenticatedRequest, res: Response) => {
   } catch (error) {
     console.error("Error al eliminar rol:", error);
     return res.status(500).json({ message: "Error al eliminar el rol." });
+  }
+};
+
+/**
+ * GET /roles/incoherencias — roles activos del tenant con un permiso cuyo
+ * prerrequisito (p. ej. VER para GESTIONAR) no está marcado. La autorización
+ * real exige el prerrequisito (permisosRequeridos), así que el rol no
+ * funcionaría como el administrador espera.
+ */
+export const listarIncoherenciasRoles = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const roles = await prisma.rol.findMany({
+      where: { ...whereAlcance(req.user!.tenantId), activo: true, esSistema: false },
+      select: { id: true, nombre: true, permisos: true },
+      orderBy: { nombre: "asc" },
+    });
+    const incoherentes = roles
+      .map((r) => {
+        const marcados = new Set(parseRolPermisos(r.permisos));
+        const faltantes = Array.from(marcados)
+          .filter(
+            (codigo) => DEPENDENCIAS_PERMISO[codigo] && !marcados.has(DEPENDENCIAS_PERMISO[codigo]),
+          )
+          .map((codigo) => ({ permiso: codigo, requiere: DEPENDENCIAS_PERMISO[codigo] }));
+        return { id: r.id, nombre: r.nombre, faltantes };
+      })
+      .filter((r) => r.faltantes.length > 0);
+    return res.json(incoherentes);
+  } catch (error) {
+    console.error("Error al revisar la coherencia de roles:", error);
+    return res.status(500).json({ message: "Error al revisar los roles." });
   }
 };

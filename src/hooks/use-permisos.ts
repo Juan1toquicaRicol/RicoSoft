@@ -10,6 +10,8 @@ import { fetchAuth } from "@/lib/session";
 export interface JerarquiaPermiso {
   moduloClave: string;
   moduloNombre: string;
+  areaClave: string;
+  areaNombre: string;
   seccionClave: string;
   seccionNombre: string;
   tipo: "ver" | "gestionar" | "especial";

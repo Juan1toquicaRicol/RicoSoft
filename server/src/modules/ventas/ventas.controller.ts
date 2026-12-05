@@ -765,7 +765,10 @@ export const listarFacturasCliente = async (req: AuthenticatedRequest, res: Resp
   }
 
   const { clienteRowId, page, pageSize } = parseo.data;
-  const hasta = parseo.data.hasta ?? new Date();
+  // "hasta" llega inclusivo (día) y la consulta usa fin exclusivo: se suma un día,
+  // igual que en /ventas/facturas. Sin "hasta" se usa el instante actual.
+  const hastaCliente = parseo.data.hasta;
+  const hasta = hastaCliente ? new Date(hastaCliente.getTime() + 24 * 60 * 60 * 1000) : new Date();
   const desde = parseo.data.desde ?? new Date(hasta.getFullYear() - 5, hasta.getMonth(), 1);
 
   const filtros = { ciaId: siesaCiaId, desde, hasta, clienteRowId };

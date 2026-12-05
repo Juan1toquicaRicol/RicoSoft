@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+﻿import { useEffect, useState, type ReactNode } from "react";
 import { FileText, MoreHorizontal, Search } from "lucide-react";
 
 import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
@@ -210,7 +210,7 @@ export function BandejaFacturas() {
                 <TableHead>Cliente</TableHead>
                 <TableHead>Vendedor</TableHead>
                 <TableHead>Fecha</TableHead>
-                <TableHead numeric>Valor (sin IVA)</TableHead>
+                <TableHead numeric>Valor facturado</TableHead>
                 <TableHead numeric>Acciones</TableHead>
               </TableRow>
             </TableHeader>
@@ -254,7 +254,7 @@ export function BandejaFacturas() {
                     <TableCell>{f.clienteNombre ?? "Sin cliente"}</TableCell>
                     <TableCell>{f.vendedorNombre ?? "—"}</TableCell>
                     <TableCell>{formatearFechaDocumento(f.fecha)}</TableCell>
-                    <TableCell numeric>{money(f.neto)}</TableCell>
+                    <TableCell numeric>{money(f.total)}</TableCell>
                     <TableCell numeric>
                       {/* La fila entera abre la factura; "Ver" no dispara el clic de la fila dos veces. */}
                       <Button

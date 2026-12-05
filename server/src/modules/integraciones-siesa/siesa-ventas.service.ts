@@ -1,4 +1,4 @@
-import { getSiesaPool } from "../../config/siesa";
+﻿import { getSiesaPool } from "../../config/siesa";
 import { formatearNumeroFactura } from "./siesa-financiero.service";
 
 /**
@@ -687,6 +687,8 @@ export interface DocumentoVentaSiesa {
   dscto: number;
   /** bruto - dscto, SIN IVA. */
   neto: number;
+  /** Total facturado tal como lo registra Siesa (f461_vlr_neto: con IVA, antes de retenciones); solo el listado paginado. */
+  total?: number;
   clienteRowId: number | null;
   clienteNombre: string | null;
   clienteNit: string | null;
@@ -817,6 +819,7 @@ export async function leerHistoricoVentasSiesa(
     bruto: number;
     dscto: number;
     neto: number;
+    total: number | null;
     clienteRowId: number | null;
     clienteNombre: string | null;
     clienteNit: string | null;
@@ -833,6 +836,7 @@ export async function leerHistoricoVentasSiesa(
       f.f461_vlr_bruto AS bruto,
       f.f461_vlr_dscto AS dscto,
       (f.f461_vlr_bruto - f.f461_vlr_dscto) AS neto,
+      f.f461_vlr_neto AS total,
       f.f461_rowid_tercero_fact AS clienteRowId,
       tc.f200_razon_social AS clienteNombre,
       tc.f200_nit AS clienteNit,
@@ -854,6 +858,7 @@ export async function leerHistoricoVentasSiesa(
     bruto: Number(r.bruto ?? 0),
     dscto: Number(r.dscto ?? 0),
     neto: Number(r.neto ?? 0),
+    total: Number(r.total ?? 0),
     clienteRowId: r.clienteRowId,
     clienteNombre: r.clienteNombre,
     clienteNit: r.clienteNit,

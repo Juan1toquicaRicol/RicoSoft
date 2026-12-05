@@ -311,18 +311,22 @@ describe.skipIf(!RUN)("Proforma — máquina de estados y consecutivo de Pedido"
       }
     });
 
-    it("transición CONDICIONAL: si la proforma deja de estar ACEPTADA a mitad de camino -> 409 y rollback total", async () => {
+    it("transición CONDICIONAL: la proforma se RECLAMA primero; si ya no está ACEPTADA -> 409, sin pedido ni contador consumido", async () => {
+      // El reclamo (ACEPTADA -> PEDIDO_CREADO, condicional) es lo PRIMERO que
+      // hace la transacción y toma el bloqueo de la fila: una anulación
+      // concurrente espera a que termine y ya no puede colarse entre la lectura
+      // y el reclamo. Se verifica que una proforma que dejó de estar ACEPTADA no
+      // genera pedido ni pisa su estado.
       const p = await proformaAceptada();
-      // Justo antes de insertar el pedido, otro proceso anula la proforma.
-      alCrearPedido = async () => {
-        await prisma.proforma.update({ where: { id: p.id }, data: { estado: "ANULADA" } });
-      };
+      const contadorAntes = await contadorPedido();
+      await prisma.proforma.update({ where: { id: p.id }, data: { estado: "ANULADA" } });
 
       const res = await crearPedido(p.id);
 
       expect(res.status).toBe(409);
       expect(await estadoEnBd(p.id)).toBe("ANULADA"); // no la pisó con PEDIDO_CREADO
       expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(0);
+      expect(await contadorPedido()).toBe(contadorAntes);
     });
 
     it("ROLLBACK: si la auditoría falla -> 500, proforma sigue ACEPTADA, sin pedido y contador intacto", async () => {

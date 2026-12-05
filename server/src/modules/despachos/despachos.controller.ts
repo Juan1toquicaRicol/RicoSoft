@@ -367,9 +367,17 @@ export const actualizarEstadoDespacho = async (req: AuthenticatedRequest, res: R
   if (siguiente === "ENTREGADO" || siguiente === "ENTREGA_PARCIAL")
     dataActualizacion.fechaEntregaReal = ahora;
 
-  const [actualizado] = await prisma.$transaction([
-    prisma.despacho.update({ where: { id: despacho.id }, data: dataActualizacion }),
-    prisma.auditoria.create({
+  // Transición condicional: solo si el estado SIGUE siendo el leído. Sin esto, dos
+  // PATCH simultáneos (p. ej. DESPACHADO y CANCELADO desde CARGADO) validaban
+  // ambos contra CARGADO y el último en escribir ganaba, saltándose la máquina
+  // de estados y duplicando auditoría/notificaciones.
+  const actualizado = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.despacho.updateMany({
+      where: { id: despacho.id, tenantId: req.user!.tenantId, estado: actual },
+      data: dataActualizacion,
+    });
+    if (count === 0) return null;
+    await tx.auditoria.create({
       data: {
         tenantId: req.user!.tenantId,
         usuarioId: req.user!.id,
@@ -380,8 +388,14 @@ export const actualizarEstadoDespacho = async (req: AuthenticatedRequest, res: R
         datosAnteriores: JSON.stringify({ estado: actual }),
         datosNuevos: JSON.stringify({ estado: siguiente }),
       },
-    }),
-  ]);
+    });
+    return tx.despacho.findFirst({ where: { id: despacho.id } });
+  });
+  if (!actualizado) {
+    return res
+      .status(409)
+      .json({ message: "El despacho cambió de estado mientras se procesaba. Recárgalo." });
+  }
 
   if (siguiente === "DESPACHADO" || siguiente === "ENTREGADO") {
     const referencia = String(despacho.siesaDocReferencia ?? despacho.siesaDocRowId);
@@ -464,25 +478,29 @@ export const crearNovedad = async (req: AuthenticatedRequest, res: Response) => 
     return res.status(400).json({ message: "El tipo de novedad no es válido." });
   }
 
-  const novedad = await prisma.despachoNovedad.create({
-    data: {
-      despachoId: despacho.id,
-      tipo: tipoNovedad,
-      descripcion: parseo.data.descripcion,
-      usuarioId: req.user!.id,
-      usuario: req.user!.nombre,
-    },
-  });
-
-  await prisma.auditoria.create({
-    data: {
-      tenantId: req.user!.tenantId,
-      usuarioId: req.user!.id,
-      accion: "NOVEDAD_REGISTRADA",
-      detalle: `${tipoNovedad}: ${parseo.data.descripcion}`,
-      entidadTipo: "Despacho",
-      entidadId: despacho.id,
-    },
+  // Novedad + auditoría atómicas: no queda una novedad sin rastro ni un reintento
+  // la duplica tras un 500 de la auditoría.
+  const novedad = await prisma.$transaction(async (tx) => {
+    const creada = await tx.despachoNovedad.create({
+      data: {
+        despachoId: despacho.id,
+        tipo: tipoNovedad,
+        descripcion: parseo.data.descripcion,
+        usuarioId: req.user!.id,
+        usuario: req.user!.nombre,
+      },
+    });
+    await tx.auditoria.create({
+      data: {
+        tenantId: req.user!.tenantId,
+        usuarioId: req.user!.id,
+        accion: "NOVEDAD_REGISTRADA",
+        detalle: `${tipoNovedad}: ${parseo.data.descripcion}`,
+        entidadTipo: "Despacho",
+        entidadId: despacho.id,
+      },
+    });
+    return creada;
   });
 
   {
@@ -533,34 +551,38 @@ export const resolverNovedad = async (req: AuthenticatedRequest, res: Response) 
     return res.status(400).json({ message: "Esta novedad ya está resuelta." });
   }
 
-  const actualizada = await prisma.despachoNovedad.update({
-    where: { id: novedad.id },
-    data: {
-      estado: "RESUELTA",
-      resueltaPorId: req.user!.id,
-      resueltaPor: req.user!.nombre,
-      fechaResolucion: new Date(),
-      observacionResolucion: parseo.data.observacionResolucion ?? null,
-    },
+  // Resolver es condicional (solo si sigue sin resolver) y atómico con su
+  // auditoría: dos resoluciones simultáneas dejan UNA sola.
+  const actualizada = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.despachoNovedad.updateMany({
+      where: { id: novedad.id, despachoId: despacho.id, estado: { not: "RESUELTA" } },
+      data: {
+        estado: "RESUELTA",
+        resueltaPorId: req.user!.id,
+        resueltaPor: req.user!.nombre,
+        fechaResolucion: new Date(),
+        observacionResolucion: parseo.data.observacionResolucion ?? null,
+      },
+    });
+    if (count === 0) return null;
+    await tx.auditoria.create({
+      data: {
+        tenantId: req.user!.tenantId,
+        usuarioId: req.user!.id,
+        accion: "NOVEDAD_RESUELTA",
+        detalle:
+          parseo.data.observacionResolucion ?? `Novedad "${novedad.tipo}" marcada como resuelta.`,
+        entidadTipo: "Despacho",
+        entidadId: despacho.id,
+        datosAnteriores: JSON.stringify({ novedadId: novedad.id, estado: novedad.estado }),
+        datosNuevos: JSON.stringify({ novedadId: novedad.id, estado: "RESUELTA" }),
+      },
+    });
+    return tx.despachoNovedad.findFirst({ where: { id: novedad.id } });
   });
-
-  // R-C-08 (auditoría de Comercial, 2026-09-02): crearNovedad ya deja
-  // rastro; resolverla también debe quedar en la línea de tiempo del
-  // despacho, con el mismo patrón entidadTipo/entidadId/datosAnteriores/
-  // datosNuevos usado en actualizarEstadoDespacho.
-  await prisma.auditoria.create({
-    data: {
-      tenantId: req.user!.tenantId,
-      usuarioId: req.user!.id,
-      accion: "NOVEDAD_RESUELTA",
-      detalle:
-        parseo.data.observacionResolucion ?? `Novedad "${novedad.tipo}" marcada como resuelta.`,
-      entidadTipo: "Despacho",
-      entidadId: despacho.id,
-      datosAnteriores: JSON.stringify({ novedadId: novedad.id, estado: novedad.estado }),
-      datosNuevos: JSON.stringify({ novedadId: novedad.id, estado: "RESUELTA" }),
-    },
-  });
+  if (!actualizada) {
+    return res.status(409).json({ message: "Esta novedad ya está resuelta." });
+  }
 
   return res.json(actualizada);
 };

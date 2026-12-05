@@ -54,10 +54,20 @@ export const listarObjetivos = async (req: AuthenticatedRequest, res: Response) 
     const { nivel, anio, estado, vendedorSiesaRowId } = req.query;
     const where: Prisma.ObjetivoWhereInput = { tenantId, eliminado: false };
     if (typeof nivel === "string" && NIVELES_VALIDOS.includes(nivel)) where.nivel = nivel;
-    if (typeof anio === "string" && anio) where.anio = Number(anio);
+    if (typeof anio === "string" && anio) {
+      const anioNum = Number(anio);
+      if (!Number.isInteger(anioNum)) {
+        return res.status(400).json({ message: "El año no es válido." });
+      }
+      where.anio = anioNum;
+    }
     if (typeof estado === "string" && ESTADOS_VALIDOS.includes(estado)) where.estado = estado;
     if (typeof vendedorSiesaRowId === "string" && vendedorSiesaRowId) {
-      where.vendedorSiesaRowId = Number(vendedorSiesaRowId);
+      const vendedorNum = Number(vendedorSiesaRowId);
+      if (!Number.isInteger(vendedorNum)) {
+        return res.status(400).json({ message: "El vendedor no es válido." });
+      }
+      where.vendedorSiesaRowId = vendedorNum;
     }
 
     const objetivos = await req.tenantPrisma!.objetivo.findMany({
@@ -285,7 +295,32 @@ interface ObjetivoPayload {
   metaValor?: number | string | null;
   metaVolumenKg?: number | string | null;
   vendedorSiesaRowId?: number | string | null;
+  metaInventario?: number | string | null;
+  tipoMetaInventario?: string | null;
   estado?: string;
+}
+
+/** Tope razonable de una meta (las columnas son DECIMAL de 18 dígitos). */
+const META_MAXIMA = 999_999_999_999_999;
+
+/** true si una meta numérica opcional ("" / null / undefined = sin meta) es inválida. */
+function metaNumericaInvalida(valor: unknown): boolean {
+  if (valor == null || valor === "") return false;
+  const n = Number(valor);
+  return !Number.isFinite(n) || n < 0 || n > META_MAXIMA;
+}
+
+function validarMetaInventario(
+  metaInventario: unknown,
+  tipoMetaInventario: unknown,
+): string | null {
+  if (metaNumericaInvalida(metaInventario)) {
+    return "La meta de inventario debe ser un número no negativo y dentro del rango permitido.";
+  }
+  if (typeof tipoMetaInventario === "string" && tipoMetaInventario.length > 20) {
+    return "El tipo de meta de inventario es demasiado largo (máx. 20 caracteres).";
+  }
+  return null;
 }
 
 function validarPayloadObjetivo(body: ObjetivoPayload): string | null {
@@ -303,6 +338,8 @@ function validarPayloadObjetivo(body: ObjetivoPayload): string | null {
   if (!tipoPeriodo || !TIPOS_PERIODO_VALIDOS.includes(tipoPeriodo))
     return "Tipo de período no válido.";
   if (!fechaInicio || !fechaFin) return "Fecha de inicio y fecha de fin son obligatorias.";
+  if (Number.isNaN(new Date(fechaInicio).getTime()) || Number.isNaN(new Date(fechaFin).getTime()))
+    return "Las fechas del objetivo no son válidas.";
   if (new Date(fechaFin) < new Date(fechaInicio))
     return "La fecha de fin no puede ser anterior a la de inicio.";
 
@@ -320,13 +357,15 @@ function validarPayloadObjetivo(body: ObjetivoPayload): string | null {
   if (!tieneMetaValor && !tieneMetaVolumen) {
     return "La meta debe incluir al menos un valor monetario o un volumen en kilos.";
   }
-  if (tieneMetaValor && (!Number.isFinite(Number(metaValor)) || Number(metaValor) < 0)) {
-    return "La meta de valor debe ser un número no negativo.";
+  if (tieneMetaValor && metaNumericaInvalida(metaValor)) {
+    return "La meta de valor debe ser un número no negativo y dentro del rango permitido.";
   }
-  if (tieneMetaVolumen && (!Number.isFinite(Number(metaVolumenKg)) || Number(metaVolumenKg) < 0)) {
-    return "La meta de volumen debe ser un número no negativo.";
+  if (tieneMetaVolumen && metaNumericaInvalida(metaVolumenKg)) {
+    return "La meta de volumen debe ser un número no negativo y dentro del rango permitido.";
   }
 
+  const errorInventario = validarMetaInventario(body.metaInventario, body.tipoMetaInventario);
+  if (errorInventario) return errorInventario;
   if (body.estado !== undefined && !["BORRADOR", "ACTIVO"].includes(body.estado)) {
     return "Estado no válido para la creación de un objetivo.";
   }
@@ -391,40 +430,44 @@ export const crearObjetivo = async (req: AuthenticatedRequest, res: Response) =>
       });
     }
 
-    const objetivo = await req.tenantPrisma!.objetivo.create({
-      data: {
-        tenantId,
-        nivel,
-        vendedorSiesaRowId: vendedorId,
-        vendedorSiesaNombre: nivel === "VENDEDOR" ? vendedorSiesaNombre || null : null,
-        tipoPeriodo,
-        fechaInicio: fInicio,
-        fechaFin: fFin,
-        anio: fInicio.getUTCFullYear(),
-        metaValor: metaValor != null && metaValor !== "" ? Number(metaValor) : null,
-        metaVolumenKg: metaVolumenKg != null && metaVolumenKg !== "" ? Number(metaVolumenKg) : null,
-        metaInventario:
-          metaInventario != null && metaInventario !== "" ? Number(metaInventario) : null,
-        tipoMetaInventario: tipoMetaInventario || null,
-        descripcion: descripcion || null,
-        estado: ESTADOS_VALIDOS.includes(estado) ? estado : "ACTIVO",
-        creadoPorId: req.user!.id,
-        creadoPorNombre: req.user!.nombre,
-        asignadoPorId: req.user!.id,
-        asignadoPorNombre: req.user!.nombre,
-      },
-    });
+    const objetivo = await req.tenantPrisma!.$transaction(async (tx) => {
+      const creado = await tx.objetivo.create({
+        data: {
+          tenantId,
+          nivel,
+          vendedorSiesaRowId: vendedorId,
+          vendedorSiesaNombre: nivel === "VENDEDOR" ? vendedorSiesaNombre || null : null,
+          tipoPeriodo,
+          fechaInicio: fInicio,
+          fechaFin: fFin,
+          anio: fInicio.getUTCFullYear(),
+          metaValor: metaValor != null && metaValor !== "" ? Number(metaValor) : null,
+          metaVolumenKg:
+            metaVolumenKg != null && metaVolumenKg !== "" ? Number(metaVolumenKg) : null,
+          metaInventario:
+            metaInventario != null && metaInventario !== "" ? Number(metaInventario) : null,
+          tipoMetaInventario: tipoMetaInventario || null,
+          descripcion: descripcion || null,
+          estado: ESTADOS_VALIDOS.includes(estado) ? estado : "ACTIVO",
+          creadoPorId: req.user!.id,
+          creadoPorNombre: req.user!.nombre,
+          asignadoPorId: req.user!.id,
+          asignadoPorNombre: req.user!.nombre,
+        },
+      });
 
-    await req.tenantPrisma!.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        usuarioAfectado: nivel === "VENDEDOR" ? vendedorSiesaNombre || null : null,
-        accion: "OBJETIVO_CREADO",
-        entidadTipo: "Objetivo",
-        entidadId: objetivo.id,
-        detalle: `${req.user!.nombre} creó el objetivo ${nivel === "EMPRESA" ? "de empresa" : `de ${vendedorSiesaNombre || "vendedor"}`} (${tipoPeriodo}, ${fechaInicio} a ${fechaFin})`,
-      },
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          usuarioAfectado: nivel === "VENDEDOR" ? vendedorSiesaNombre || null : null,
+          accion: "OBJETIVO_CREADO",
+          entidadTipo: "Objetivo",
+          entidadId: creado.id,
+          detalle: `${req.user!.nombre} creó el objetivo ${nivel === "EMPRESA" ? "de empresa" : `de ${vendedorSiesaNombre || "vendedor"}`} (${tipoPeriodo}, ${fechaInicio} a ${fechaFin})`,
+        },
+      });
+      return creado;
     });
 
     return res.status(201).json(serializar(objetivo));
@@ -457,6 +500,9 @@ export const actualizarObjetivo = async (req: AuthenticatedRequest, res: Respons
 
     const fInicio = fechaInicio ? new Date(fechaInicio) : existente.fechaInicio;
     const fFin = fechaFin ? new Date(fechaFin) : existente.fechaFin;
+    if (Number.isNaN(fInicio.getTime()) || Number.isNaN(fFin.getTime())) {
+      return res.status(400).json({ message: "Las fechas del objetivo no son válidas." });
+    }
     if (fFin < fInicio) {
       return res
         .status(400)
@@ -465,7 +511,39 @@ export const actualizarObjetivo = async (req: AuthenticatedRequest, res: Respons
     if (estado && !ESTADOS_VALIDOS.includes(estado)) {
       return res.status(400).json({ message: "Estado no válido." });
     }
-    if (fechaInicio || fechaFin) {
+    // Validación numérica del PATCH (antes aceptaba negativos/NaN y podía dejar
+    // el objetivo sin ninguna meta).
+    if (metaNumericaInvalida(metaValor)) {
+      return res.status(400).json({
+        message: "La meta de valor debe ser un número no negativo y dentro del rango permitido.",
+      });
+    }
+    if (metaNumericaInvalida(metaVolumenKg)) {
+      return res.status(400).json({
+        message: "La meta de volumen debe ser un número no negativo y dentro del rango permitido.",
+      });
+    }
+    const errorInventario = validarMetaInventario(metaInventario, tipoMetaInventario);
+    if (errorInventario) return res.status(400).json({ message: errorInventario });
+    const valorFinal =
+      metaValor === undefined ? existente.metaValor : metaValor === "" ? null : metaValor;
+    const volumenFinal =
+      metaVolumenKg === undefined
+        ? existente.metaVolumenKg
+        : metaVolumenKg === ""
+          ? null
+          : metaVolumenKg;
+    if (valorFinal == null && volumenFinal == null) {
+      return res.status(400).json({
+        message: "La meta debe incluir al menos un valor monetario o un volumen en kilos.",
+      });
+    }
+
+    // Reactivar un CANCELADO vuelve a ocupar su rango: también hay que validar el
+    // traslape aunque el PATCH no cambie las fechas (si no, quedarían dos
+    // objetivos activos del mismo nivel/vendedor sobre las mismas fechas).
+    const reactiva = existente.estado === "CANCELADO" && !!estado && estado !== "CANCELADO";
+    if (fechaInicio || fechaFin || reactiva) {
       if (
         await existeTraslape(
           req.tenantPrisma!,
@@ -478,8 +556,9 @@ export const actualizarObjetivo = async (req: AuthenticatedRequest, res: Respons
         )
       ) {
         return res.status(409).json({
-          message:
-            "El nuevo rango de fechas se traslapa con otro objetivo activo del mismo nivel/vendedor.",
+          message: reactiva
+            ? "No se puede reactivar: el rango del objetivo se traslapa con otro objetivo activo del mismo nivel/vendedor."
+            : "El nuevo rango de fechas se traslapa con otro objetivo activo del mismo nivel/vendedor.",
         });
       }
     }
@@ -541,23 +620,25 @@ export const actualizarObjetivo = async (req: AuthenticatedRequest, res: Respons
       return res.json(serializar(existente));
     }
 
-    const objetivo = await req.tenantPrisma!.objetivo.update({
-      where: { id },
-      data: data as Prisma.ObjetivoUpdateInput,
-    });
-
-    await req.tenantPrisma!.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        usuarioAfectado: existente.nivel === "VENDEDOR" ? existente.vendedorSiesaNombre : null,
-        accion: "OBJETIVO_EDITADO",
-        entidadTipo: "Objetivo",
-        entidadId: objetivo.id,
-        detalle: `${req.user!.nombre} editó el objetivo (${Object.keys(data).join(", ")})`,
-        datosAnteriores: JSON.stringify(datosAnteriores),
-        datosNuevos: JSON.stringify(datosNuevos),
-      },
+    const objetivo = await req.tenantPrisma!.$transaction(async (tx) => {
+      const editado = await tx.objetivo.update({
+        where: { id },
+        data: data as Prisma.ObjetivoUpdateInput,
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          usuarioAfectado: existente.nivel === "VENDEDOR" ? existente.vendedorSiesaNombre : null,
+          accion: "OBJETIVO_EDITADO",
+          entidadTipo: "Objetivo",
+          entidadId: editado.id,
+          detalle: `${req.user!.nombre} editó el objetivo (${Object.keys(data).join(", ")})`,
+          datosAnteriores: JSON.stringify(datosAnteriores),
+          datosNuevos: JSON.stringify(datosNuevos),
+        },
+      });
+      return editado;
     });
 
     return res.json(serializar(objetivo));
@@ -577,18 +658,19 @@ export const eliminarObjetivo = async (req: AuthenticatedRequest, res: Response)
     });
     if (!objetivo) return res.status(404).json({ message: "Objetivo no encontrado." });
 
-    await req.tenantPrisma!.objetivo.update({ where: { id }, data: { eliminado: true } });
-
-    await req.tenantPrisma!.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        usuarioAfectado: objetivo.nivel === "VENDEDOR" ? objetivo.vendedorSiesaNombre : null,
-        accion: "OBJETIVO_ELIMINADO",
-        entidadTipo: "Objetivo",
-        entidadId: objetivo.id,
-        detalle: `${req.user!.nombre} eliminó el objetivo ${objetivo.nivel === "EMPRESA" ? "de empresa" : `de ${objetivo.vendedorSiesaNombre || "vendedor"}`}`,
-      },
+    await req.tenantPrisma!.$transaction(async (tx) => {
+      await tx.objetivo.update({ where: { id }, data: { eliminado: true } });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          usuarioAfectado: objetivo.nivel === "VENDEDOR" ? objetivo.vendedorSiesaNombre : null,
+          accion: "OBJETIVO_ELIMINADO",
+          entidadTipo: "Objetivo",
+          entidadId: objetivo.id,
+          detalle: `${req.user!.nombre} eliminó el objetivo ${objetivo.nivel === "EMPRESA" ? "de empresa" : `de ${objetivo.vendedorSiesaNombre || "vendedor"}`}`,
+        },
+      });
     });
 
     return res.status(204).send();

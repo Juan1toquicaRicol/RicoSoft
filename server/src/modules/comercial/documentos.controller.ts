@@ -31,6 +31,13 @@ type DocumentoBandeja = {
   compromiso?: CompromisoInventarioPedidoDto | null;
 };
 
+/** Un "hasta" de solo día (00:00:00.000 UTC) cubre hasta el final de ese día. */
+function finDeDiaSiEsSoloDia(fecha: Date): Date {
+  return fecha.getTime() % (24 * 60 * 60 * 1000) === 0
+    ? new Date(fecha.getTime() + 24 * 60 * 60 * 1000 - 1)
+    : fecha;
+}
+
 /** GET /comercial/documentos — bandeja agregada de Cotizaciones/Proformas/
  * Pedidos comerciales, paginada SIEMPRE (sección 14 del encargo: nunca
  * findMany sin paginación sobre tablas comerciales). tenantId sale SOLO de
@@ -67,7 +74,8 @@ export const listarDocumentosComerciales = async (req: AuthenticatedRequest, res
     desde || hasta
       ? {
           gte: desde ?? undefined,
-          lte: hasta ?? undefined,
+          // "hasta" llega como día (medianoche UTC): se incluye el día COMPLETO.
+          lte: hasta ? finDeDiaSiEsSoloDia(hasta) : undefined,
         }
       : undefined;
 

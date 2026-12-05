@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+﻿import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
 
@@ -18,7 +18,7 @@ const db = vi.hoisted(() => ({
 const siesa = vi.hoisted(() => ({
   resolverCia: vi.fn(),
   leerLineasPdv: vi.fn(),
-  leerAplicaRetencionesCliente: vi.fn(),
+  leerConfiguracionRetencionSiesa: vi.fn(),
   leerCotizacionOrigenPdv: vi.fn(),
 }));
 const consecutivo = vi.hoisted(() => ({ siguiente: vi.fn(), avanzar: vi.fn() }));
@@ -32,7 +32,7 @@ vi.mock("./pedidos-siesa.service", async (importOriginal) => {
   const original = await importOriginal<typeof import("./pedidos-siesa.service")>();
   return {
     ...original,
-    leerAplicaRetencionesCliente: siesa.leerAplicaRetencionesCliente,
+    leerConfiguracionRetencionSiesa: siesa.leerConfiguracionRetencionSiesa,
     leerCotizacionOrigenPdv: siesa.leerCotizacionOrigenPdv,
   };
 });
@@ -111,6 +111,18 @@ const pedidoBase = {
   observaciones: null,
   items: [itemPedido],
 };
+/** Configuración de retenciones de Siesa: clases activas con la llave de renta/IVA/ICA de siempre. */
+const configRetencion = (clases: [number, boolean][]) => ({
+  clientes: clases.map(([clase, aplica]) => ({ clase, aplica, llave: `L${clase}` })),
+  grupoPorItem: new Map<number, string | null>(),
+  reglasGrupo: [],
+  llaves: new Map([
+    ["L1", { tasa: 2.5, porcentajeBase: 100, baseMinima: 0 }],
+    ["L2", { tasa: 15, porcentajeBase: 100, baseMinima: 0 }],
+    ["L3", { tasa: 0.7, porcentajeBase: 100, baseMinima: 0 }],
+    ["L34", { tasa: 0.7, porcentajeBase: 100, baseMinima: 0 }],
+  ]),
+});
 const lineaSiesa = (cantidadRemisionada: number) => ({
   item: { itemRowId: 7265, cantidadRemisionada },
   impuesto: 0,
@@ -149,7 +161,7 @@ beforeEach(() => {
   consecutivo.avanzar.mockResolvedValue(undefined);
   siesa.resolverCia.mockResolvedValue(7);
   siesa.leerLineasPdv.mockResolvedValue([lineaSiesa(250)]);
-  siesa.leerAplicaRetencionesCliente.mockResolvedValue(new Map([[1, true]]));
+  siesa.leerConfiguracionRetencionSiesa.mockResolvedValue(configRetencion([[1, true]]));
   siesa.leerCotizacionOrigenPdv.mockResolvedValue("COT-35483");
 });
 
@@ -249,8 +261,8 @@ describe("POST /comercial/pedidos/:id/proforma", () => {
   });
 
   it("trae las retenciones del cliente: renta y IVA sí, ICA no, con los porcentajes de la empresa", async () => {
-    siesa.leerAplicaRetencionesCliente.mockResolvedValue(
-      new Map([
+    siesa.leerConfiguracionRetencionSiesa.mockResolvedValue(
+      configRetencion([
         [1, true],
         [2, true],
         [3, false],

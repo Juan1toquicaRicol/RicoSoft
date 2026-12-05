@@ -98,34 +98,39 @@ export const crearSeguimiento = async (req: AuthenticatedRequest, res: Response)
     }
     const data = parseoBody.data;
 
-    const creado = await req.tenantPrisma!.oportunidadSeguimiento.create({
-      data: {
-        tenantId,
-        clienteRowId: parseoParams.data.clienteRowId,
-        clienteNombre: data.clienteNombre,
-        itemRowId: data.itemRowId ?? null,
-        itemDescripcion: data.itemDescripcion ?? null,
-        accion: data.accion,
-        resultado: data.resultado,
-        comentario: data.comentario || null,
-        proximaAccion: RESULTADOS_TERMINALES.has(data.resultado)
-          ? null
-          : data.proximaAccion || null,
-        proximoSeguimientoFecha: RESULTADOS_TERMINALES.has(data.resultado)
-          ? null
-          : (data.proximoSeguimientoFecha ?? null),
-        usuarioId: req.user!.id,
-        usuario: req.user!.nombre,
-      },
-    });
+    // Seguimiento + auditoría en UNA transacción: nunca queda el dato sin su
+    // rastro ni un reintento duplica el seguimiento tras un 500 de la auditoría.
+    const creado = await req.tenantPrisma!.$transaction(async (tx) => {
+      const nuevo = await tx.oportunidadSeguimiento.create({
+        data: {
+          tenantId,
+          clienteRowId: parseoParams.data.clienteRowId,
+          clienteNombre: data.clienteNombre,
+          itemRowId: data.itemRowId ?? null,
+          itemDescripcion: data.itemDescripcion ?? null,
+          accion: data.accion,
+          resultado: data.resultado,
+          comentario: data.comentario || null,
+          proximaAccion: RESULTADOS_TERMINALES.has(data.resultado)
+            ? null
+            : data.proximaAccion || null,
+          proximoSeguimientoFecha: RESULTADOS_TERMINALES.has(data.resultado)
+            ? null
+            : (data.proximoSeguimientoFecha ?? null),
+          usuarioId: req.user!.id,
+          usuario: req.user!.nombre,
+        },
+      });
 
-    await req.tenantPrisma!.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "OPORTUNIDAD_SEGUIMIENTO_REGISTRADO",
-        detalle: `${req.user!.nombre} registró "${data.accion}" (${data.resultado}) para el cliente "${data.clienteNombre}".`,
-      },
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "OPORTUNIDAD_SEGUIMIENTO_REGISTRADO",
+          detalle: `${req.user!.nombre} registró "${data.accion}" (${data.resultado}) para el cliente "${data.clienteNombre}".`,
+        },
+      });
+      return nuevo;
     });
 
     return res.status(201).json(serializar(creado));
@@ -207,24 +212,32 @@ export const completarCompromiso = async (req: AuthenticatedRequest, res: Respon
         .json({ message: "Este seguimiento no tiene un compromiso pendiente." });
     }
 
-    const actualizado = await req.tenantPrisma!.oportunidadSeguimiento.update({
-      where: { id },
-      data: {
-        compromisoCompletado: true,
-        compromisoCompletadoEn: new Date(),
-        compromisoCompletadoPorId: req.user!.id,
-        compromisoCompletadoPor: req.user!.nombre,
-      },
+    // Completar es condicional (solo si sigue pendiente) y atómico con su
+    // auditoría: dos PATCH simultáneos completan UNA vez, no dos.
+    const actualizado = await req.tenantPrisma!.$transaction(async (tx) => {
+      const { count } = await tx.oportunidadSeguimiento.updateMany({
+        where: { id, compromisoCompletado: false },
+        data: {
+          compromisoCompletado: true,
+          compromisoCompletadoEn: new Date(),
+          compromisoCompletadoPorId: req.user!.id,
+          compromisoCompletadoPor: req.user!.nombre,
+        },
+      });
+      if (count === 0) return null;
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "COMPROMISO_COMPLETADO",
+          detalle: `${req.user!.nombre} marcó como completado el compromiso "${seguimiento.proximaAccion}" del cliente "${seguimiento.clienteNombre}".`,
+        },
+      });
+      return tx.oportunidadSeguimiento.findFirst({ where: { id } });
     });
-
-    await req.tenantPrisma!.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "COMPROMISO_COMPLETADO",
-        detalle: `${req.user!.nombre} marcó como completado el compromiso "${seguimiento.proximaAccion}" del cliente "${seguimiento.clienteNombre}".`,
-      },
-    });
+    if (!actualizado) {
+      return res.status(409).json({ message: "Ese compromiso ya estaba marcado como completado." });
+    }
 
     return res.json(serializar(actualizado));
   } catch (error) {

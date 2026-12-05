@@ -31,10 +31,14 @@ export const obtenerCotizacionSchema = z.object({
   id: z.string().min(1, "id inválido."),
 });
 
+/** Tope de consecutivos: el contador es un Int de SQL Server y es monotónico
+ * (nunca baja), así que un valor cercano a 2^31 inutilizaría la numeración. */
+export const LIMITE_CONSECUTIVO = 2_000_000_000;
+
 export const crearProformaSchema = z.object({
   /** Consecutivo sugerido/editable (ver GET /proformas/siguiente-numero) —
    * si se omite, el backend conserva el cálculo automático de siempre. */
-  numero: z.number().int().positive().optional(),
+  numero: z.number().int().positive().max(LIMITE_CONSECUTIVO).optional(),
   /** Cotización de origen (opcional) — si viene, el backend SIEMPRE la
    * revalida contra Siesa antes de guardar (ver crearProforma), nunca
    * confía en cotizacionNumero/erpDocumentoNumero que mande el frontend. */
@@ -68,7 +72,14 @@ export const crearProformaSchema = z.object({
 
 // numero también editable al actualizar (una proforma en borrador puede
 // corregirse antes de imprimirla) — misma validación de unicidad que crear.
-export const actualizarProformaSchema = crearProformaSchema;
+// La cotización de origen se fija SOLO al crear (crearProforma la valida contra
+// el tenant, su estado y Siesa). Al editar se descartan: aceptarlas aquí
+// permitiría ligar la proforma a una cotización de otro tenant o saltarse el
+// anti-duplicado.
+export const actualizarProformaSchema = crearProformaSchema.omit({
+  cotizacionId: true,
+  cotizacionIdExterno: true,
+});
 
 export const actualizarConfiguracionComercialSchema = z.object({
   retencionFuentePct: z.number().min(0).max(100),
@@ -80,6 +91,7 @@ export const actualizarConfiguracionComercialSchema = z.object({
     .number({ invalid_type_error: "El siguiente consecutivo debe ser un número." })
     .int("El siguiente consecutivo debe ser un entero.")
     .positive("El siguiente consecutivo debe ser positivo.")
+    .max(LIMITE_CONSECUTIVO, "El siguiente consecutivo excede el máximo permitido.")
     .optional(),
 });
 

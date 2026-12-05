@@ -14,10 +14,12 @@ import {
   X,
   AlertTriangle,
   CheckCircle2,
+  KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { fetchAuth } from "@/lib/session";
+import { PermisosEfectivosDialog } from "@/components/permisos-efectivos-dialog";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { requirePermisoGuard } from "@/lib/route-guards";
@@ -136,6 +138,9 @@ function UsuariosConfigPage() {
   const [cambiandoDepartamentoId, setCambiandoDepartamentoId] = useState<string | null>(null);
 
   const [usuarioEditando, setUsuarioEditando] = useState<UsuarioApi | null>(null);
+  const [usuarioPermisos, setUsuarioPermisos] = useState<{ id: string; nombre: string } | null>(
+    null,
+  );
   const [nuevoEmail, setNuevoEmail] = useState("");
   const [nuevaPassword, setNuevaPassword] = useState("");
   const [confirmarNuevaPassword, setConfirmarNuevaPassword] = useState("");
@@ -786,6 +791,15 @@ function UsuariosConfigPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Ver permisos efectivos"
+                            aria-label={`Ver permisos efectivos de ${u.nombre}`}
+                            onClick={() => setUsuarioPermisos({ id: u.id, nombre: u.nombre })}
+                          >
+                            <KeyRound className="h-4 w-4" />
+                          </Button>
                           {u.origen === "MEMBRESIA" ? (
                             <span
                               className="text-xs text-slate-400"
@@ -828,6 +842,8 @@ function UsuariosConfigPage() {
           </TableBody>
         </Table>
       </div>
+
+      <PermisosEfectivosDialog usuario={usuarioPermisos} onClose={() => setUsuarioPermisos(null)} />
 
       <Dialog open={!!usuarioEditando} onOpenChange={(open) => !open && setUsuarioEditando(null)}>
         <DialogContent className="sm:max-w-xl">

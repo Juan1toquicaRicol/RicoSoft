@@ -30,6 +30,8 @@ function serializar(p: Permiso) {
       ? {
           moduloClave: ubicacion.moduloClave,
           moduloNombre: ubicacion.moduloNombre,
+          areaClave: ubicacion.areaClave,
+          areaNombre: ubicacion.areaNombre,
           seccionClave: ubicacion.seccionClave,
           seccionNombre: ubicacion.seccionNombre,
           tipo: ubicacion.tipo,

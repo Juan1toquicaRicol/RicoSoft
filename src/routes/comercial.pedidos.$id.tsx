@@ -76,9 +76,9 @@ function DetallePedido() {
   // Los detalles de remisión y factura salen de /ventas/*: exigen ventas.ver.
   const puedeVerDocumentosVenta = hasPermission(user, PERMISOS_SISTEMA.VENTAS_VER);
   const puedeConfirmar = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_CONFIRMAR);
+  const puedeGestionarPedido = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR);
   const puedeCrearProforma =
-    hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_GESTIONAR) &&
-    hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR);
+    hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_GESTIONAR) && puedeGestionarPedido;
 
   const eliminarProformaDelPedido = async () => {
     if (!pedido?.proforma) return;
@@ -182,7 +182,8 @@ function DetallePedido() {
               <PackageCheck className="h-3.5 w-3.5" /> Marcar listo para ERP
             </Button>
           )}
-          {puedeConfirmar &&
+          {/* El backend exige pedidos_comerciales.gestionar para anular. */}
+          {puedeGestionarPedido &&
             ["BORRADOR", "CONFIRMADO", "LISTO_PARA_ERP"].includes(pedido.estado) && (
               <Button
                 size="sm"
@@ -231,7 +232,7 @@ function DetallePedido() {
                   >
                     <Badge variant="outline">{pedido.proforma.numero}</Badge>
                   </Link>
-                  {puedeCrearProforma && (
+                  {puedeCrearProforma && pedido.estado !== "ANULADO" && (
                     <Button
                       size="xs"
                       variant="ghost"

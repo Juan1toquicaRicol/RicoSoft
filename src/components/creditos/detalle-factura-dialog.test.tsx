@@ -63,6 +63,43 @@ describe("DetalleFacturaDialog: columna Lote", () => {
   });
 });
 
+describe("DetalleFacturaDialog: retenciones", () => {
+  it("muestra las retenciones y el total a cobrar de la factura", () => {
+    detalle.value = {
+      disponible: true,
+      fecha: "2026-01-05T00:00:00.000Z",
+      bruto: 7424000,
+      descuento: 0,
+      impuestos: 1410560,
+      neto: 8834560,
+      retenciones: 449152,
+      cuentasPorCobrar: 8385408,
+      lineas: [linea({})],
+      facturaElectronica: {
+        mensaje: "EXITO",
+        rechazada: false,
+        motivoRechazo: null,
+        cufe: "abc123cufe",
+        numero: "FEV14147",
+        fecha: "2026-12-04",
+        hora: "14:25:49-05:00",
+        urlQr: "https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=abc123cufe",
+      },
+    };
+    const html = renderToStaticMarkup(
+      <DetalleFacturaDialog clienteRowId={1} documento={documento} onCerrar={() => {}} />,
+    );
+    expect(html).toContain("Retenciones");
+    expect(html).toContain("Total a cobrar");
+    expect(html).toContain("449.152");
+    expect(html).toContain("8.385.408");
+    expect(html).toContain("FEV14147");
+    expect(html).toContain("abc123cufe");
+    expect(html).toContain("Verificar en la DIAN");
+    expect(html).toContain("Imprimir");
+  });
+});
+
 describe("DetalleFacturaVentaDialog: factura abierta desde un lote", () => {
   const detalleVenta = {
     disponible: true,

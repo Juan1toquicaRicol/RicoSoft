@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { crearRouterAsync } from "../../lib/async-handler";
 import {
   authenticateJWT,
   requireAnyPermission,
@@ -26,7 +26,7 @@ import {
   asignarDocumentoErpProforma,
 } from "./proformas.controller";
 
-const router = Router();
+const router = crearRouterAsync();
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);

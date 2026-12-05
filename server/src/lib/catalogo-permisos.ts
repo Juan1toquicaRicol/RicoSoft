@@ -218,6 +218,36 @@ export const CATALOGO_MODULOS: ModuloDef[] = [
   },
 ];
 
+/**
+ * ÁREAS (departamentos) bajo las que el panel de Roles agrupa los módulos.
+ * Es SOLO presentación: no cambia ningún código de permiso ni la autorización.
+ * Cada módulo pertenece a exactamente un área (lo garantiza el test del
+ * catálogo). Los nombres siguen los departamentos generales existentes.
+ * PENDIENTE DE RATIFICAR por el responsable: la asignación de cada módulo.
+ */
+export interface AreaDef {
+  clave: string;
+  nombre: string;
+  modulos: string[];
+}
+
+export const AREAS_PERMISO: AreaDef[] = [
+  { clave: "comercial", nombre: "Comercial", modulos: ["comercial"] },
+  { clave: "logistica", nombre: "Logística", modulos: ["despachos"] },
+  { clave: "cartera", nombre: "Cartera", modulos: ["creditos"] },
+  { clave: "contabilidad", nombre: "Contabilidad", modulos: ["facturacion"] },
+  { clave: "compras", nombre: "Compras", modulos: ["compras", "servicios"] },
+  { clave: "importaciones", nombre: "Importaciones", modulos: ["importaciones"] },
+  { clave: "produccion", nombre: "Producción e Inventario", modulos: ["inventario"] },
+  { clave: "gestion_humana", nombre: "Gestión Humana", modulos: ["gestion_humana"] },
+  { clave: "gerencia", nombre: "Gerencia", modulos: ["analitica"] },
+  { clave: "sistemas", nombre: "Sistemas y Administración", modulos: ["reglas", "administracion"] },
+];
+
+export function areaDeModulo(moduloClave: string): AreaDef | null {
+  return AREAS_PERMISO.find((a) => a.modulos.includes(moduloClave)) ?? null;
+}
+
 export type TipoPermiso = "ver" | "gestionar" | "especial";
 
 export interface PermisoResuelto {
@@ -227,6 +257,8 @@ export interface PermisoResuelto {
   accion: string;
   moduloClave: string;
   moduloNombre: string;
+  areaClave: string;
+  areaNombre: string;
   seccionClave: string;
   seccionNombre: string;
   /** El permiso VER del que depende, si la sección ya exige VER. */
@@ -266,6 +298,8 @@ function construirIndice(): Map<string, PermisoResuelto> {
       accion,
       moduloClave: modulo.clave,
       moduloNombre: modulo.nombre,
+      areaClave: areaDeModulo(modulo.clave)?.clave ?? "otros",
+      areaNombre: areaDeModulo(modulo.clave)?.nombre ?? "Otros",
       seccionClave: seccion.clave,
       seccionNombre: seccion.nombre,
       dependeDe:

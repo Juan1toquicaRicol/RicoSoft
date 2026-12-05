@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { normalizarBusqueda } from "@/lib/configuracion-secciones";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ShieldCheck,
@@ -10,6 +11,9 @@ import {
   Users,
   Globe2,
   Building2,
+  Copy,
+  History,
+  GitCompare,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,6 +26,7 @@ import { usePermisosCatalogo, type PermisoCatalogo } from "@/hooks/use-permisos"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { ComparadorRoles } from "@/components/comparador-roles";
 
 export const Route = createFileRoute("/configuracion/roles")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ROLES_VER),
@@ -41,7 +46,9 @@ interface RolApi {
 
 function RolesConfigPage() {
   const { user: sesion } = useSession();
+  const navigate = useNavigate();
   const puedeCrear = hasPermission(sesion, PERMISOS_SISTEMA.ROLES_CREAR);
+  const puedeVerAuditoria = hasPermission(sesion, PERMISOS_SISTEMA.AUDITORIA_VER);
   const puedeEditar = hasPermission(sesion, PERMISOS_SISTEMA.ROLES_EDITAR);
   const puedeAsignarPermisos = hasPermission(sesion, PERMISOS_SISTEMA.ROLES_ASIGNAR_PERMISOS);
   const puedeEliminar = hasPermission(sesion, PERMISOS_SISTEMA.ROLES_ELIMINAR);
@@ -72,6 +79,8 @@ function RolesConfigPage() {
     interface ModuloGrupo {
       clave: string;
       nombre: string;
+      areaClave: string;
+      areaNombre: string;
       secciones: Map<string, SeccionGrupo>;
       sueltos: PermisoCatalogo[];
     }
@@ -81,16 +90,33 @@ function RolesConfigPage() {
       if (!p.jerarquia) {
         const clave = `__custom__${p.modulo}`;
         if (!modulos.has(clave)) {
-          modulos.set(clave, { clave, nombre: p.modulo, secciones: new Map(), sueltos: [] });
+          modulos.set(clave, {
+            clave,
+            nombre: p.modulo,
+            areaClave: "__personalizados__",
+            areaNombre: "Permisos personalizados",
+            secciones: new Map(),
+            sueltos: [],
+          });
         }
         modulos.get(clave)!.sueltos.push(p);
         continue;
       }
-      const { moduloClave, moduloNombre, seccionClave, seccionNombre, tipo } = p.jerarquia;
+      const {
+        moduloClave,
+        moduloNombre,
+        areaClave,
+        areaNombre,
+        seccionClave,
+        seccionNombre,
+        tipo,
+      } = p.jerarquia;
       if (!modulos.has(moduloClave)) {
         modulos.set(moduloClave, {
           clave: moduloClave,
           nombre: moduloNombre,
+          areaClave,
+          areaNombre,
           secciones: new Map(),
           sueltos: [],
         });
@@ -115,11 +141,73 @@ function RolesConfigPage() {
     }));
   }, [permisosAsignables]);
 
+  // Área (departamento) → módulos, en el orden del catálogo. Solo agrupa la
+  // presentación; no altera ningún código de permiso.
+  const gruposArea = useMemo(() => {
+    const areas = new Map<
+      string,
+      { clave: string; nombre: string; modulos: typeof gruposModulo }
+    >();
+    for (const m of gruposModulo) {
+      if (!areas.has(m.areaClave)) {
+        areas.set(m.areaClave, { clave: m.areaClave, nombre: m.areaNombre, modulos: [] });
+      }
+      areas.get(m.areaClave)!.modulos.push(m);
+    }
+    return Array.from(areas.values());
+  }, [gruposModulo]);
+
+  // Buscador de permisos y áreas contraídas (solo presentación).
+  const [busquedaPermiso, setBusquedaPermiso] = useState("");
+  const [areasCerradas, setAreasCerradas] = useState<Set<string>>(new Set());
+  const alternarArea = (clave: string) =>
+    setAreasCerradas((prev) => {
+      const siguiente = new Set(prev);
+      if (siguiente.has(clave)) siguiente.delete(clave);
+      else siguiente.add(clave);
+      return siguiente;
+    });
+
+  const permisosDeModulo = (m: (typeof gruposModulo)[number]): PermisoCatalogo[] => [
+    ...m.secciones.flatMap((sec) => [
+      ...(sec.ver ? [sec.ver] : []),
+      ...(sec.gestionar ? [sec.gestionar] : []),
+      ...sec.especiales,
+    ]),
+    ...m.sueltos,
+  ];
+
+  const gruposAreaFiltrados = useMemo(() => {
+    const q = normalizarBusqueda(busquedaPermiso);
+    if (!q) return gruposArea;
+    const coincide = (p: PermisoCatalogo) =>
+      normalizarBusqueda(`${p.codigo} ${p.nombre} ${p.descripcion ?? ""}`).includes(q);
+    return gruposArea
+      .map((area) => ({
+        ...area,
+        modulos: area.modulos
+          .map((m) => {
+            const moduloCoincide = normalizarBusqueda(`${area.nombre} ${m.nombre}`).includes(q);
+            if (moduloCoincide) return m;
+            const secciones = m.secciones.filter(
+              (sec) =>
+                normalizarBusqueda(sec.nombre).includes(q) ||
+                [sec.ver, sec.gestionar, ...sec.especiales].some((p) => p && coincide(p)),
+            );
+            const sueltos = m.sueltos.filter(coincide);
+            return { ...m, secciones, sueltos };
+          })
+          .filter((m) => m.secciones.length > 0 || m.sueltos.length > 0),
+      }))
+      .filter((area) => area.modulos.length > 0);
+  }, [gruposArea, busquedaPermiso]);
+
   const [roles, setRoles] = useState<RolApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [expandido, setExpandido] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
+  const [comparando, setComparando] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [nuevaDescripcion, setNuevaDescripcion] = useState("");
   const [nuevoAlcance, setNuevoAlcance] = useState<"GENERAL" | "TENANT">("TENANT");
@@ -161,6 +249,24 @@ function RolesConfigPage() {
       fetchRoles();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Error al crear el rol.");
+    }
+  };
+
+  const handleDuplicar = async (rol: RolApi) => {
+    try {
+      await fetchAuth("/roles", {
+        method: "POST",
+        body: JSON.stringify({
+          nombre: `${rol.nombre} (copia)`,
+          descripcion: rol.descripcion ?? "",
+          permisos: rol.permisos,
+          alcance: "TENANT",
+        }),
+      });
+      toast.success(`Rol duplicado como "${rol.nombre} (copia)".`);
+      fetchRoles();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Error al duplicar el rol.");
     }
   };
 
@@ -255,12 +361,29 @@ function RolesConfigPage() {
             Define qué puede hacer cada rol dentro de RicoSoft.
           </p>
         </div>
-        {puedeCrear && (
-          <Button size="sm" onClick={() => setCreando((c) => !c)} className="gap-1.5">
-            <Plus className="h-3.5 w-3.5" /> Nuevo rol
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setComparando((c) => !c)}
+            className="gap-1.5"
+          >
+            <GitCompare className="h-3.5 w-3.5" /> Comparar roles
           </Button>
-        )}
+          {puedeCrear && (
+            <Button size="sm" onClick={() => setCreando((c) => !c)} className="gap-1.5">
+              <Plus className="h-3.5 w-3.5" /> Nuevo rol
+            </Button>
+          )}
+        </div>
       </div>
+
+      {comparando && (
+        <ComparadorRoles
+          roles={roles}
+          nombrePermiso={(codigo) => permisosPorCodigo.get(codigo)?.nombre ?? codigo}
+        />
+      )}
 
       {creando && (
         <form
@@ -375,6 +498,37 @@ function RolesConfigPage() {
                   <Users className="h-3.5 w-3.5" /> {rol.usuariosAsignados}
                 </span>
                 <span className="text-xs text-slate-500">{rol.permisos.length} permisos</span>
+                {puedeCrear && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDuplicar(rol);
+                    }}
+                    className="h-7 gap-1 text-[11px] font-bold"
+                    title="Crear una copia de este rol con los mismos permisos"
+                  >
+                    <Copy className="h-3 w-3" /> Duplicar
+                  </Button>
+                )}
+                {puedeVerAuditoria && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate({
+                        to: "/configuracion/auditoria",
+                        search: { entidadTipo: "Rol", entidadId: rol.id },
+                      });
+                    }}
+                    className="h-7 gap-1 text-[11px] font-bold"
+                    title="Ver el historial de cambios de este rol"
+                  >
+                    <History className="h-3 w-3" /> Historial
+                  </Button>
+                )}
                 {puedeEditar && !rol.esSistema && (
                   <Button
                     size="xs"
@@ -427,109 +581,154 @@ function RolesConfigPage() {
                     No tienes permiso para modificar la matriz de este rol.
                   </p>
                 ) : (
-                  gruposModulo.map((modulo) => (
-                    <div key={modulo.clave}>
-                      <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-2">
-                        {modulo.nombre}
+                  <>
+                    <input
+                      type="search"
+                      value={busquedaPermiso}
+                      onChange={(e) => setBusquedaPermiso(e.target.value)}
+                      placeholder="Buscar permiso, módulo o área..."
+                      aria-label="Buscar permiso"
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-900"
+                    />
+                    {gruposAreaFiltrados.length === 0 && (
+                      <p className="text-xs text-slate-500">
+                        Ningún permiso coincide con la búsqueda.
                       </p>
-                      <div className="space-y-3">
-                        {modulo.secciones.map((seccion) => (
-                          <div
-                            key={seccion.clave}
-                            className="rounded-md border border-slate-200 bg-white p-2.5"
+                    )}
+                    {gruposAreaFiltrados.map((area) => {
+                      const permisosArea = area.modulos.flatMap(permisosDeModulo);
+                      const activos = permisosArea.filter((p) =>
+                        rol.permisos.includes(p.codigo),
+                      ).length;
+                      const cerrada =
+                        !busquedaPermiso && areasCerradas.has(`${rol.id}:${area.clave}`);
+                      return (
+                        <section key={area.clave} className="space-y-3">
+                          <button
+                            type="button"
+                            onClick={() => alternarArea(`${rol.id}:${area.clave}`)}
+                            aria-expanded={!cerrada}
+                            className="flex w-full items-center justify-between border-b border-slate-300 pb-1 text-left cursor-pointer"
                           >
-                            <p className="text-xs font-semibold text-slate-700 mb-1.5">
-                              {seccion.nombre}
-                            </p>
-                            <div className="grid sm:grid-cols-2 gap-2">
-                              {[seccion.ver, seccion.gestionar].filter(Boolean).map((p) => (
-                                <label
-                                  key={p!.id}
-                                  className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={rol.permisos.includes(p!.codigo)}
-                                    onChange={() => handleTogglePermiso(rol, p!.codigo)}
-                                    className="mt-0.5 accent-blue-600"
-                                  />
-                                  <span>
-                                    <span className="font-medium text-slate-800">
-                                      {p!.jerarquia
-                                        ? p!.jerarquia.accion === "ver"
-                                          ? "Ver"
-                                          : "Gestionar"
-                                        : p!.nombre}
-                                    </span>
-                                    <span className="block text-slate-500">
-                                      {descripcionPermiso(p!.codigo, p!.descripcion)}
-                                    </span>
-                                  </span>
-                                </label>
-                              ))}
-                            </div>
-                            {seccion.especiales.length > 0 && (
-                              <div className="mt-2 border-t border-slate-100 pt-2 grid sm:grid-cols-2 gap-2">
-                                {seccion.especiales.map((p) => (
-                                  <label
-                                    key={p.id}
-                                    className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={rol.permisos.includes(p.codigo)}
-                                      onChange={() => handleTogglePermiso(rol, p.codigo)}
-                                      className="mt-0.5 accent-amber-600"
-                                    />
-                                    <span>
-                                      <span className="font-medium text-slate-800">
-                                        {p.jerarquia
-                                          ? p.jerarquia.accion.charAt(0).toUpperCase() +
-                                            p.jerarquia.accion.slice(1)
-                                          : p.nombre}
-                                      </span>
-                                      <Badge
-                                        variant="outline"
-                                        className="ml-1.5 h-4 px-1 text-[9px] align-middle"
-                                      >
-                                        especial
-                                      </Badge>
-                                      <span className="block text-slate-500">
-                                        {descripcionPermiso(p.codigo, p.descripcion)}
-                                      </span>
-                                    </span>
-                                  </label>
-                                ))}
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                              {cerrada ? "▸" : "▾"} {area.nombre}
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              {activos} / {permisosArea.length} activos
+                            </span>
+                          </button>
+                          {!cerrada &&
+                            area.modulos.map((modulo) => (
+                              <div key={modulo.clave}>
+                                <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-2">
+                                  {modulo.nombre}
+                                </p>
+                                <div className="space-y-3">
+                                  {modulo.secciones.map((seccion) => (
+                                    <div
+                                      key={seccion.clave}
+                                      className="rounded-md border border-slate-200 bg-white p-2.5"
+                                    >
+                                      <p className="text-xs font-semibold text-slate-700 mb-1.5">
+                                        {seccion.nombre}
+                                      </p>
+                                      <div className="grid sm:grid-cols-2 gap-2">
+                                        {[seccion.ver, seccion.gestionar]
+                                          .filter(Boolean)
+                                          .map((p) => (
+                                            <label
+                                              key={p!.id}
+                                              className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={rol.permisos.includes(p!.codigo)}
+                                                onChange={() => handleTogglePermiso(rol, p!.codigo)}
+                                                className="mt-0.5 accent-blue-600"
+                                              />
+                                              <span>
+                                                <span className="font-medium text-slate-800">
+                                                  {p!.jerarquia
+                                                    ? p!.jerarquia.accion === "ver"
+                                                      ? "Ver"
+                                                      : "Gestionar"
+                                                    : p!.nombre}
+                                                </span>
+                                                <span className="block text-slate-500">
+                                                  {descripcionPermiso(p!.codigo, p!.descripcion)}
+                                                </span>
+                                              </span>
+                                            </label>
+                                          ))}
+                                      </div>
+                                      {seccion.especiales.length > 0 && (
+                                        <div className="mt-2 border-t border-slate-100 pt-2 grid sm:grid-cols-2 gap-2">
+                                          {seccion.especiales.map((p) => (
+                                            <label
+                                              key={p.id}
+                                              className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={rol.permisos.includes(p.codigo)}
+                                                onChange={() => handleTogglePermiso(rol, p.codigo)}
+                                                className="mt-0.5 accent-amber-600"
+                                              />
+                                              <span>
+                                                <span className="font-medium text-slate-800">
+                                                  {p.jerarquia
+                                                    ? p.jerarquia.accion.charAt(0).toUpperCase() +
+                                                      p.jerarquia.accion.slice(1)
+                                                    : p.nombre}
+                                                </span>
+                                                <Badge
+                                                  variant="outline"
+                                                  className="ml-1.5 h-4 px-1 text-[9px] align-middle"
+                                                >
+                                                  especial
+                                                </Badge>
+                                                <span className="block text-slate-500">
+                                                  {descripcionPermiso(p.codigo, p.descripcion)}
+                                                </span>
+                                              </span>
+                                            </label>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {modulo.sueltos.length > 0 && (
+                                    <div className="grid sm:grid-cols-2 gap-2">
+                                      {modulo.sueltos.map((p) => (
+                                        <label
+                                          key={p.id}
+                                          className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={rol.permisos.includes(p.codigo)}
+                                            onChange={() => handleTogglePermiso(rol, p.codigo)}
+                                            className="mt-0.5 accent-blue-600"
+                                          />
+                                          <span>
+                                            <span className="font-medium text-slate-800">
+                                              {p.nombre}
+                                            </span>
+                                            <span className="block text-slate-500">
+                                              {descripcionPermiso(p.codigo, p.descripcion)}
+                                            </span>
+                                          </span>
+                                        </label>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        ))}
-                        {modulo.sueltos.length > 0 && (
-                          <div className="grid sm:grid-cols-2 gap-2">
-                            {modulo.sueltos.map((p) => (
-                              <label
-                                key={p.id}
-                                className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={rol.permisos.includes(p.codigo)}
-                                  onChange={() => handleTogglePermiso(rol, p.codigo)}
-                                  className="mt-0.5 accent-blue-600"
-                                />
-                                <span>
-                                  <span className="font-medium text-slate-800">{p.nombre}</span>
-                                  <span className="block text-slate-500">
-                                    {descripcionPermiso(p.codigo, p.descripcion)}
-                                  </span>
-                                </span>
-                              </label>
                             ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))
+                        </section>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
