@@ -312,12 +312,11 @@ describe.skipIf(!RUN)("Proforma — máquina de estados y consecutivo de Pedido"
     });
 
     it("transición CONDICIONAL: la proforma se RECLAMA primero; si ya no está ACEPTADA -> 409, sin pedido ni contador consumido", async () => {
-      // Antes la proforma se leía y se reclamaba al final, y un proceso podía
-      // anularla a mitad de camino. Ahora el reclamo (ACEPTADA -> PEDIDO_CREADO,
-      // condicional) es lo PRIMERO que hace la transacción y toma el bloqueo de
-      // la fila: una anulación concurrente espera a que termine y ya no puede
-      // colarse entre la lectura y el reclamo. Lo que se verifica es que una
-      // proforma que dejó de estar ACEPTADA no genera pedido ni pisa su estado.
+      // El reclamo (ACEPTADA -> PEDIDO_CREADO, condicional) es lo PRIMERO que
+      // hace la transacción y toma el bloqueo de la fila: una anulación
+      // concurrente espera a que termine y ya no puede colarse entre la lectura
+      // y el reclamo. Se verifica que una proforma que dejó de estar ACEPTADA no
+      // genera pedido ni pisa su estado.
       const p = await proformaAceptada();
       const contadorAntes = await contadorPedido();
       await prisma.proforma.update({ where: { id: p.id }, data: { estado: "ANULADA" } });
@@ -328,102 +327,6 @@ describe.skipIf(!RUN)("Proforma — máquina de estados y consecutivo de Pedido"
       expect(await estadoEnBd(p.id)).toBe("ANULADA"); // no la pisó con PEDIDO_CREADO
       expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(0);
       expect(await contadorPedido()).toBe(contadorAntes);
-    });
-
-    it("ROLLBACK: si la auditoría falla, la proforma sigue ENVIADA", async () => {
-      const p = await crearProforma();
-      fallarAuditoria = true;
-      try {
-        expect((await aceptar(p.id)).status).toBe(500);
-      } finally {
-        fallarAuditoria = false;
-      }
-      expect(await estadoEnBd(p.id)).toBe("ENVIADA");
-    });
-  });
-
-  describe("crear Pedido desde Proforma", () => {
-    it("ENVIADA -> 409 (no se puede crear pedido antes de aceptar)", async () => {
-      const p = await crearProforma();
-      const res = await crearPedido(p.id);
-      expect(res.status).toBe(409);
-      expect(await estadoEnBd(p.id)).toBe("ENVIADA");
-      expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(0);
-    });
-
-    it("ACEPTADA -> 201; la proforma pasa a PEDIDO_CREADO y todo queda auditado", async () => {
-      const p = await proformaAceptada();
-      const res = await crearPedido(p.id);
-
-      expect(res.status).toBe(201);
-      expect(res.body.proformaId).toBe(p.id);
-      expect(await estadoEnBd(p.id)).toBe("PEDIDO_CREADO");
-      const evento = await prisma.auditoria.findFirstOrThrow({
-        where: { accion: "PEDIDO_COMERCIAL_CREADO", entidadId: res.body.id },
-      });
-      expect(JSON.parse(evento.datosAnteriores!).proformaEstado).toBe("ACEPTADA");
-      expect(JSON.parse(evento.datosNuevos!).proformaEstado).toBe("PEDIDO_CREADO");
-    });
-
-    it("segundo intento sobre la misma proforma -> 409 y un solo pedido", async () => {
-      const p = await proformaAceptada();
-      expect((await crearPedido(p.id)).status).toBe(201);
-      expect((await crearPedido(p.id)).status).toBe(409);
-      expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(1);
-    });
-
-    it("dos creaciones SIMULTÁNEAS -> un 201, un 409, un pedido, una auditoría de creación", async () => {
-      const p = await proformaAceptada();
-      const [a, b] = await Promise.all([crearPedido(p.id), crearPedido(p.id)]);
-      expect([a.status, b.status].sort()).toEqual([201, 409]);
-      expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(1);
-      expect(await estadoEnBd(p.id)).toBe("PEDIDO_CREADO");
-      const ganador = [a, b].find((r) => r.status === 201)!;
-      expect(await auditorias("PEDIDO_COMERCIAL_CREADO", ganador.body.id)).toBe(1);
-    });
-
-    it("el índice único filtrado de BD rechaza un segundo pedido de la misma proforma (P2002)", async () => {
-      const p = await proformaAceptada();
-      const res = await crearPedido(p.id);
-      expect(res.status).toBe(201);
-      await expect(
-        prisma.pedidoComercial.create({
-          data: {
-            tenantId,
-            numero: 999_001,
-            proformaId: p.id,
-            clienteRowId: 1,
-            clienteNombre: "Duplicado directo",
-            creadoPorNombre: "Suite",
-          },
-        }),
-      ).rejects.toMatchObject({ code: "P2002" });
-      // ...pero pedidos SIN proforma coexisten (índice filtrado, no @@unique plano).
-      for (const numero of [999_002, 999_003]) {
-        await prisma.pedidoComercial.create({
-          data: {
-            tenantId,
-            numero,
-            clienteRowId: 1,
-            clienteNombre: "Sin proforma",
-            creadoPorNombre: "Suite",
-          },
-        });
-      }
-    });
-
-    it("transición CONDICIONAL: si la proforma deja de estar ACEPTADA a mitad de camino -> 409 y rollback total", async () => {
-      const p = await proformaAceptada();
-      // Justo antes de insertar el pedido, otro proceso anula la proforma.
-      alCrearPedido = async () => {
-        await prisma.proforma.update({ where: { id: p.id }, data: { estado: "ANULADA" } });
-      };
-
-      const res = await crearPedido(p.id);
-
-      expect(res.status).toBe(409);
-      expect(await estadoEnBd(p.id)).toBe("ANULADA"); // no la pisó con PEDIDO_CREADO
-      expect(await prisma.pedidoComercial.count({ where: { proformaId: p.id } })).toBe(0);
     });
 
     it("ROLLBACK: si la auditoría falla -> 500, proforma sigue ACEPTADA, sin pedido y contador intacto", async () => {
