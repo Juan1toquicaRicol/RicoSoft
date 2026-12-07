@@ -8,6 +8,7 @@ import {
   EVENTO_SESION_VENCIDA,
   fetchCurrentUser,
   fetchAuth,
+  getCachedUser,
   getToken,
   setToken,
   setUltimaEmpresaPreferida,
@@ -38,9 +39,27 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, []);
 
+  // Arranque: si hay token y un usuario en caché, se pinta la app de inmediato con ese usuario y se
+  // revalida con /auth/me en segundo plano (si el servidor rechaza el token, fetchCurrentUser
+  // devuelve null y AppShell lleva al login). El caché se lee en el efecto —no en el estado
+  // inicial— para no desajustar la hidratación SSR. Los permisos reales los revalida el backend en
+  // cada endpoint; esto solo evita esperar la red para mostrar el layout.
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let activo = true;
+    const cacheado = getToken() ? getCachedUser() : null;
+    if (cacheado) {
+      setUser(cacheado);
+      setLoading(false);
+    }
+    void fetchCurrentUser().then((current) => {
+      if (!activo) return;
+      setUser(current);
+      setLoading(false);
+    });
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   // El servidor rechazó el token (venció, se revocó o cambió la contraseña): se saca al
   // usuario de la sesión; AppShell lo lleva al login.

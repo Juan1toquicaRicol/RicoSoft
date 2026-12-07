@@ -66,15 +66,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      // Fuente no bloqueante: con media="print" el navegador no detiene el primer pintado
+      // esperando a Google Fonts; el script de abajo la activa (media="all") al cargar.
+      // Mientras tanto se usa la fuente del sistema (display=swap).
       {
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap",
+        media: "print",
+        "data-fuente-diferida": "1",
       },
       {
         rel: "stylesheet",
         href: appCss,
       },
       { rel: "icon", href: "/icono.ico", type: "image/x-icon" },
+    ],
+    scripts: [
+      {
+        children:
+          "(function(){function a(l){l.media='all'}function r(){document.querySelectorAll('link[data-fuente-diferida]').forEach(function(l){if(l.sheet){a(l)}else{l.addEventListener('load',function(){a(l)})}})}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',r)}else{r()}})();",
+      },
     ],
   }),
 
