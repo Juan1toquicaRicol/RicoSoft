@@ -37,7 +37,7 @@ export const ESTADOS_FILTRO_PEDIDO: readonly string[] = [
   "Facturado Parcialmente",
   "Facturado",
   // Casos que frenan o no tienen avance normal (se conservan tal como los reporta UnoEE / RicoSoft).
-  "Pendiente de aprobación",
+  "Pendiente ERP",
   "Backorder",
   "Retenido",
   "Pendiente de envío a ERP",

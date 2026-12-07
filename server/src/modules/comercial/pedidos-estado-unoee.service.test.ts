@@ -92,7 +92,7 @@ describe("etiquetas de estado UnoEE", () => {
     expect(etiquetaEstadoUnoee("En proceso", 0)).toBe("Pedido Creado");
     expect(etiquetaEstadoUnoee("Retenido", 3)).toBe("Retenido");
     expect(etiquetaEstadoUnoee("Backorder", 0)).toBe("Backorder");
-    expect(etiquetaEstadoUnoee("Pendiente de aprobación", 0)).toBe("Pendiente de aprobación");
+    expect(etiquetaEstadoUnoee("Pendiente ERP", 0)).toBe("Pendiente ERP");
   });
 
   it("despacho: Remisionado parcialmente / Remisionado / Facturado parcialmente / Facturado", () => {

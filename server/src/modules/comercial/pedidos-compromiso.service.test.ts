@@ -254,7 +254,7 @@ describe("estadoMostradoPedido (debe coincidir con la bandeja del frontend)", ()
 });
 
 describe("f430_ind_ult_estado_aprobado llega como número de Siesa (2 = aprobado)", () => {
-  it("un PDV con valor 2 no sale 'Pendiente de aprobación'; con remisión sale 'Remisionado Parcialmente'", async () => {
+  it("un PDV con valor 2 no sale 'Pendiente ERP'; con remisión sale 'Remisionado Parcialmente'", async () => {
     mocks.query.mockResolvedValue({
       recordset: [
         filaSiesa(1, 0, {
@@ -268,7 +268,7 @@ describe("f430_ind_ult_estado_aprobado llega como número de Siesa (2 = aprobado
     const mapa = await leerCompromisoSiesaPorPdv(7, [1, 2]);
     expect(mapa.get(1)?.estadoOperativo).toBe("Parcialmente remisionado");
     expect(mapa.get(1)?.estadoUnoee).toBe("Remisionado Parcialmente");
-    expect(mapa.get(2)?.estadoOperativo).toBe("Pendiente de aprobación");
+    expect(mapa.get(2)?.estadoOperativo).toBe("Pendiente ERP");
   });
 
   it("un PDV aprobado (2) sin remisión ni comprometido queda 'Pedido Creado'", async () => {

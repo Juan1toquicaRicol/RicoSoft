@@ -49,6 +49,12 @@
   --color-estado-neutral-bg: var(--estado-neutral-bg);
   --color-estado-neutral-fg: var(--estado-neutral-fg);
   --color-estado-neutral-border: var(--estado-neutral-border);
+  --color-estado-cyan-bg: var(--estado-cyan-bg);
+  --color-estado-cyan-fg: var(--estado-cyan-fg);
+  --color-estado-cyan-border: var(--estado-cyan-border);
+  --color-estado-orange-bg: var(--estado-orange-bg);
+  --color-estado-orange-fg: var(--estado-orange-fg);
+  --color-estado-orange-border: var(--estado-orange-border);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -117,6 +123,13 @@
   --estado-neutral-bg: #f1f5f9;      /* Neutral · Sin vínculo */
   --estado-neutral-fg: #475569;
   --estado-neutral-border: #cbd5e1;
+  /* Tonos de marca (logo Ricol) para los estados del pedido */
+  --estado-cyan-bg: #ecfeff;         /* Cian · Pedido Creado */
+  --estado-cyan-fg: #0e6377;
+  --estado-cyan-border: #a5e4f0;
+  --estado-orange-bg: #fff4e8;       /* Naranja · Pendiente ERP */
+  --estado-orange-fg: #9a3412;
+  --estado-orange-border: #fdc891;
   --border: #e2e8f0;     /* Slate 200 */
   --input: #e2e8f0;
   --ring: #2563eb;

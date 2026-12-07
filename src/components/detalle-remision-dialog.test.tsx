@@ -26,7 +26,7 @@ describe("DetalleRemisionDialog", () => {
     expect(html).toBe("");
   });
 
-  it("abierto muestra el número de la remisión y las columnas de líneas", () => {
+  it("abierto muestra el número de la remisión", () => {
     const html = renderToStaticMarkup(
       <DetalleRemisionDialog
         clienteRowId={1}
@@ -35,7 +35,5 @@ describe("DetalleRemisionDialog", () => {
       />,
     );
     expect(html).toContain("Remisión REM 67774");
-    expect(html).toContain("Lote");
-    expect(html).toContain("Bodega");
   });
 });

@@ -17,6 +17,7 @@ import {
   type DetalleFacturaSiesa,
   type DocumentoCarteraSiesa,
 } from "@/hooks/use-creditos";
+import { FacturaDocumento } from "@/components/factura-documento";
 import { useDetalleFacturaVenta } from "@/hooks/use-ventas";
 import { money, formatCantidadPeso } from "@/lib/data";
 import { numeroDocumentoCartera } from "@/lib/estado-cuenta";
@@ -317,21 +318,44 @@ export function DetalleFacturaVentaEmbebido({
   titulo?: string | null;
 }) {
   const { detalle, loading } = useDetalleFacturaVenta(docRowId);
+  const [formato, setFormato] = useState<"factura" | "detalle">("factura");
   const numero = detalle?.numero ?? titulo ?? "";
   const cliente = [detalle?.clienteNombre, detalle?.clienteNit].filter(Boolean).join(" · ");
+  const documento =
+    !loading && detalle?.disponible && detalle.encabezado ? detalle.encabezado : null;
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-800">{`Factura ${numero}`.trim()}</h3>
-        {cliente && <p className="text-xs text-slate-500">{cliente}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-800">{`Factura ${numero}`.trim()}</h3>
+          {cliente && <p className="text-xs text-slate-500">{cliente}</p>}
+        </div>
+        {documento && (
+          <div className="flex gap-1 print:hidden">
+            {(["factura", "detalle"] as const).map((f) => (
+              <Button
+                key={f}
+                size="sm"
+                variant={formato === f ? "default" : "outline"}
+                onClick={() => setFormato(f)}
+              >
+                {f === "factura" ? "Formato factura" : "Detalle"}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
-      <CuerpoDetalleFactura
-        numero={numero || null}
-        clienteNombre={detalle?.clienteNombre ?? null}
-        clienteNit={detalle?.clienteNit ?? null}
-        detalle={detalle}
-        loading={loading}
-      />
+      {documento && detalle && formato === "factura" ? (
+        <FacturaDocumento numero={numero || null} detalle={detalle} encabezado={documento} />
+      ) : (
+        <CuerpoDetalleFactura
+          numero={numero || null}
+          clienteNombre={detalle?.clienteNombre ?? null}
+          clienteNit={detalle?.clienteNit ?? null}
+          detalle={detalle}
+          loading={loading}
+        />
+      )}
     </div>
   );
 }

@@ -11,7 +11,8 @@
  *
  * Los colores viven en tokens CSS (--estado-<tono>-bg|fg|border en styles.css).
  */
-export type TonoEstado = "success" | "warning" | "danger" | "info" | "neutral";
+/** cyan y orange son tonos de marca (colores del logo de Ricol) para distinguir los estados del pedido. */
+export type TonoEstado = "success" | "warning" | "danger" | "info" | "neutral" | "cyan" | "orange";
 
 export const TONOS_ESTADO: readonly TonoEstado[] = [
   "success",
@@ -19,6 +20,8 @@ export const TONOS_ESTADO: readonly TonoEstado[] = [
   "danger",
   "info",
   "neutral",
+  "cyan",
+  "orange",
 ];
 
 /** Estados operativos de Siesa / integración (etiqueta o valor crudo -> tono). */
@@ -26,7 +29,7 @@ const TONO_OPERATIVO: Record<string, TonoEstado> = {
   // Inventario comprometido / operativo Siesa
   Comprometido: "success",
   "Cantidad Comprometida": "success",
-  "Pedido Creado": "neutral",
+  "Pedido Creado": "cyan",
   "No comprometido": "neutral",
   "Sin comprometer": "neutral",
   Facturado: "success",
@@ -38,7 +41,7 @@ const TONO_OPERATIVO: Record<string, TonoEstado> = {
   "Facturado Parcialmente": "info",
   "Remisionado Parcialmente": "info",
   "Parcialmente remisionado": "info",
-  "Pendiente de aprobación": "warning",
+  "Pendiente ERP": "orange",
   Backorder: "warning",
   Retenido: "warning",
   "En proceso": "neutral",
@@ -132,4 +135,6 @@ export const CLASES_TONO_ESTADO: Record<TonoEstado, string> = {
   danger: "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg",
   info: "border-estado-info-border bg-estado-info-bg text-estado-info-fg",
   neutral: "border-estado-neutral-border bg-estado-neutral-bg text-estado-neutral-fg",
+  cyan: "border-estado-cyan-border bg-estado-cyan-bg text-estado-cyan-fg",
+  orange: "border-estado-orange-border bg-estado-orange-bg text-estado-orange-fg",
 };

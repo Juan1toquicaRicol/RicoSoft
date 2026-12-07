@@ -362,11 +362,46 @@ export function useDocumentosLoteProducto() {
   return { consultar, loading };
 }
 
+/** Datos de la vista imprimible de la factura (misma forma que el backend; Siesa solo lectura). */
+export interface LineaImpuestoFactura {
+  descripcion: string;
+  base: number;
+  tasa: number;
+  valor: number;
+}
+export interface EncabezadoFacturaVenta {
+  empresa: {
+    razonSocial: string | null;
+    nit: string | null;
+    dv: string | null;
+    notas: string | null;
+  };
+  cliente: { nit: string | null; razonSocial: string | null; sucursal: string | null };
+  contacto: {
+    nombre: string | null;
+    direccion: string | null;
+    ciudad: string | null;
+    telefono: string | null;
+  };
+  vendedor: string | null;
+  ordenCompra: string | null;
+  documentoAlterno: string | null;
+  condicionPago: string | null;
+  formaPago: string | null;
+  fechaVencimiento: string | null;
+  moneda: string | null;
+  notas: string | null;
+  remisiones: string[];
+  impuestos: LineaImpuestoFactura[];
+  retenciones: LineaImpuestoFactura[];
+}
+
 /** Factura de venta con sus líneas (y lote), más número y cliente. */
 export type DetalleFacturaVenta = DetalleFacturaSiesa & {
   numero?: string | null;
   clienteNombre?: string | null;
   clienteNit?: string | null;
+  encabezado?: EncabezadoFacturaVenta | null;
 };
 
 /** Detalle de una factura de venta por su id interno de Siesa; se consulta al abrirla. */

@@ -278,6 +278,8 @@ export interface DetalleFacturaVentaSiesa extends DetalleFacturaSiesa {
   numero: string | null;
   clienteNombre: string | null;
   clienteNit: string | null;
+  /** Datos de la vista imprimible; null si no se pudieron leer (el detalle se muestra igual). */
+  encabezado: EncabezadoFacturaSiesa | null;
 }
 
 /**
@@ -340,5 +342,144 @@ export async function leerDetalleFacturaPorId(
     numero: formatearNumeroFactura(c.tipoDocto, c.prefijo, c.consecutivo),
     clienteNombre: c.clienteNombre?.trim() || null,
     clienteNit: c.clienteNit?.trim() || null,
+    encabezado: await leerEncabezadoFacturaOpcional(ciaId, docRowId),
   };
+}
+
+export interface LineaImpuestoSiesa {
+  descripcion: string;
+  base: number;
+  tasa: number;
+  valor: number;
+}
+
+/** Datos para la vista imprimible de la factura (formato Siesa). Solo lectura. */
+export interface EncabezadoFacturaSiesa {
+  empresa: {
+    razonSocial: string | null;
+    nit: string | null;
+    dv: string | null;
+    notas: string | null;
+  };
+  cliente: { nit: string | null; razonSocial: string | null; sucursal: string | null };
+  contacto: {
+    nombre: string | null;
+    direccion: string | null;
+    ciudad: string | null;
+    telefono: string | null;
+  };
+  vendedor: string | null;
+  ordenCompra: string | null;
+  documentoAlterno: string | null;
+  condicionPago: string | null;
+  /** "Contado" o "Crédito", según los días de vencimiento de la condición de pago. */
+  formaPago: string | null;
+  fechaVencimiento: Date | null;
+  moneda: string | null;
+  notas: string | null;
+  remisiones: string[];
+  /** Cuentas de impuestos del documento (t351: crédito con base gravable). tasa = valor/base. */
+  impuestos: LineaImpuestoSiesa[];
+  /** Retenciones del documento (t351: débito con base gravable). */
+  retenciones: LineaImpuestoSiesa[];
+}
+
+export async function leerEncabezadoFacturaSiesa(
+  ciaId: number,
+  docRowId: number,
+): Promise<EncabezadoFacturaSiesa | null> {
+  const pool = await getSiesaPool();
+  const req = () => pool.request().input("ciaId", ciaId).input("docRowId", docRowId);
+  const { recordset } = await req().query<Record<string, unknown>>(`
+    SELECT
+      c.f010_razon_social AS empRazon, c.f010_nit AS empNit, c.f010_dv_nit AS empDv, c.f010_notas AS empNotas,
+      cl.f200_nit AS cliNit, cl.f200_razon_social AS cliRazon, cc.f201_descripcion_sucursal AS cliSuc,
+      v.f200_razon_social AS vendNombre,
+      f.f461_num_docto_referencia AS oc, f.f461_referencia AS docAlt, f.f461_notas AS notas,
+      f.f461_id_moneda_docto AS moneda, f.f461_cond_pago_dias_vcto AS diasVcto,
+      cp.f208_descripcion AS condicion,
+      (SELECT MAX(s.f353_fecha_vcto) FROM t353_co_saldo_abierto s
+        WHERE s.f353_rowid_docto = f.f461_rowid_docto AND s.f353_id_cia = f.f461_id_cia) AS vcto,
+      ct.f015_contacto AS ctNombre, ct.f015_direccion1 AS ctDir, ct.f015_telefono AS ctTel,
+      ci.f013_descripcion AS ctCiudad
+    FROM t461_cm_docto_factura_venta f
+    LEFT JOIN t010_mm_companias c ON c.f010_id = f.f461_id_cia
+    LEFT JOIN t200_mm_terceros cl ON cl.f200_rowid = f.f461_rowid_tercero_fact
+    LEFT JOIN t200_mm_terceros v ON v.f200_rowid = f.f461_rowid_tercero_vendedor
+    LEFT JOIN t201_mm_clientes cc ON cc.f201_rowid_tercero = f.f461_rowid_tercero_fact
+      AND cc.f201_id_sucursal = f.f461_id_sucursal_fact AND cc.f201_id_cia = f.f461_id_cia
+    LEFT JOIN t208_mm_condiciones_pago cp ON cp.f208_id = f.f461_id_cond_pago AND cp.f208_id_cia = f.f461_id_cia
+    LEFT JOIN t215_mm_puntos_envio_cliente pe ON pe.f215_rowid = f.f461_rowid_punto_envio_rem
+    OUTER APPLY (
+      SELECT TOP 1 k.* FROM t015_mm_contactos k
+      WHERE k.f015_rowid IN (f.f461_rowid_contacto_docto_rem, pe.f215_rowid_contacto, cc.f201_rowid_contacto)
+      ORDER BY CASE k.f015_rowid WHEN f.f461_rowid_contacto_docto_rem THEN 0 WHEN pe.f215_rowid_contacto THEN 1 ELSE 2 END
+    ) ct
+    LEFT JOIN t013_mm_ciudades ci ON ci.f013_id_pais = ct.f015_id_pais
+      AND ci.f013_id_depto = ct.f015_id_depto AND ci.f013_id = ct.f015_id_ciudad
+    WHERE f.f461_id_cia = @ciaId AND f.f461_rowid_docto = @docRowId
+  `);
+  const r = recordset[0];
+  if (!r) return null;
+  const rem = await req().query<{ t: string | null; c: number | null }>(`
+    SELECT RTRIM(n.f350_id_tipo_docto) AS t, n.f350_consec_docto AS c
+    FROM t460_cm_docto_remision_venta r
+    JOIN t350_co_docto_contable n ON n.f350_rowid = r.f460_rowid_docto
+    WHERE r.f460_id_cia = @ciaId AND r.f460_rowid_docto_factura = @docRowId
+    ORDER BY n.f350_consec_docto
+  `);
+  const imp = await req().query<{ d: string | null; db: number; cr: number; base: number }>(`
+    SELECT a.f253_descripcion AS d, m.f351_valor_db AS db, m.f351_valor_cr AS cr, m.f351_base_gravable AS base
+    FROM t351_co_mov_docto m
+    LEFT JOIN t253_co_auxiliares a ON a.f253_rowid = m.f351_rowid_auxiliar
+    WHERE m.f351_id_cia = @ciaId AND m.f351_rowid_docto = @docRowId AND m.f351_base_gravable > 0
+  `);
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const linea = (x: { d: string | null; base: number }, valor: number): LineaImpuestoSiesa => ({
+    descripcion: x.d?.trim() || "—",
+    base: Number(x.base),
+    tasa: Number(x.base) > 0 ? Math.round((valor / Number(x.base)) * 1000) / 10 : 0,
+    valor,
+  });
+  const nombreContacto = s(r.ctNombre);
+  return {
+    empresa: { razonSocial: s(r.empRazon), nit: s(r.empNit), dv: s(r.empDv), notas: s(r.empNotas) },
+    cliente: { nit: s(r.cliNit), razonSocial: s(r.cliRazon), sucursal: s(r.cliSuc) },
+    contacto: {
+      nombre: nombreContacto === "." ? null : nombreContacto,
+      direccion: s(r.ctDir),
+      ciudad: s(r.ctCiudad),
+      telefono: s(r.ctTel),
+    },
+    vendedor: s(r.vendNombre),
+    ordenCompra: s(r.oc),
+    documentoAlterno: s(r.docAlt),
+    condicionPago: s(r.condicion),
+    formaPago:
+      r.diasVcto === null || r.diasVcto === undefined
+        ? null
+        : Number(r.diasVcto) > 0
+          ? "Crédito"
+          : "Contado",
+    fechaVencimiento: (r.vcto as Date | null) ?? null,
+    moneda: s(r.moneda),
+    notas: s(r.notas),
+    remisiones: rem.recordset
+      .filter((x) => x.c !== null)
+      .map((x) => `${x.t ? `${x.t}-` : ""}${String(x.c).padStart(8, "0")}`),
+    impuestos: imp.recordset.filter((x) => Number(x.cr) > 0).map((x) => linea(x, Number(x.cr))),
+    retenciones: imp.recordset.filter((x) => Number(x.db) > 0).map((x) => linea(x, Number(x.db))),
+  };
+}
+
+async function leerEncabezadoFacturaOpcional(
+  ciaId: number,
+  docRowId: number,
+): Promise<EncabezadoFacturaSiesa | null> {
+  try {
+    return await leerEncabezadoFacturaSiesa(ciaId, docRowId);
+  } catch (error) {
+    console.error("No se pudo leer el encabezado de la factura en Siesa:", error);
+    return null;
+  }
 }

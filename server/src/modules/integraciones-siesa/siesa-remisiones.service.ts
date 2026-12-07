@@ -189,3 +189,116 @@ export async function leerLineasRemisionClienteSiesa(
     costoTotal: Number(r.costoTotal ?? 0),
   }));
 }
+
+export interface EncabezadoRemisionSiesa {
+  remisionRowId: number;
+  tipo: string | null;
+  prefijo: string | null;
+  consecutivo: number | null;
+  fecha: Date | null;
+  anulada: boolean;
+  /** t010: razón social/NIT/notas (dirección, teléfono) de la compañía SIESA del tenant. */
+  empresa: {
+    razonSocial: string | null;
+    nit: string | null;
+    dv: string | null;
+    notas: string | null;
+  };
+  cliente: { nit: string | null; razonSocial: string | null; sucursal: string | null };
+  contacto: {
+    nombre: string | null;
+    direccion: string | null;
+    ciudad: string | null;
+    telefono: string | null;
+    fax: string | null;
+  };
+  vendedor: { nit: string | null; nombre: string | null };
+  /** f460_num_docto_referencia (OC del cliente). */
+  ordenCompra: string | null;
+  /** f460_referencia (documento alterno, ej. cotización). */
+  documentoAlterno: string | null;
+  pedido: { tipo: string | null; consecutivo: number | null } | null;
+  observacion: string | null;
+  elaboradoPor: string | null;
+  aprobadoPor: string | null;
+}
+
+/**
+ * Encabezado de UNA remisión para su vista imprimible. Mismo filtro
+ * (ciaId, clienteRowId) que las líneas para impedir IDOR. El contacto sale
+ * del documento, con respaldo en el punto de envío y en el cliente.
+ */
+export async function leerEncabezadoRemisionClienteSiesa(
+  ciaId: number,
+  clienteRowId: number,
+  remisionRowId: number,
+): Promise<EncabezadoRemisionSiesa | null> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", ciaId)
+    .input("clienteRowId", clienteRowId)
+    .input("remisionRowId", remisionRowId).query<Record<string, unknown>>(`
+    SELECT
+      r.f460_rowid_docto AS rid,
+      n.f350_id_tipo_docto AS tipo, n.f350_prefijo AS prefijo, n.f350_consec_docto AS consec,
+      n.f350_fecha AS fecha, n.f350_ind_estado AS estado,
+      n.f350_usuario_creacion AS creadoPor,
+      r.f460_usuario_aprobacion_cm AS aprobadoPor,
+      r.f460_num_docto_referencia AS oc, r.f460_referencia AS docAlt, r.f460_notas AS notas,
+      c.f010_razon_social AS empRazon, c.f010_nit AS empNit, c.f010_dv_nit AS empDv, c.f010_notas AS empNotas,
+      cl.f200_nit AS cliNit, cl.f200_razon_social AS cliRazon, r.f460_id_sucursal_rem AS cliSuc,
+      v.f200_nit AS vendNit, v.f200_razon_social AS vendNombre,
+      ct.f015_contacto AS ctNombre, ct.f015_direccion1 AS ctDir, ct.f015_telefono AS ctTel, ct.f015_fax AS ctFax,
+      ci.f013_descripcion AS ctCiudad,
+      pd.f430_id_tipo_docto AS pvTipo, pd.f430_consec_docto AS pvConsec
+    FROM t460_cm_docto_remision_venta r
+    LEFT JOIN t350_co_docto_contable n ON n.f350_rowid = r.f460_rowid_docto
+    LEFT JOIN t010_mm_companias c ON c.f010_id = r.f460_id_cia
+    LEFT JOIN t200_mm_terceros cl ON cl.f200_rowid = r.f460_rowid_tercero_rem
+    LEFT JOIN t200_mm_terceros v ON v.f200_rowid = r.f460_rowid_tercero_vendedor
+    LEFT JOIN t215_mm_puntos_envio_cliente pe ON pe.f215_rowid = r.f460_rowid_punto_envio_rem
+    LEFT JOIN t201_mm_clientes cc ON cc.f201_rowid_tercero = r.f460_rowid_tercero_rem
+      AND cc.f201_id_sucursal = r.f460_id_sucursal_rem AND cc.f201_id_cia = r.f460_id_cia
+    OUTER APPLY (
+      SELECT TOP 1 k.* FROM t015_mm_contactos k
+      WHERE k.f015_rowid IN (r.f460_rowid_contacto_docto_rem, pe.f215_rowid_contacto, cc.f201_rowid_contacto)
+      ORDER BY CASE k.f015_rowid WHEN r.f460_rowid_contacto_docto_rem THEN 0 WHEN pe.f215_rowid_contacto THEN 1 ELSE 2 END
+    ) ct
+    LEFT JOIN t013_mm_ciudades ci ON ci.f013_id_pais = ct.f015_id_pais
+      AND ci.f013_id_depto = ct.f015_id_depto AND ci.f013_id = ct.f015_id_ciudad
+    LEFT JOIN t430_cm_pv_docto pd ON pd.f430_rowid = r.f460_rowid_pv_docto
+    WHERE r.f460_id_cia = @ciaId AND r.f460_rowid_tercero_fact = @clienteRowId
+      AND r.f460_rowid_docto = @remisionRowId
+  `);
+  const r = recordset[0];
+  if (!r) return null;
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return {
+    remisionRowId: Number(r.rid),
+    tipo: s(r.tipo),
+    prefijo: s(r.prefijo),
+    consecutivo: r.consec === null || r.consec === undefined ? null : Number(r.consec),
+    fecha: (r.fecha as Date | null) ?? null,
+    anulada: Number(r.estado) === 2,
+    empresa: { razonSocial: s(r.empRazon), nit: s(r.empNit), dv: s(r.empDv), notas: s(r.empNotas) },
+    cliente: { nit: s(r.cliNit), razonSocial: s(r.cliRazon), sucursal: s(r.cliSuc) },
+    contacto: {
+      nombre: s(r.ctNombre) === "." ? null : s(r.ctNombre),
+      direccion: s(r.ctDir),
+      ciudad: s(r.ctCiudad),
+      telefono: s(r.ctTel),
+      fax: s(r.ctFax),
+    },
+    vendedor: { nit: s(r.vendNit), nombre: s(r.vendNombre) },
+    ordenCompra: s(r.oc),
+    documentoAlterno: s(r.docAlt),
+    pedido:
+      r.pvConsec === null || r.pvConsec === undefined
+        ? null
+        : { tipo: s(r.pvTipo), consecutivo: Number(r.pvConsec) },
+    observacion: s(r.notas),
+    elaboradoPor: s(r.creadoPor),
+    aprobadoPor: s(r.aprobadoPor),
+  };
+}
