@@ -40,6 +40,13 @@ export const JOBS_CONOCIDOS: DefinicionJob[] = [
     variableHabilitar: "DESPACHOS_SYNC_ENABLED",
   },
   {
+    id: "proformas-automaticas",
+    nombre: "Proformas automáticas de pedidos del CRM",
+    descripcion:
+      "Crea la proforma de los pedidos del CRM con la condición de pago disparadora del tenant (p. ej. crédito a 1 día) que aún no tienen una.",
+    variableHabilitar: "PROFORMAS_AUTO_ENABLED",
+  },
+  {
     id: "importaciones-siesa-sync",
     nombre: "Revisión de importaciones contra Siesa",
     descripcion:

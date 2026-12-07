@@ -37,6 +37,7 @@ import {
   cantidadesRemisionadas,
 } from "./pedidos-proforma";
 import { RETENCIONES_DEFECTO } from "../proformas/proformas.controller";
+import { crearProformaDesdePedidoServicio } from "./proformas-desde-pedido.service";
 import { adjuntarActores } from "../../lib/auditoria-usuarios";
 import {
   construirEventosSiesa,
@@ -231,210 +232,27 @@ export const obtenerPedido = async (req: AuthenticatedRequest, res: Response) =>
   return res.json(serializarPedido(pedido));
 };
 
-class PedidoYaTieneProformaError extends Error {}
-
 /**
- * POST /comercial/pedidos/:id/proforma — crea la proforma de un pedido que no
- * tiene (p. ej. uno sincronizado desde el CRM) con sus datos e ítems, en estado
- * PEDIDO_CREADO, y la vincula al pedido. Si el pedido está vinculado a Siesa se
- * toma de allí el número de cotización del CRM; si Siesa no responde no se crea
- * nada, para no dejar la proforma sin ese dato.
+ * POST /comercial/pedidos/:id/proforma — crea la proforma de un pedido que no tiene (p. ej. uno
+ * sincronizado desde el CRM). La lógica vive en proformas-desde-pedido.service.ts, compartida con
+ * la proforma automática.
  */
 export const crearProformaDesdePedido = async (req: AuthenticatedRequest, res: Response) => {
-  const tenantId = req.user!.tenantId;
   const parseo = idParamSchema.safeParse(req.params);
   if (!parseo.success) {
     return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
   }
-
-  const pedido = await prisma.pedidoComercial.findFirst({
-    where: { id: parseo.data.id, tenantId },
-    include: { items: { orderBy: { orden: "asc" } } },
+  const resultado = await crearProformaDesdePedidoServicio(req.user!.tenantId, parseo.data.id, {
+    id: req.user!.id,
+    nombre: req.user!.nombre,
   });
-  if (!pedido) return res.status(404).json({ message: "Pedido no encontrado." });
-  if (pedido.proformaId) {
-    return res.status(409).json({ message: "Este pedido ya tiene una proforma." });
-  }
-  // Decisión del responsable (2026-12-04): un pedido ANULADO no genera proforma.
-  if (pedido.estado === "ANULADO") {
-    return res.status(409).json({ message: "Un pedido anulado no puede generar una proforma." });
-  }
-
-  const ciaId = await resolverCiaSiesa(tenantId);
-  if (!ciaId) {
-    return res.status(400).json({
-      message: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
-    });
-  }
-
-  let datosSiesa;
-  try {
-    datosSiesa = await Promise.all([
-      leerConfiguracionRetencionSiesa(
-        ciaId,
-        pedido.clienteRowId,
-        pedido.erpRowId,
-        pedido.items.map((it) => it.itemRowId).filter((id): id is number => id !== null),
-      ),
-      pedido.erpRowId !== null
-        ? leerCotizacionOrigenPdv(ciaId, pedido.erpRowId)
-        : Promise.resolve(null),
-      pedido.erpRowId !== null ? leerLineasPdv(ciaId, pedido.erpRowId) : Promise.resolve(null),
-    ]);
-  } catch (error) {
-    console.error("Error leyendo el pedido en Siesa para crear la proforma:", error);
-    return res.status(502).json({
-      message: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
-    });
-  }
-  const [configRetencion, cotizacionNumero, lineasSiesa] = datosSiesa;
-
-  const remisionadas =
-    lineasSiesa === null
-      ? null
-      : cantidadesRemisionadas(
-          pedido.items,
-          lineasSiesa.map((l) => ({
-            itemRowId: l.item.itemRowId,
-            cantidadRemisionada: l.item.cantidadRemisionada,
-          })),
-        );
-  if (lineasSiesa !== null && remisionadas === null) {
-    return res.status(409).json({
-      message:
-        "Las líneas del pedido no coinciden con las de Siesa. Revísalo antes de crear la proforma.",
-    });
-  }
-  const cantidades = cantidadesAFacturar(
-    pedido.items.map((it) => Number(it.cantidad)),
-    remisionadas,
-  );
-  const itemsProforma = pedido.items
-    .map((it, i) => ({ it, cantidad: cantidades[i] }))
-    .filter((x) => x.cantidad > 0);
-  if (itemsProforma.length === 0) {
-    return res.status(409).json({ message: "El pedido no tiene cantidades para facturar." });
-  }
-
-  const config = await prisma.configuracionComercial.findFirst({
-    where: { tenantId },
-    select: { retencionFuentePct: true, retencionIvaPct: true, retencionIcaPct: true },
-  });
-  // Retenciones como la factura real de Siesa (llaves, % base y base mínima).
-  const { retenciones, advertencias } = calcularRetencionesSiesa(
-    itemsProforma.map(({ it, cantidad }) => {
-      const bruto = cantidad * Number(it.precioUnitario);
-      const subtotal = bruto * (1 - Number(it.descuentoPct) / 100);
-      return {
-        itemRowId: it.itemRowId,
-        bruto,
-        iva: subtotal * (Number(it.ivaPct) / 100),
-      };
-    }),
-    pedido.moneda,
-    configRetencion,
-    config
-      ? {
-          retencionFuentePct: Number(config.retencionFuentePct),
-          retencionIvaPct: Number(config.retencionIvaPct),
-          retencionIcaPct: Number(config.retencionIcaPct),
-        }
-      : RETENCIONES_DEFECTO,
-  );
-  for (const a of advertencias) console.warn(`[proforma-desde-pedido] ${a}`);
-
-  const crearEnTransaccion = () =>
-    prisma.$transaction(async (tx) => {
-      const numero = await siguienteNumeroProforma(tx, tenantId);
-      const proforma = await tx.proforma.create({
-        data: {
-          tenantId,
-          numero,
-          clienteRowId: pedido.clienteRowId,
-          clienteNombre: pedido.clienteNombre,
-          clienteNit: pedido.clienteNit,
-          vendedorNombre: pedido.vendedorNombre,
-          moneda: pedido.moneda,
-          observaciones: pedido.observaciones,
-          estado: ESTADO_PROFORMA.PEDIDO_CREADO,
-          cotizacionOrigen: cotizacionNumero ? "siesa" : null,
-          cotizacionNumero,
-          erpDocumentoNumero: pedido.erpNumero,
-          ...retenciones,
-          creadoPorId: req.user!.id,
-          creadoPorNombre: req.user!.nombre,
-          items: {
-            create: itemsProforma.map(({ it, cantidad }, orden) => ({
-              orden,
-              itemRowId: it.itemRowId,
-              referencia: it.referencia,
-              descripcion: it.descripcion,
-              bodegaRowId: it.bodegaRowId,
-              bodega: it.bodega,
-              unidadMedida: it.unidadMedida,
-              cantidad,
-              precioUnitario: it.precioUnitario,
-              descuentoPct: it.descuentoPct,
-              ivaPct: it.ivaPct,
-            })),
-          },
-        },
-        select: { id: true, numero: true },
-      });
-
-      // Solo si el pedido sigue sin proforma: cierra la carrera con otra petición igual.
-      const { count } = await tx.pedidoComercial.updateMany({
-        where: { id: pedido.id, tenantId, proformaId: null },
-        data: { proformaId: proforma.id },
-      });
-      if (count === 0) throw new PedidoYaTieneProformaError();
-
-      await avanzarContadorProforma(tx, tenantId, numero);
-      await tx.auditoria.create({
-        data: {
-          tenantId,
-          usuarioId: req.user!.id,
-          accion: "PROFORMA_CREADA_DESDE_PEDIDO",
-          detalle: `${req.user!.nombre} creó la proforma ${proforma.numero} desde el pedido.`,
-          entidadTipo: "Proforma",
-          entidadId: proforma.id,
-        },
-      });
-      await tx.auditoria.create({
-        data: {
-          tenantId,
-          usuarioId: req.user!.id,
-          accion: "PEDIDO_COMERCIAL_PROFORMA_VINCULADA",
-          detalle: `${req.user!.nombre} vinculó el pedido con la proforma ${proforma.numero}.`,
-          entidadTipo: "PedidoComercial",
-          entidadId: pedido.id,
-          datosNuevos: JSON.stringify({ proformaId: proforma.id, proformaNumero: proforma.numero }),
-        },
-      });
-      return proforma;
-    });
-
-  try {
-    // El número es automático: si otra creación tomó el mismo, se reintenta con el máximo actualizado.
-    let creada;
-    for (let intento = 1; ; intento++) {
-      try {
-        creada = await crearEnTransaccion();
-        break;
-      } catch (error) {
-        if (intento < MAX_INTENTOS_CONSECUTIVO_PEDIDO && esViolacionUnicidad(error, "Proforma")) {
-          continue;
-        }
-        throw error;
-      }
-    }
-    return res.status(201).json({ id: creada.id, numero: creada.numero });
-  } catch (error) {
-    if (error instanceof PedidoYaTieneProformaError) {
-      return res.status(409).json({ message: "Este pedido ya tiene una proforma." });
-    }
-    throw error;
-  }
+  if (resultado.ok) return res.status(201).json({ id: resultado.id, numero: resultado.numero });
+  const estado = {
+    PEDIDO_NO_ENCONTRADO: 404,
+    SIN_COMPANIA_SIESA: 400,
+    SIESA_NO_DISPONIBLE: 502,
+  }[resultado.codigo as string];
+  return res.status(estado ?? 409).json({ message: resultado.mensaje });
 };
 
 /**

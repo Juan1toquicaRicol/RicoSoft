@@ -1254,6 +1254,10 @@ model ConfiguracionComercial {
   /// se avanza dentro de la transacción que crea el pedido. Ver
   /// modules/comercial/pedidos-consecutivo.ts.
   siguienteConsecutivoPedidoComercial Int @default(1)
+  /// Código de t208 (f430_id_cond_pago) que, en pedidos del CRM, dispara la proforma
+  /// automática (p. ej. Ricol: CON = crédito a 1 día). Depende de la compañía Siesa; NULL =
+  /// la proforma automática no está habilitada para el tenant.
+  proformaAutoCondicionPago String? @db.NVarChar(10)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   tenant             Tenant   @relation(fields: [tenantId], references: [id])

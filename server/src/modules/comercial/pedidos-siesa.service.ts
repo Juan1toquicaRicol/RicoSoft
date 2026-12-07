@@ -360,10 +360,16 @@ export function itemsPedidoLocal(p: PedidoSiesaCanonico) {
 }
 
 /** Crea el pedido local (LISTO_PARA_ERP, vinculado) + ítems + contador + auditoría en UNA transacción. */
+/** `id` null = proceso del sistema (ingesta automática sin usuario). */
+export interface ActorIngestaPedidos {
+  id: string | null;
+  nombre: string;
+}
+
 async function crearPedidoLocal(
   p: PedidoSiesaCanonico,
   tenantId: string,
-  actor: ActorSincronizacion,
+  actor: ActorIngestaPedidos,
 ): Promise<void> {
   for (let intento = 1; ; intento++) {
     try {
@@ -428,7 +434,7 @@ async function crearPedidoLocal(
 export async function sincronizarPedidosSiesa(
   tenantId: string,
   opciones: { desde?: Date; limite?: number; guardar?: boolean } = {},
-  actor?: ActorSincronizacion,
+  actor?: ActorIngestaPedidos,
 ): Promise<ResultadoSincronizacionPedidos> {
   const guardar = opciones.guardar === true;
   if (guardar && !actor) throw new Error("guardar=true requiere el usuario que sincroniza.");
@@ -561,4 +567,29 @@ export async function sincronizarPedidosSiesaAutomatico(
   })();
   sincronizacionEnCurso.set(tenantId, ejecucion);
   return ejecucion;
+}
+
+/**
+ * rowids (f430_rowid) de los PDV de la compañía con una condición de pago dada (código t208,
+ * f430_id_cond_pago) desde una fecha. Solo lectura. La compañía llega ya resuelta desde el tenant.
+ */
+export async function leerRowIdsPdvPorCondicionSiesa(
+  ciaId: number,
+  condicionPago: string,
+  desde: Date,
+): Promise<number[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool
+    .request()
+    .input("ciaId", ciaId)
+    .input("condicion", condicionPago.trim())
+    .input("desde", desde).query<{ erpRowId: number }>(`
+    SELECT d.f430_rowid AS erpRowId
+    FROM t430_cm_pv_docto d
+    WHERE d.f430_id_cia = @ciaId
+      AND d.f430_id_tipo_docto = 'PDV'
+      AND RTRIM(d.f430_id_cond_pago) = @condicion
+      AND d.f430_id_fecha >= @desde
+  `);
+  return recordset.map((r) => r.erpRowId);
 }
