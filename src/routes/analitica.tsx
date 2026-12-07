@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -23,8 +23,6 @@ import {
   useVentasPorVendedor,
 } from "@/hooks/use-analitica";
 import { compact, formatCantidad, money } from "@/lib/data";
-import { AnaliticaConstructor, MisAnalisisLista } from "@/components/analitica-constructor";
-import type { AnalisisGuardado, ConfiguracionAnalisis } from "@/hooks/use-analitica-constructor";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { hasPermission } from "@/lib/session";
@@ -92,67 +90,10 @@ const tooltipStyle = {
   color: "var(--popover-foreground)",
 };
 
-type VistaAnalitica = "resumen" | "mis-analisis" | "constructor";
-
 function Analitica() {
-  const [vista, setVista] = useState<VistaAnalitica>("resumen");
-  const [analisisAAbrir, setAnalisisAAbrir] = useState<{
-    nombre: string;
-    configuracion: ConfiguracionAnalisis;
-  } | null>(null);
-
-  function crearAnalisis() {
-    setAnalisisAAbrir(null);
-    setVista("constructor");
-  }
-
-  function abrirAnalisisGuardado(a: AnalisisGuardado) {
-    setAnalisisAAbrir({ nombre: a.nombre, configuracion: a.configuracion });
-    setVista("constructor");
-  }
-
   return (
     <AppShell title="Analítica" description={DESCRIPCION_ANALITICA}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="inline-flex h-9 items-center gap-1 rounded-lg bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setVista("resumen")}
-            className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-              vista === "resumen" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
-            }`}
-          >
-            Resumen
-          </button>
-          <button
-            type="button"
-            onClick={() => setVista("mis-analisis")}
-            className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-              vista === "mis-analisis" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
-            }`}
-          >
-            Mis análisis
-          </button>
-        </div>
-        <Button onClick={crearAnalisis} className="gap-2">
-          <Plus className="h-4 w-4" /> Crear análisis
-        </Button>
-      </div>
-
-      {vista === "constructor" && (
-        <AnaliticaConstructor
-          key={analisisAAbrir ? `abierto-${analisisAAbrir.nombre}` : "nuevo"}
-          nombreInicial={analisisAAbrir?.nombre}
-          configuracionInicial={analisisAAbrir?.configuracion}
-          onGuardado={() => setVista("mis-analisis")}
-        />
-      )}
-
-      {vista === "mis-analisis" && (
-        <MisAnalisisLista onAbrir={abrirAnalisisGuardado} onCrear={crearAnalisis} />
-      )}
-
-      {vista === "resumen" && <AnaliticaResumen />}
+      <AnaliticaResumen />
     </AppShell>
   );
 }
@@ -189,8 +130,8 @@ function ErrorSeccion({
  * Contenido histórico de Analítica (los paneles fijos previos a la P0 de
  * constructor de análisis): sigue reutilizando exactamente los mismos hooks
  * y endpoints de siempre — la lógica/cálculos no se tocan, solo se movieron
- * bajo la pestaña "Resumen" (ver Analitica arriba) para dejar espacio a
- * "Mis análisis" y al constructor configurable.
+ * a este componente. "Mis análisis" y el constructor viven ahora en
+ * Comercial · Objetivos.
  */
 function AnaliticaResumen() {
   const {

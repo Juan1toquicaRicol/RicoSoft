@@ -9,7 +9,10 @@ import {
   leerVentasPorVendedorRangoSiesa,
   leerKilosPorVendedorRangoSiesa,
   leerCatalogoVendedoresSiesa,
+  leerProductosVendidosRangoSiesa,
 } from "../integraciones-siesa/siesa-ventas.service";
+import { conClasificacionSiesa } from "../integraciones-siesa/siesa-clasificacion-items.service";
+import { resumirProductosVendidos } from "../../lib/objetivos-productos";
 import {
   calcularCumplimiento,
   calcularRangoComparativoAnual,
@@ -171,6 +174,76 @@ export const obtenerResumenObjetivo = async (req: AuthenticatedRequest, res: Res
   }
 };
 
+const LIMITE_PRODUCTOS_DEFECTO = 20;
+const LIMITE_PRODUCTOS_MAXIMO = 100;
+/** Quien ya ve costos y márgenes en Analítica puede verlos aquí; el resto ve solo ventas. */
+const PERMISO_VER_COSTOS = "analitica.ver";
+
+/**
+ * Productos más vendidos dentro del rango del objetivo (mismo rango que el resumen: desde el
+ * inicio hasta hoy o el fin, lo que ocurra primero), con cantidad, venta neta, participación,
+ * costo, utilidad y margen reales de Siesa (solo lectura). En un objetivo VENDEDOR solo cuenta lo
+ * facturado por ese vendedor. Costo/utilidad/margen se devuelven únicamente si el usuario tiene
+ * analitica.ver (la misma regla que protege los márgenes en Analítica); sin él salen en null.
+ * Objetivo de otro tenant -> 404. La compañía Siesa sale del tenant autenticado.
+ */
+export const obtenerProductosVendidosObjetivo = async (
+  req: AuthenticatedRequest,
+  res: Response,
+) => {
+  try {
+    const tenantId = req.user!.tenantId;
+    const { id } = req.params;
+    const solicitado = Number(req.query.limite);
+    const limite = Number.isInteger(solicitado)
+      ? Math.min(Math.max(solicitado, 1), LIMITE_PRODUCTOS_MAXIMO)
+      : LIMITE_PRODUCTOS_DEFECTO;
+
+    const objetivo = await req.tenantPrisma!.objetivo.findFirst({
+      where: { id, tenantId, eliminado: false },
+    });
+    if (!objetivo) return res.status(404).json({ message: "Objetivo no encontrado." });
+
+    const siesaCiaId = await resolverCiaSiesa(tenantId);
+    if (!siesaCiaId) {
+      return res.json({
+        disponible: false,
+        motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+      });
+    }
+
+    const { rangoActual } = calcularRangoComparativoAnual(
+      objetivo.fechaInicio,
+      objetivo.fechaFin,
+      new Date(),
+    );
+    const vendedorSiesaRowId = objetivo.nivel === "VENDEDOR" ? objetivo.vendedorSiesaRowId : null;
+    const incluirCostos = req.user!.isSuperadmin || req.user!.permisos.includes(PERMISO_VER_COSTOS);
+
+    const filas = await leerProductosVendidosRangoSiesa(
+      siesaCiaId,
+      rangoActual.desde,
+      rangoActual.hasta,
+      vendedorSiesaRowId,
+    );
+    const { productos, totales } = resumirProductosVendidos(filas, limite, incluirCostos);
+    return res.json({
+      disponible: true,
+      incluyeCostos: incluirCostos,
+      desde: rangoActual.desde,
+      hasta: rangoActual.hasta,
+      productos: await conClasificacionSiesa(siesaCiaId, productos),
+      totales,
+    });
+  } catch (error) {
+    console.error("Error al leer los productos más vendidos del objetivo:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
 /**
  * Desglose por vendedor de un objetivo EMPRESA — calculado en vivo desde
  * Siesa dentro del RANGO EXACTO del objetivo (leerVentasPorVendedorRangoSiesa
@@ -229,38 +302,68 @@ export const obtenerVendedoresObjetivo = async (req: AuthenticatedRequest, res: 
     const metaPorVendedorId = new Map(metasVendedor.map((m) => [m.vendedorSiesaRowId, m]));
     const totalNeto = ventasPorVendedor.reduce((acc, v) => acc + v.neto, 0);
 
-    const filas = ventasPorVendedor
-      .map((v) => {
-        const meta = v.vendedorRowId != null ? metaPorVendedorId.get(v.vendedorRowId) : null;
-        const metaValor = meta?.metaValor != null ? Number(meta.metaValor) : null;
-        // v.neto es la venta del vendedor DENTRO DEL RANGO DEL OBJETIVO
-        // EMPRESA. Si la meta individual del vendedor cubre un rango
-        // distinto (traslape parcial, permitido por diseño — ver
-        // existeTraslape), comparar v.neto contra esa meta mezclaría
-        // períodos incompatibles y daría un % sin sentido. Solo se calcula
-        // cumplimientoIndividualPct cuando el rango de la meta individual
-        // coincide EXACTAMENTE con el del objetivo EMPRESA; en cualquier
-        // otro caso se muestra la meta (metaIndividual) pero no un %
-        // calculado sobre datos que no corresponden a ese mismo rango.
-        const mismoRango =
-          !!meta &&
-          meta.fechaInicio.getTime() === objetivo.fechaInicio.getTime() &&
-          meta.fechaFin.getTime() === objetivo.fechaFin.getTime();
-        return {
-          vendedorRowId: v.vendedorRowId,
-          vendedorNombre: v.vendedorNombre ?? "Sin vendedor",
-          venta: v.neto,
-          pctParticipacion: totalNeto > 0 ? Math.round((v.neto / totalNeto) * 1000) / 10 : null,
-          kilos: kilosPorVendedorId.get(v.vendedorRowId) ?? 0,
-          documentos: v.documentos,
-          metaIndividual: metaValor,
-          cumplimientoIndividualPct:
-            mismoRango && metaValor != null && metaValor > 0
-              ? Math.round((v.neto / metaValor) * 1000) / 10
-              : null,
-        };
-      })
-      .sort((a, b) => b.venta - a.venta);
+    // Una meta individual solo es comparable con la venta del rango del objetivo EMPRESA cuando
+    // cubre EXACTAMENTE el mismo rango (ver nota más abajo); si no, se muestra la meta sin %.
+    const mismoRangoQue = (meta: (typeof metasVendedor)[number] | null | undefined) =>
+      !!meta &&
+      meta.fechaInicio.getTime() === objetivo.fechaInicio.getTime() &&
+      meta.fechaFin.getTime() === objetivo.fechaFin.getTime();
+    const porcentaje = (real: number, meta: number | null) =>
+      meta != null && meta > 0 ? Math.round((real / meta) * 1000) / 10 : null;
+    const construirFila = (
+      vendedorRowId: number | null,
+      vendedorNombre: string,
+      venta: number,
+      kilos: number,
+      documentos: number,
+    ) => {
+      const meta = vendedorRowId != null ? metaPorVendedorId.get(vendedorRowId) : null;
+      const metaValor = meta?.metaValor != null ? Number(meta.metaValor) : null;
+      const metaVolumenKg = meta?.metaVolumenKg != null ? Number(meta.metaVolumenKg) : null;
+      // v.neto es la venta del vendedor DENTRO DEL RANGO DEL OBJETIVO EMPRESA. Si la meta
+      // individual cubre un rango distinto (traslape parcial, permitido por diseño — ver
+      // existeTraslape), comparar contra ella mezclaría períodos incompatibles y daría un % sin
+      // sentido: solo se calcula el cumplimiento cuando ambos rangos coinciden exactamente.
+      const comparable = mismoRangoQue(meta);
+      return {
+        vendedorRowId,
+        vendedorNombre,
+        venta,
+        pctParticipacion: totalNeto > 0 ? Math.round((venta / totalNeto) * 1000) / 10 : null,
+        kilos,
+        documentos,
+        objetivoIndividualId: meta?.id ?? null,
+        metaIndividual: metaValor,
+        cumplimientoIndividualPct: comparable ? porcentaje(venta, metaValor) : null,
+        metaVolumenIndividualKg: metaVolumenKg,
+        cumplimientoVolumenPct: comparable ? porcentaje(kilos, metaVolumenKg) : null,
+      };
+    };
+
+    const filas = ventasPorVendedor.map((v) =>
+      construirFila(
+        v.vendedorRowId,
+        v.vendedorNombre ?? "Sin vendedor",
+        v.neto,
+        kilosPorVendedorId.get(v.vendedorRowId) ?? 0,
+        v.documentos,
+      ),
+    );
+    // Un vendedor con meta individual de este mismo rango pero SIN ventas todavía también debe
+    // aparecer (con 0 de cumplimiento), si no, su meta quedaría invisible.
+    const conVentas = new Set(ventasPorVendedor.map((v) => v.vendedorRowId));
+    for (const meta of metasVendedor) {
+      if (
+        meta.vendedorSiesaRowId != null &&
+        !conVentas.has(meta.vendedorSiesaRowId) &&
+        mismoRangoQue(meta)
+      ) {
+        filas.push(
+          construirFila(meta.vendedorSiesaRowId, meta.vendedorSiesaNombre ?? "Sin nombre", 0, 0, 0),
+        );
+      }
+    }
+    filas.sort((a, b) => b.venta - a.venta);
 
     return res.json({ disponible: true, vendedores: filas });
   } catch (error) {

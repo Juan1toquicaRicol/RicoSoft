@@ -6,6 +6,7 @@ import {
   obtenerObjetivo,
   obtenerResumenObjetivo,
   obtenerVendedoresObjetivo,
+  obtenerProductosVendidosObjetivo,
   listarCatalogoVendedores,
   crearObjetivo,
   actualizarObjetivo,
@@ -22,6 +23,11 @@ router.get("/", requirePermission("objetivos.ver"), listarObjetivos);
 router.get("/:id", requirePermission("objetivos.ver"), obtenerObjetivo);
 router.get("/:id/resumen", requirePermission("objetivos.ver"), obtenerResumenObjetivo);
 router.get("/:id/vendedores", requirePermission("objetivos.ver"), obtenerVendedoresObjetivo);
+router.get(
+  "/:id/productos-vendidos",
+  requirePermission("objetivos.ver"),
+  obtenerProductosVendidosObjetivo,
+);
 router.post("/", requirePermission("objetivos.crear"), crearObjetivo);
 router.patch("/:id", requirePermission("objetivos.editar"), actualizarObjetivo);
 router.delete("/:id", requirePermission("objetivos.eliminar"), eliminarObjetivo);

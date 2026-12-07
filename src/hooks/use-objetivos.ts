@@ -187,8 +187,13 @@ export interface VendedorAporteObjetivo {
   pctParticipacion: number | null;
   kilos: number;
   documentos: number;
+  /** Id del objetivo VENDEDOR con la meta individual (para editarla); null si no tiene. */
+  objetivoIndividualId: string | null;
   metaIndividual: number | null;
+  /** Solo se calcula si la meta cubre exactamente el mismo período del objetivo de empresa. */
   cumplimientoIndividualPct: number | null;
+  metaVolumenIndividualKg: number | null;
+  cumplimientoVolumenPct: number | null;
 }
 
 export function useVendedoresObjetivo(id: string | null) {
@@ -247,4 +252,66 @@ export function useCatalogoVendedores() {
   }, [refresh]);
 
   return { vendedores, loading, error, refresh };
+}
+
+export interface ProductoVendidoObjetivo {
+  itemRowId: number;
+  referencia: string | null;
+  descripcion: string | null;
+  unidadMedida: string | null;
+  linea: string | null;
+  sublinea: string | null;
+  cantidad: number;
+  /** Venta neta (sin IVA). */
+  neto: number;
+  participacionPct: number | null;
+  documentos: number;
+  clientes: number;
+  /** null cuando el usuario no puede ver costos (sin analitica.ver). */
+  costo: number | null;
+  utilidad: number | null;
+  margenPct: number | null;
+}
+
+export interface ProductosVendidosObjetivo {
+  disponible: boolean;
+  motivo?: string;
+  incluyeCostos?: boolean;
+  desde?: string;
+  hasta?: string;
+  productos?: ProductoVendidoObjetivo[];
+  totales?: {
+    productos: number;
+    cantidadProductosMostrados: number;
+    neto: number;
+    costo: number | null;
+    utilidad: number | null;
+    margenPct: number | null;
+  };
+}
+
+/** Productos más vendidos dentro del rango del objetivo, con costo, utilidad y margen (Siesa). */
+export function useProductosVendidosObjetivo(id: string | null, limite: number) {
+  const [datos, setDatos] = useState<ProductosVendidosObjetivo>({ disponible: false });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError("");
+    try {
+      setDatos(await fetchAuth(`/objetivos/${id}/productos-vendidos?limite=${limite}`));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error cargando los productos más vendidos.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id, limite]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { datos, loading, error, refresh };
 }

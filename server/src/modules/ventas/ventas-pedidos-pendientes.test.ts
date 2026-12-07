@@ -4,11 +4,17 @@ import request from "supertest";
 
 const m = vi.hoisted(() => ({
   tenantFind: vi.fn(),
+  pedidosLocales: vi.fn(),
   pendientes: vi.fn(),
   resumenMes: vi.fn(),
 }));
 
-vi.mock("../../config/prisma", () => ({ prisma: { tenant: { findUnique: m.tenantFind } } }));
+vi.mock("../../config/prisma", () => ({
+  prisma: {
+    tenant: { findUnique: m.tenantFind },
+    pedidoComercial: { findMany: m.pedidosLocales },
+  },
+}));
 vi.mock("../integraciones-siesa/siesa-pedidos.service", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../integraciones-siesa/siesa-pedidos.service")>();
@@ -52,6 +58,7 @@ const RUTA = "/api/ventas/pedidos-pendientes-facturar";
 beforeEach(() => {
   vi.clearAllMocks();
   m.tenantFind.mockResolvedValue({ siesaCiaId: 1 });
+  m.pedidosLocales.mockResolvedValue([]);
   m.pendientes.mockResolvedValue([
     {
       pedidoRowId: 128064,
@@ -88,7 +95,7 @@ describe("GET /ventas/pedidos-pendientes-facturar", () => {
       .set("x-test-user", usuario(["ventas.ver"]));
     expect(res.status).toBe(200);
     expect(m.tenantFind).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "t1" } }));
-    expect(m.pendientes).toHaveBeenCalledWith(1);
+    expect(m.pendientes).toHaveBeenCalledWith(1, undefined, { desde: undefined, hasta: undefined });
     expect(m.resumenMes.mock.calls[0][0]).toBe(1);
     expect(res.body).toMatchObject({
       disponible: true,
@@ -114,5 +121,49 @@ describe("GET /ventas/pedidos-pendientes-facturar", () => {
       .set("x-test-user", usuario(["ventas.ver"]));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ disponible: false });
+  });
+
+  it("aplica el rango de fechas pedido (YYYY-MM-DD)", async () => {
+    const res = await request(app)
+      .get(`${RUTA}?desde=2026-12-01&hasta=2026-12-05`)
+      .set("x-test-user", usuario(["ventas.ver"]));
+    expect(res.status).toBe(200);
+    const rango = m.pendientes.mock.calls[0][2];
+    expect(rango.desde.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect(rango.hasta.toISOString().slice(0, 10)).toBe("2026-12-05");
+  });
+
+  it("rango invertido o fecha inválida -> 400 sin consultar Siesa", async () => {
+    const invertido = await request(app)
+      .get(`${RUTA}?desde=2026-12-05&hasta=2026-12-01`)
+      .set("x-test-user", usuario(["ventas.ver"]));
+    const invalida = await request(app)
+      .get(`${RUTA}?desde=no-es-fecha`)
+      .set("x-test-user", usuario(["ventas.ver"]));
+    expect(invertido.status).toBe(400);
+    expect(invalida.status).toBe(400);
+    expect(m.pendientes).not.toHaveBeenCalled();
+  });
+
+  it("enlaza cada pedido con su equivalente en RicoSoft solo dentro del tenant", async () => {
+    m.pedidosLocales.mockResolvedValue([{ id: "uuid-1", erpRowId: 128064 }]);
+    const res = await request(app)
+      .get(RUTA)
+      .set("x-test-user", usuario(["ventas.ver"]));
+    expect(m.pedidosLocales).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { tenantId: "t1", erpRowId: { in: [128064] } } }),
+    );
+    expect(res.body.pedidos[0].pedidoComercialId).toBe("uuid-1");
+  });
+
+  it("si no puede enlazar, la lista sale igual con pedidoComercialId null", async () => {
+    m.pedidosLocales.mockRejectedValue(new Error("db"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await request(app)
+      .get(RUTA)
+      .set("x-test-user", usuario(["ventas.ver"]));
+    spy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(res.body.pedidos[0].pedidoComercialId).toBeNull();
   });
 });
