@@ -16,13 +16,21 @@ import { categoriaDeNotificacion } from "../../lib/notificaciones-catalogo";
  * el Tenant A — fuga de información entre tenants. Regresión cubierta por
  * notificaciones.tenant-isolation.integration.test.ts.
  *
- * Devuelve las más recientes primero junto con el conteo de no leídas, para
- * pintar la campana sin una segunda petición.
+ * Toda mutación por id es UN SOLO updateMany/deleteMany por
+ * { id, usuarioId, tenantId }: no existe ventana entre "verificar" y
+ * "mutar" y no se puede tocar la notificación de otra persona (IDOR).
+ * count = 0 -> 404 (mismo mensaje para inexistente/ajena).
+ *
+ * Archivar saca la notificación de la campana y del contador sin borrarla;
+ * eliminar la borra de verdad (solo la propia).
  */
+
+/** Conteo/lista de la campana: lo archivado no cuenta ni se muestra. */
 export const listarNotificaciones = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const usuarioId = req.user!.id;
     const tenantId = req.user!.tenantId;
+    const archivadas = req.query.archivadas === "true";
     const limite = Math.min(
       50,
       Math.max(1, Number.parseInt(String(req.query.limite ?? "20"), 10) || 20),
@@ -30,11 +38,11 @@ export const listarNotificaciones = async (req: AuthenticatedRequest, res: Respo
 
     const [data, noLeidas] = await Promise.all([
       prisma.notificacion.findMany({
-        where: { usuarioId, tenantId },
+        where: { usuarioId, tenantId, archivada: archivadas },
         orderBy: { createdAt: "desc" },
         take: limite,
       }),
-      prisma.notificacion.count({ where: { usuarioId, tenantId, leida: false } }),
+      prisma.notificacion.count({ where: { usuarioId, tenantId, leida: false, archivada: false } }),
     ]);
 
     return res.json({
@@ -47,13 +55,16 @@ export const listarNotificaciones = async (req: AuthenticatedRequest, res: Respo
   }
 };
 
-/** Solo el conteo de no leídas, para refrescar el badge de la campana con
- * una petición liviana (sin traer las 20 notificaciones completas).
- * Aislado por tenantId igual que listarNotificaciones — ver comentario ahí. */
+/** Solo el conteo de no leídas (sin archivadas), para refrescar el badge. */
 export const contarNoLeidas = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const noLeidas = await prisma.notificacion.count({
-      where: { usuarioId: req.user!.id, tenantId: req.user!.tenantId, leida: false },
+      where: {
+        usuarioId: req.user!.id,
+        tenantId: req.user!.tenantId,
+        leida: false,
+        archivada: false,
+      },
     });
     return res.json({ noLeidas });
   } catch (error) {
@@ -62,28 +73,54 @@ export const contarNoLeidas = async (req: AuthenticatedRequest, res: Response) =
   }
 };
 
-export const marcarLeida = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const { id } = req.params;
-    const usuarioId = req.user!.id;
-    const tenantId = req.user!.tenantId;
+function actualizarPropia(datos: { leida?: boolean; archivada?: boolean }, mensajeError: string) {
+  return async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { count } = await prisma.notificacion.updateMany({
+        where: { id: req.params.id, usuarioId: req.user!.id, tenantId: req.user!.tenantId },
+        data: datos,
+      });
+      if (count === 0) {
+        return res.status(404).json({ message: "Notificación no encontrada." });
+      }
+      return res.status(204).send();
+    } catch (error) {
+      console.error(mensajeError, error);
+      return res.status(500).json({ message: "Error al actualizar la notificación." });
+    }
+  };
+}
 
-    // ATÓMICO: la propiedad se comprueba en el MISMO UPDATE (id + usuarioId +
-    // tenantId), sin lectura previa ni update por { id } — no existe ventana
-    // entre "verificar" y "mutar" y no es posible marcar la notificación de otra
-    // persona (IDOR) ni una propia de otro tenant. count = 0 -> 404 (mismo
-    // mensaje para inexistente/ajena, sin revelar que existe).
-    const { count } = await prisma.notificacion.updateMany({
-      where: { id, usuarioId, tenantId },
-      data: { leida: true },
+export const marcarLeida = actualizarPropia(
+  { leida: true },
+  "Error al marcar notificación como leída:",
+);
+export const marcarNoLeida = actualizarPropia(
+  { leida: false },
+  "Error al marcar notificación como no leída:",
+);
+export const archivarNotificacion = actualizarPropia(
+  // Archivar también la marca leída: una archivada nunca debe quedar "pendiente".
+  { archivada: true, leida: true },
+  "Error al archivar notificación:",
+);
+export const desarchivarNotificacion = actualizarPropia(
+  { archivada: false },
+  "Error al desarchivar notificación:",
+);
+
+export const eliminarNotificacion = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { count } = await prisma.notificacion.deleteMany({
+      where: { id: req.params.id, usuarioId: req.user!.id, tenantId: req.user!.tenantId },
     });
     if (count === 0) {
       return res.status(404).json({ message: "Notificación no encontrada." });
     }
     return res.status(204).send();
   } catch (error) {
-    console.error("Error al marcar notificación como leída:", error);
-    return res.status(500).json({ message: "Error al actualizar la notificación." });
+    console.error("Error al eliminar notificación:", error);
+    return res.status(500).json({ message: "Error al eliminar la notificación." });
   }
 };
 

@@ -87,6 +87,7 @@ const MODELOS_TENANT_SCOPED = new Set([
   "ClasificacionFuncionalItem",
   "ItemClasificacionAsignada",
   "InboxItem",
+  "InboxItemUsuario",
   "Objetivo",
   "PerfilFuncional",
   "UsuarioPerfilFuncional",

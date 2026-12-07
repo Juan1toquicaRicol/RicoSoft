@@ -1,9 +1,10 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { fetchAuth } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
 
-export type CarpetaBandeja = "pendientes" | "en_proceso" | "resueltas";
+export type CarpetaBandeja = "pendientes" | "en_proceso" | "resueltas" | "archivadas";
 
 export interface ItemBandejaApi {
   id: string;
@@ -16,6 +17,8 @@ export interface ItemBandejaApi {
   enlace: string | null;
   createdAt: string;
   dueAt: string | null;
+  /** Estado personal del usuario (no compartido). */
+  leido: boolean;
 }
 
 interface RespuestaBandeja {
@@ -67,11 +70,35 @@ export function useBandeja(carpeta: CarpetaBandeja, categoria?: string) {
 
   const tomarItem = useCallback((id: string) => tomar.mutateAsync(id), [tomar]);
 
+  // Estado personal: leído/archivado/eliminado solo afecta a este usuario.
+  const personal = useMutation({
+    mutationFn: ({ id, ruta, metodo }: { id: string; ruta: string; metodo: "PATCH" | "DELETE" }) =>
+      fetchAuth(`/bandeja/${id}${ruta}`, { method: metodo }),
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "No se pudo completar la acción."),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["bandeja"] }),
+  });
+  const marcarLeido = (id: string) =>
+    personal.mutateAsync({ id, ruta: "/leido", metodo: "PATCH" }).catch(() => undefined);
+  const marcarNoLeido = (id: string) =>
+    personal.mutateAsync({ id, ruta: "/no-leido", metodo: "PATCH" }).catch(() => undefined);
+  const archivar = (id: string) =>
+    personal.mutateAsync({ id, ruta: "/archivar", metodo: "PATCH" }).catch(() => undefined);
+  const desarchivar = (id: string) =>
+    personal.mutateAsync({ id, ruta: "/desarchivar", metodo: "PATCH" }).catch(() => undefined);
+  const eliminar = (id: string) =>
+    personal.mutateAsync({ id, ruta: "", metodo: "DELETE" }).catch(() => undefined);
+
   return {
     items: query.data?.data ?? [],
     conteos: query.data?.conteos ?? { pendientes: 0, enProceso: 0 },
     loading: query.isLoading,
     error: query.isError,
     tomarItem,
+    marcarLeido,
+    marcarNoLeido,
+    archivar,
+    desarchivar,
+    eliminar,
   };
 }

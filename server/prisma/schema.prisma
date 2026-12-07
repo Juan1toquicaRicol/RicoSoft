@@ -79,6 +79,7 @@ model Tenant {
   permisosCatalogo               Permiso[]
   sincronizacionesSiesa          SincronizacionSiesaLog[]
   inboxItems                     InboxItem[]
+  inboxItemsUsuario              InboxItemUsuario[]
   objetivos                      Objetivo[]
   fuentesBiometricas             FuenteBiometrica[]
   empleadosBiometricos           EmpleadoBiometrico[]
@@ -155,6 +156,7 @@ model User {
   sincronizacionesSiesaIniciadas   SincronizacionSiesaLog[]
   inboxItemsAsignados              InboxItem[]                @relation("InboxItemAsignado")
   inboxItemsResueltos              InboxItem[]                @relation("InboxItemResueltoPor")
+  inboxItemsEstado                 InboxItemUsuario[]
   excepcionesImportacionResueltas  ImportacionExcepcion[]     @relation("ImportacionExcepcionResueltoPor")
   perfilesFuncionales              UsuarioPerfilFuncional[]
   analisisGuardados                AnalisisGuardado[]
@@ -337,6 +339,9 @@ model Notificacion {
   entidadTipo String?  @db.VarChar(50)
   entidadId   String?  @db.VarChar(100)
   leida       Boolean  @default(false)
+  /// Archivada por el usuario: sale de la campana y del contador, pero se conserva
+  /// (y mantiene la clave de dedupe, a diferencia de eliminarla).
+  archivada   Boolean  @default(false)
   createdAt   DateTime @default(now())
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onUpdate: NoAction)
   usuario     User     @relation("NotificacionDestinatario", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -3192,6 +3197,7 @@ model InboxItem {
   tenant            Tenant @relation(fields: [tenantId], references: [id], onUpdate: NoAction)
   asignadoUsuario   User?  @relation("InboxItemAsignado", fields: [asignadoUsuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   resolvedByUsuario User?  @relation("InboxItemResueltoPor", fields: [resolvedByUsuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estadosUsuario    InboxItemUsuario[]
 
   // Idempotencia real a nivel de BD: el mismo evento (mismo origen+tipo)
   // nunca crea una segunda fila — lib/inbox.ts hace upsert contra esta clave.
@@ -3199,6 +3205,29 @@ model InboxItem {
   @@index([tenantId, asignadoUsuarioId, status])
   @@index([tenantId, asignadoPermiso, status])
   @@index([tenantId, status, prioridad])
+}
+
+/// Estado PERSONAL de un InboxItem para un usuario (leído / archivado /
+/// eliminado). Un InboxItem de cola (asignadoPermiso) es compartido: archivarlo
+/// o eliminarlo NUNCA debe afectar a los demás ni al trabajo real, así que cada
+/// usuario guarda aquí su propia vista. "Eliminado" = oculto para ese usuario;
+/// el ítem sigue existiendo y se resuelve desde el módulo origen.
+model InboxItemUsuario {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  tenantId  String   @db.UniqueIdentifier
+  usuarioId String   @db.UniqueIdentifier
+  itemId    String   @db.UniqueIdentifier
+  leido     Boolean  @default(false)
+  archivado Boolean  @default(false)
+  eliminado Boolean  @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+
+  tenant  Tenant    @relation(fields: [tenantId], references: [id], onUpdate: NoAction)
+  usuario User      @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  item    InboxItem @relation(fields: [itemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([usuarioId, itemId])
+  @@index([tenantId, usuarioId])
 }
 
 /// Proforma comercial (módulo Ventas) — reemplaza el llenado manual del

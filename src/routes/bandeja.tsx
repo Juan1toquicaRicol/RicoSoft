@@ -1,5 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Clock, Inbox, PlayCircle } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  MailOpen,
+  PlayCircle,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -24,6 +34,7 @@ const carpetas: { key: CarpetaBandeja; label: string; icon: typeof Inbox }[] = [
   { key: "pendientes", label: "Pendientes", icon: Inbox },
   { key: "en_proceso", label: "En proceso", icon: PlayCircle },
   { key: "resueltas", label: "Resueltas (30 días)", icon: CheckCircle2 },
+  { key: "archivadas", label: "Archivadas", icon: Archive },
 ];
 
 const categorias = [
@@ -47,13 +58,47 @@ function fechaCorta(iso: string): string {
   return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
 }
 
+function Accion({
+  titulo,
+  onClick,
+  children,
+}: {
+  titulo: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={titulo}
+      aria-label={titulo}
+      onClick={onClick}
+      className="rounded p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+    >
+      {children}
+    </button>
+  );
+}
+
 function Bandeja() {
   const navigate = useNavigate();
   const [carpeta, setCarpeta] = useState<CarpetaBandeja>("pendientes");
   const [categoria, setCategoria] = useState("");
-  const { items, conteos, loading, error, tomarItem } = useBandeja(carpeta, categoria || undefined);
+  const {
+    items,
+    conteos,
+    loading,
+    error,
+    tomarItem,
+    marcarLeido,
+    marcarNoLeido,
+    archivar,
+    desarchivar,
+    eliminar,
+  } = useBandeja(carpeta, categoria || undefined);
 
   const abrir = (item: ItemBandejaApi) => {
+    if (!item.leido) marcarLeido(item.id);
     if (item.enlace) navigate({ to: item.enlace });
   };
 
@@ -117,7 +162,17 @@ function Bandeja() {
                   disabled={!item.enlace}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <p className="truncate text-sm font-bold text-slate-900">{item.titulo}</p>
+                    {!item.leido && (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700" />
+                    )}
+                    <p
+                      className={cn(
+                        "truncate text-sm text-slate-900",
+                        item.leido ? "font-semibold" : "font-bold",
+                      )}
+                    >
+                      {item.titulo}
+                    </p>
                     <span
                       className={cn(
                         "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold",
@@ -136,11 +191,34 @@ function Bandeja() {
                     {item.dueAt && ` · vence ${fechaCorta(item.dueAt)}`}
                   </p>
                 </button>
-                {item.status === "PENDIENTE" && (
+                {item.status === "PENDIENTE" && carpeta !== "archivadas" && (
                   <Button size="sm" variant="outline" onClick={() => tomarItem(item.id)}>
                     Tomar
                   </Button>
                 )}
+                <div className="flex shrink-0 gap-0.5">
+                  {item.leido ? (
+                    <Accion titulo="Marcar como no leído" onClick={() => marcarNoLeido(item.id)}>
+                      <MailOpen className="h-4 w-4" />
+                    </Accion>
+                  ) : (
+                    <Accion titulo="Marcar como leído" onClick={() => marcarLeido(item.id)}>
+                      <CheckCheck className="h-4 w-4" />
+                    </Accion>
+                  )}
+                  {carpeta === "archivadas" ? (
+                    <Accion titulo="Desarchivar" onClick={() => desarchivar(item.id)}>
+                      <ArchiveRestore className="h-4 w-4" />
+                    </Accion>
+                  ) : (
+                    <Accion titulo="Archivar" onClick={() => archivar(item.id)}>
+                      <Archive className="h-4 w-4" />
+                    </Accion>
+                  )}
+                  <Accion titulo="Eliminar de mi bandeja" onClick={() => eliminar(item.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Accion>
+                </div>
               </div>
             ))}
             {items.length === 0 && (
