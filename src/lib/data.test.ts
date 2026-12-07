@@ -18,3 +18,19 @@ describe("formatCantidadKgTon", () => {
     expect(formatCantidadKgTon(5000, null)).toBe("5.000");
   });
 });
+
+import { formatCantidadPeso } from "./data";
+
+describe("formatCantidadPeso", () => {
+  it("KG: kilos bajo 1.000 y toneladas con hasta 2 decimales desde 1.000", () => {
+    expect(formatCantidadPeso(850, "KG")).toBe("850 kg");
+    expect(formatCantidadPeso(999.5, "kg")).toBe("999,5 kg");
+    expect(formatCantidadPeso(1000, "KG")).toBe("1 t");
+    expect(formatCantidadPeso(1050, "KG")).toBe("1,05 t");
+    expect(formatCantidadPeso(37400, "KG")).toBe("37,4 t");
+  });
+  it("otras unidades completas y sin unidad solo el número", () => {
+    expect(formatCantidadPeso(1250, "UN")).toBe("1.250 UN");
+    expect(formatCantidadPeso(12, null)).toBe("12");
+  });
+});

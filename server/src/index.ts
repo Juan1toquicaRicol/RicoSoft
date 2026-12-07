@@ -5,6 +5,8 @@ import { prisma } from "./config/prisma";
 import { cerrarSiesaPool } from "./config/siesa";
 import { recuperarSincronizacionesBiometricoInterrumpidas } from "./jobs/crosschex-recovery";
 import { iniciarSchedulerCrossChex } from "./jobs/crosschex-sync.job";
+import { iniciarSchedulerDespachosSync } from "./jobs/despachos-sync.job";
+import { iniciarSchedulerCobranzaSnapshot } from "./jobs/cobranza-snapshot.job";
 import { iniciarSchedulerServiciosRenovacion } from "./jobs/servicios-renovacion.job";
 import { iniciarSchedulerTrackingEmbarques } from "./modules/importaciones/embarques-tracking.job";
 import { validarJwtSecret } from "./lib/jwt-config";
@@ -149,6 +151,8 @@ Promise.all([
   // ocurre en el siguiente tick del cron, no hay ejecución duplicada.
   iniciarSchedulerCrossChex();
   iniciarSchedulerServiciosRenovacion();
+  iniciarSchedulerDespachosSync();
+  iniciarSchedulerCobranzaSnapshot();
   const actualizarBandeja = () =>
     actualizarProgramacionBandeja().catch(() =>
       console.error("No se pudo cargar la programación de la Bandeja."),

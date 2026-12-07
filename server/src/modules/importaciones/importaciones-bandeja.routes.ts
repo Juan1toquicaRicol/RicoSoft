@@ -1,5 +1,6 @@
 import { operacionBandeja } from "./bandeja-operacion";
 import { Router } from "express";
+import { exigirParametrosGuid } from "../../lib/params-guid";
 import { authenticateJWT, requirePermission } from "../../middleware/auth.middleware";
 import { validarBody } from "../../middleware/validate.middleware";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
@@ -26,6 +27,18 @@ import {
  * tamaño/organización.
  */
 const router = Router();
+
+// Todos los ids de ruta son GUID: uno malformado responde 400, no 500.
+exigirParametrosGuid(router, [
+  "id",
+  "adjuntoId",
+  "contenedorId",
+  "documentoId",
+  "excepcionId",
+  "itemId",
+  "proveedorId",
+  "requisitoId",
+]);
 
 router.use(authenticateJWT);
 router.use("/operacion", operacionBandeja);

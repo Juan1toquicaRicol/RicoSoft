@@ -43,13 +43,14 @@ export interface RemisionDespacho {
   lineas: LineaRemisionDespacho[];
 }
 
-export type EstadoDespacho = "Sin remisionar" | "Parcialmente remisionado" | "Remisionado completo";
+export type EstadoRemisionadoPedido =
+  "Sin remisionar" | "Parcialmente remisionado" | "Remisionado completo";
 
 export interface ResumenDespacho {
   cantidadPedida: number;
   cantidadRemisionada: number;
   cantidadPendiente: number;
-  estado: EstadoDespacho;
+  estado: EstadoRemisionadoPedido;
 }
 
 export interface DespachoPedidoDto {
@@ -100,7 +101,7 @@ export function resumirDespacho(
 ): ResumenDespacho {
   const cantidadPedida = lineas.reduce((acc, l) => acc + l.cantidad, 0);
   const cantidadRemisionada = lineas.reduce((acc, l) => acc + l.cantidadRemisionada, 0);
-  const estado: EstadoDespacho =
+  const estado: EstadoRemisionadoPedido =
     cantidadRemisionada <= 0
       ? "Sin remisionar"
       : cantidadPedida > 0 && cantidadRemisionada >= cantidadPedida

@@ -14,6 +14,7 @@ import solicitudesRoutes from "./modules/solicitudes/solicitudes.routes";
 import serviciosRoutes from "./modules/servicios/servicios.routes";
 import reglasRoutes from "./modules/reglas/reglas.routes";
 import creditosRoutes from "./modules/creditos/creditos.routes";
+import cobranzaRoutes from "./modules/cobranza/cobranza.routes";
 import conciliacionCarteraRoutes from "./modules/conciliacion-cartera/conciliacion-cartera.routes";
 import gestionHumanaRoutes from "./modules/gestion-humana/gestion-humana.routes";
 import { respuestaErrorSiesa } from "./lib/siesa-errores";
@@ -108,6 +109,7 @@ export function createApp() {
   app.use("/api/servicios", serviciosRoutes);
   app.use("/api/reglas", reglasRoutes);
   app.use("/api/creditos", creditosRoutes);
+  app.use("/api/cobranza", cobranzaRoutes);
   // Copia de trabajo de la cartera + conciliación bancaria (router propio:
   // no comparte rutas con /api/creditos).
   app.use("/api/conciliacion-cartera", conciliacionCarteraRoutes);

@@ -5,6 +5,7 @@ import {
   vinculoItemSiesaSchema,
 } from "./importaciones-disponibilidad";
 import { Router } from "express";
+import { exigirParametrosGuid } from "../../lib/params-guid";
 import {
   authenticateJWT,
   requireAnyPermission,
@@ -101,6 +102,18 @@ import {
 } from "./importaciones-requisitos-proveedor.schemas";
 
 const router = Router();
+
+// Todos los ids de ruta son GUID: uno malformado responde 400, no 500.
+exigirParametrosGuid(router, [
+  "id",
+  "adjuntoId",
+  "contenedorId",
+  "documentoId",
+  "excepcionId",
+  "itemId",
+  "proveedorId",
+  "requisitoId",
+]);
 
 router.use(authenticateJWT);
 router.use(attachTenantPrisma);

@@ -48,6 +48,7 @@ import { Route as ConfiguracionReglasDestinatariosRouteImport } from './routes/c
 import { Route as ConfiguracionResumenRouteImport } from './routes/configuracion.resumen'
 import { Route as ConfiguracionRolesRouteImport } from './routes/configuracion.roles'
 import { Route as ConfiguracionUsuariosRouteImport } from './routes/configuracion.usuarios'
+import { Route as DespachosIndexRouteImport } from './routes/despachos.index'
 import { Route as DespachosIdRouteImport } from './routes/despachos.$id'
 import { Route as FacturasIndexRouteImport } from './routes/facturas.index'
 import { Route as FacturasIdRouteImport } from './routes/facturas.$id'
@@ -271,6 +272,11 @@ const ConfiguracionUsuariosRoute = ConfiguracionUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => ConfiguracionRoute,
 } as any)
+const DespachosIndexRoute = DespachosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DespachosRoute,
+} as any)
 const DespachosIdRoute = DespachosIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/solicitudes-compra/$id': typeof SolicitudesCompraIdRoute
   '/toma-fisica/$id': typeof TomaFisicaIdRoute
   '/configuracion/': typeof ConfiguracionIndexRoute
+  '/despachos/': typeof DespachosIndexRoute
   '/facturas/': typeof FacturasIndexRoute
   '/importaciones/': typeof ImportacionesIndexRoute
   '/servicios/': typeof ServiciosIndexRoute
@@ -441,7 +448,6 @@ export interface FileRoutesByTo {
   '/analitica': typeof AnaliticaRoute
   '/bandeja': typeof BandejaRoute
   '/creditos': typeof CreditosRoute
-  '/despachos': typeof DespachosRouteWithChildren
   '/gerencial': typeof GerencialRoute
   '/gestion-humana': typeof GestionHumanaRoute
   '/historia-compras': typeof HistoriaComprasRoute
@@ -485,6 +491,7 @@ export interface FileRoutesByTo {
   '/solicitudes-compra/$id': typeof SolicitudesCompraIdRoute
   '/toma-fisica/$id': typeof TomaFisicaIdRoute
   '/configuracion': typeof ConfiguracionIndexRoute
+  '/despachos': typeof DespachosIndexRoute
   '/facturas': typeof FacturasIndexRoute
   '/importaciones': typeof ImportacionesIndexRoute
   '/servicios': typeof ServiciosIndexRoute
@@ -547,6 +554,7 @@ export interface FileRoutesById {
   '/solicitudes-compra/$id': typeof SolicitudesCompraIdRoute
   '/toma-fisica/$id': typeof TomaFisicaIdRoute
   '/configuracion/': typeof ConfiguracionIndexRoute
+  '/despachos/': typeof DespachosIndexRoute
   '/facturas/': typeof FacturasIndexRoute
   '/importaciones/': typeof ImportacionesIndexRoute
   '/servicios/': typeof ServiciosIndexRoute
@@ -610,6 +618,7 @@ export interface FileRouteTypes {
     | '/solicitudes-compra/$id'
     | '/toma-fisica/$id'
     | '/configuracion/'
+    | '/despachos/'
     | '/facturas/'
     | '/importaciones/'
     | '/servicios/'
@@ -626,7 +635,6 @@ export interface FileRouteTypes {
     | '/analitica'
     | '/bandeja'
     | '/creditos'
-    | '/despachos'
     | '/gerencial'
     | '/gestion-humana'
     | '/historia-compras'
@@ -670,6 +678,7 @@ export interface FileRouteTypes {
     | '/solicitudes-compra/$id'
     | '/toma-fisica/$id'
     | '/configuracion'
+    | '/despachos'
     | '/facturas'
     | '/importaciones'
     | '/servicios'
@@ -731,6 +740,7 @@ export interface FileRouteTypes {
     | '/solicitudes-compra/$id'
     | '/toma-fisica/$id'
     | '/configuracion/'
+    | '/despachos/'
     | '/facturas/'
     | '/importaciones/'
     | '/servicios/'
@@ -1060,6 +1070,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfiguracionUsuariosRouteImport
       parentRoute: typeof ConfiguracionRoute
     }
+    '/despachos/': {
+      id: '/despachos/'
+      path: '/'
+      fullPath: '/despachos/'
+      preLoaderRoute: typeof DespachosIndexRouteImport
+      parentRoute: typeof DespachosRoute
+    }
     '/despachos/$id': {
       id: '/despachos/$id'
       path: '/$id'
@@ -1249,10 +1266,12 @@ const ConfiguracionRouteWithChildren = ConfiguracionRoute._addFileChildren(
 
 interface DespachosRouteChildren {
   DespachosIdRoute: typeof DespachosIdRoute
+  DespachosIndexRoute: typeof DespachosIndexRoute
 }
 
 const DespachosRouteChildren: DespachosRouteChildren = {
   DespachosIdRoute: DespachosIdRoute,
+  DespachosIndexRoute: DespachosIndexRoute,
 }
 
 const DespachosRouteWithChildren = DespachosRoute._addFileChildren(

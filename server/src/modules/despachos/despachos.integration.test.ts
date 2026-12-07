@@ -186,7 +186,11 @@ describe.skipIf(!RUN)("Despachos — multi-tenant real", () => {
   });
 
   it("exige los campos requeridos por la transición (CARGANDO sin vehículo/conductor se rechaza)", async () => {
-    // Avanza hasta PENDIENTE_CARGUE primero.
+    // Avanza hasta PENDIENTE_CARGUE primero (PREPARADO exige lo preparado de cada línea).
+    await prisma.despachoLinea.updateMany({
+      where: { despachoId: despachoAId },
+      data: { cantidadPreparada: 100 },
+    });
     await request(app)
       .patch(`/api/despachos/${despachoAId}/estado`)
       .set("Authorization", `Bearer ${tokenAdminA}`)
@@ -294,6 +298,10 @@ describe.skipIf(!RUN)("Despachos — multi-tenant real", () => {
       return res;
     };
 
+    await prisma.despachoLinea.updateMany({
+      where: { despachoId: despachoBId },
+      data: { cantidadPreparada: 50 },
+    });
     await avanzar("PREPARADO");
     await avanzar("PENDIENTE_CARGUE");
     await avanzar("CARGANDO", { vehiculoPlaca: "XYZ789", conductorNombre: "María Gómez" });
@@ -325,5 +333,188 @@ describe.skipIf(!RUN)("Despachos — multi-tenant real", () => {
       .send({ estado: "ENTREGADO", recibidoPor: "Recepcionista" });
     expect(conCantidad.status).toBe(200);
     expect(conCantidad.body.estado).toBe("ENTREGADO");
+  });
+
+  describe("Fase 1: controles de línea, encabezado y pedido", () => {
+    const crearDespachoPrueba = async (tenantId: string, doc: number, estado = "RECIBIDO") => {
+      const responsable = await prisma.user.findFirstOrThrow({ where: { tenantId } });
+      return prisma.despacho.create({
+        data: {
+          tenantId,
+          siesaDocRowId: doc,
+          clienteNombre: "Cliente fase 1",
+          valorPedido: 10,
+          estado,
+          responsableId: responsable.id,
+          responsable: responsable.nombre,
+          lineas: { create: [{ itemRowId: 7, descripcion: "P", cantidadSolicitada: 10 }] },
+        },
+        include: { lineas: true },
+      });
+    };
+    const patchLinea = (token: string, d: string, l: string, body: object) =>
+      request(app)
+        .patch(`/api/despachos/${d}/lineas/${l}`)
+        .set("Authorization", `Bearer ${token}`)
+        .send(body);
+
+    it("nunca se prepara/entrega más de lo solicitado, pero sí menos", async () => {
+      const d = await crearDespachoPrueba(tenantAId, 910001);
+      const l = d.lineas[0].id;
+      const demasiado = await patchLinea(tokenAdminA, d.id, l, { cantidadPreparada: 11 });
+      expect(demasiado.status).toBe(400);
+      const menos = await patchLinea(tokenAdminA, d.id, l, { cantidadPreparada: 6 });
+      expect(menos.status).toBe(200);
+      const auditoria = await prisma.auditoria.count({
+        where: { entidadId: d.id, accion: "LINEA_ACTUALIZADA" },
+      });
+      expect(auditoria).toBe(1);
+    });
+
+    it("un despacho CANCELADO no admite cambios; uno ENTREGADO exige motivo y deja LINEA_CORREGIDA", async () => {
+      const cancelado = await crearDespachoPrueba(tenantAId, 910002, "CANCELADO");
+      const r1 = await patchLinea(tokenAdminA, cancelado.id, cancelado.lineas[0].id, {
+        cantidadPreparada: 1,
+      });
+      expect(r1.status).toBe(409);
+      const r1b = await request(app)
+        .patch(`/api/despachos/${cancelado.id}`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ direccionEntrega: "x" });
+      expect(r1b.status).toBe(409);
+
+      const entregado = await crearDespachoPrueba(tenantAId, 910003, "ENTREGADO");
+      const l = entregado.lineas[0].id;
+      const sinMotivo = await patchLinea(tokenAdminA, entregado.id, l, { cantidadEntregada: 8 });
+      expect(sinMotivo.status).toBe(400);
+      const conMotivo = await patchLinea(tokenAdminA, entregado.id, l, {
+        cantidadEntregada: 8,
+        motivo: "Conteo en destino",
+      });
+      expect(conMotivo.status).toBe(200);
+      expect(
+        await prisma.auditoria.count({
+          where: { entidadId: entregado.id, accion: "LINEA_CORREGIDA" },
+        }),
+      ).toBe(1);
+    });
+
+    it("PREPARADO exige lo preparado de cada línea; con faltantes se permite y queda en la auditoría", async () => {
+      const d = await crearDespachoPrueba(tenantAId, 910004, "PREPARANDO");
+      const sin = await request(app)
+        .patch(`/api/despachos/${d.id}/estado`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ estado: "PREPARADO" });
+      expect(sin.status).toBe(409);
+      await patchLinea(tokenAdminA, d.id, d.lineas[0].id, { cantidadPreparada: 4 });
+      const ok = await request(app)
+        .patch(`/api/despachos/${d.id}/estado`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ estado: "PREPARADO" });
+      expect(ok.status).toBe(200);
+      const evento = await prisma.auditoria.findFirstOrThrow({
+        where: { entidadId: d.id, accion: "ESTADO_PREPARADO" },
+      });
+      expect(evento.detalle).toMatch(/faltantes/);
+    });
+
+    it("PATCH /despachos/:id corrige el encabezado con auditoría y no cruza tenants", async () => {
+      const d = await crearDespachoPrueba(tenantAId, 910005);
+      const ok = await request(app)
+        .patch(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ direccionEntrega: "Calle 1 # 2-3", conductorNombre: "Pedro" });
+      expect(ok.status).toBe(200);
+      expect(ok.body.direccionEntrega).toBe("Calle 1 # 2-3");
+      expect(
+        await prisma.auditoria.count({
+          where: { entidadId: d.id, accion: "ENCABEZADO_ACTUALIZADO" },
+        }),
+      ).toBe(1);
+
+      const ajeno = await request(app)
+        .patch(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminB}`)
+        .send({ direccionEntrega: "hack" });
+      expect(ajeno.status).toBe(404);
+
+      const extra = await request(app)
+        .patch(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ estado: "ENTREGADO" });
+      expect(extra.status).toBe(400);
+    });
+
+    it("desde-remision: pedido de otro tenant -> 404; pedido sin vínculo ERP -> 400", async () => {
+      const usuarioB = await prisma.user.findFirstOrThrow({ where: { tenantId: tenantBId } });
+      const pedidoB = await prisma.pedidoComercial.create({
+        data: {
+          tenantId: tenantBId,
+          numero: 1,
+          clienteRowId: 1,
+          clienteNombre: "Cliente B",
+          creadoPorNombre: usuarioB.nombre,
+        },
+      });
+      const ajeno = await request(app)
+        .post("/api/despachos/desde-remision")
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ pedidoId: pedidoB.id, remisionRowId: 1 });
+      expect(ajeno.status).toBe(404);
+
+      const sinVinculo = await request(app)
+        .post("/api/despachos/desde-remision")
+        .set("Authorization", `Bearer ${tokenAdminB}`)
+        .send({ pedidoId: pedidoB.id, remisionRowId: 1 });
+      expect(sinVinculo.status).toBe(400);
+      await prisma.pedidoComercial.delete({ where: { id: pedidoB.id } });
+    });
+
+    it("el listado filtra por pedido y por atrasados; el resumen cuenta atrasados", async () => {
+      const ayer = new Date(Date.now() - 86_400_000);
+      const d = await crearDespachoPrueba(tenantAId, 910006);
+      await prisma.despacho.update({ where: { id: d.id }, data: { fechaEntregaEstimada: ayer } });
+      const lista = await request(app)
+        .get("/api/despachos?atrasados=true&pageSize=100")
+        .set("Authorization", `Bearer ${tokenAdminA}`);
+      expect(lista.status).toBe(200);
+      expect(lista.body.items.some((x: { id: string }) => x.id === d.id)).toBe(true);
+      const resumen = await request(app)
+        .get("/api/despachos/resumen")
+        .set("Authorization", `Bearer ${tokenAdminA}`);
+      expect(resumen.body.atrasados).toBeGreaterThanOrEqual(1);
+      const ajena = await request(app)
+        .get("/api/despachos?atrasados=true&pageSize=100")
+        .set("Authorization", `Bearer ${tokenAdminB}`);
+      expect(ajena.body.items.some((x: { id: string }) => x.id === d.id)).toBe(false);
+    });
+
+    it("DELETE /despachos/:id elimina con motivo, conserva el historial y libera el documento", async () => {
+      const d = await crearDespachoPrueba(tenantAId, 910007);
+      const ajeno = await request(app)
+        .delete(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminB}`)
+        .send({ motivo: "intento ajeno" });
+      expect(ajeno.status).toBe(404);
+      const sinMotivo = await request(app)
+        .delete(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({});
+      expect(sinMotivo.status).toBe(400);
+
+      const ok = await request(app)
+        .delete(`/api/despachos/${d.id}`)
+        .set("Authorization", `Bearer ${tokenAdminA}`)
+        .send({ motivo: "Creado por error" });
+      expect(ok.status).toBe(200);
+      expect(await prisma.despacho.count({ where: { id: d.id } })).toBe(0);
+      expect(await prisma.despachoLinea.count({ where: { despachoId: d.id } })).toBe(0);
+      expect(
+        await prisma.auditoria.count({ where: { entidadId: d.id, accion: "DESPACHO_ELIMINADO" } }),
+      ).toBe(1);
+      // el documento queda libre para crear otro despacho
+      const otro = await crearDespachoPrueba(tenantAId, 910007);
+      expect(otro.id).not.toBe(d.id);
+    });
   });
 });

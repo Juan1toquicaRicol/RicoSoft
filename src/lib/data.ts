@@ -309,6 +309,21 @@ export function formatCantidadKgTon(cantidad: number, unidadMedida?: string | nu
   return `${kilos} · ${toneladas} t`;
 }
 
+/**
+ * Cantidad con su unidad para pantallas operativas (despachos): en KG, por debajo
+ * de 1.000 se muestra en kilos ("850 kg") y desde 1.000 en toneladas con hasta 2
+ * decimales ("1,05 t", sin perder precisión como el formato compacto). Otras
+ * unidades se muestran completas y sin abreviar ("1.250 UN"). Sin unidad, solo el número.
+ */
+export function formatCantidadPeso(cantidad: number, unidadMedida?: string | null): string {
+  const unidad = (unidadMedida ?? "").trim();
+  const num = (v: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 }).format(v);
+  if (unidad.toUpperCase() === "KG") {
+    return Math.abs(cantidad) >= 1000 ? `${num(cantidad / 1000)} t` : `${num(cantidad)} kg`;
+  }
+  return unidad ? `${num(cantidad)} ${unidad}` : num(cantidad);
+}
+
 // --- Créditos de clientes ---
 export type EstadoCredito = "Al día" | "Por vencer" | "Vencido" | "Paz y Salvo";
 

@@ -33,6 +33,20 @@ export const JOBS_CONOCIDOS: DefinicionJob[] = [
     variableHabilitar: "SERVICIOS_RENOVACION_SYNC_ENABLED",
   },
   {
+    id: "despachos-sync",
+    nombre: "Sincronización de despachos con Siesa",
+    descripcion:
+      "Crea el despacho de cada remisión nueva de un pedido, cancela los que no salieron si el pedido se anula y avisa de remisiones anuladas.",
+    variableHabilitar: "DESPACHOS_SYNC_ENABLED",
+  },
+  {
+    id: "cobranza-snapshot",
+    nombre: "Foto diaria de cartera",
+    descripcion:
+      "Guarda cada día el saldo y la antigüedad de la cartera abierta de Siesa por cliente, para ver la evolución de la mora.",
+    variableHabilitar: "COBRANZA_SNAPSHOT_ENABLED",
+  },
+  {
     id: "tracking-maritimo",
     nombre: "Tracking marítimo de embarques",
     descripcion: "Sincroniza el estado de buques y contenedores de las importaciones en camino.",
