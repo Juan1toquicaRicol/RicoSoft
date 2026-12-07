@@ -11,6 +11,7 @@ import {
   crearNotificacion,
   resolverPlantillaNotificacion,
 } from "../../lib/notificaciones";
+import { crearItemDeTrabajo, resolverItemDeTrabajo } from "../../lib/inbox";
 
 const ESTADOS_VALIDOS = ["Pendiente", "Aprobada", "Pagada", "Rechazada"];
 const PRIORIDADES_VALIDAS = ["Baja", "Media", "Alta", "Crítica", "Urgente"];
@@ -605,6 +606,19 @@ export const crearFactura = async (req: AuthenticatedRequest, res: Response) => 
         },
         { excluirUsuarioId: req.user!.id },
       );
+      // Trabajo accionable para la Bandeja: se resuelve en cambiarEstadoFactura.
+      await crearItemDeTrabajo(req.tenantPrisma!, {
+        tenantId,
+        tipo: "FACTURA_PENDIENTE",
+        categoria: "APROBACION",
+        sourceModule: "facturas",
+        sourceEntityTipo: "Factura",
+        sourceEntityId: factura.id,
+        titulo,
+        descripcion: mensaje,
+        asignadoPermiso: PERMISOS_SISTEMA.FACTURAS_APROBAR,
+        enlace: `/facturas/${factura.id}`,
+      });
     }
 
     return res.status(201).json(serializar(factura));
@@ -735,6 +749,16 @@ export const cambiarEstadoFactura = async (req: AuthenticatedRequest, res: Respo
         detalle: `${req.user!.nombre} cambió la factura "${factura.numero}" a "${nuevoEstado}"`,
       },
     });
+
+    if (nuevoEstado === "Aprobada" || nuevoEstado === "Rechazada") {
+      await resolverItemDeTrabajo(req.tenantPrisma!, {
+        tenantId,
+        sourceModule: "facturas",
+        sourceEntityId: id,
+        tipo: "FACTURA_PENDIENTE",
+        resolvedByUsuarioId: req.user!.id,
+      });
+    }
 
     return res.json(serializar(actualizada));
   } catch (error) {

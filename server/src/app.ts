@@ -14,6 +14,7 @@ import solicitudesRoutes from "./modules/solicitudes/solicitudes.routes";
 import serviciosRoutes from "./modules/servicios/servicios.routes";
 import reglasRoutes from "./modules/reglas/reglas.routes";
 import creditosRoutes from "./modules/creditos/creditos.routes";
+import bandejaRoutes from "./modules/bandeja/bandeja.routes";
 import cobranzaRoutes from "./modules/cobranza/cobranza.routes";
 import conciliacionCarteraRoutes from "./modules/conciliacion-cartera/conciliacion-cartera.routes";
 import gestionHumanaRoutes from "./modules/gestion-humana/gestion-humana.routes";
@@ -110,6 +111,7 @@ export function createApp() {
   app.use("/api/reglas", reglasRoutes);
   app.use("/api/creditos", creditosRoutes);
   app.use("/api/cobranza", cobranzaRoutes);
+  app.use("/api/bandeja", bandejaRoutes);
   // Copia de trabajo de la cartera + conciliación bancaria (router propio:
   // no comparte rutas con /api/creditos).
   app.use("/api/conciliacion-cartera", conciliacionCarteraRoutes);
