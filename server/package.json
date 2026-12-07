@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "npx tsx watch --tsconfig ./tsconfig.json src/index.ts",
-    "build": "tsc",
+    "build": "node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc",
     "start": "node dist/index.js",
     "seed": "tsx prisma/seed.ts",
     "catalogos:sincronizar": "tsx scripts/sincronizar-catalogos-generales.ts",

@@ -9,6 +9,7 @@ import {
 } from "./bandeja.controller";
 
 function crearRes() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const res: any = {};
   res.status = vi.fn().mockReturnValue(res);
   res.json = vi.fn().mockReturnValue(res);
@@ -36,6 +37,7 @@ function crearReq(extra: Record<string, unknown> = {}, inbox: Record<string, unk
       },
     },
     ...extra,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }
 

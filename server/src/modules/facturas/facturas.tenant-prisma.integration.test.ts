@@ -197,6 +197,9 @@ describe.skipIf(!RUN)("Facturas + Pagos — piloto tenant-prisma (Fase 4, multi-
     await prisma.solicitudCompra.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.servicioSuscripcion.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.proveedor.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    // crearFactura genera un InboxItem (FACTURA_PENDIENTE): hay que limpiarlo antes.
+    await prisma.inboxItemUsuario.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await prisma.inboxItem.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.user.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.rol.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await prisma.tenant.deleteMany({ where: { id: { in: tenantIds } } });
