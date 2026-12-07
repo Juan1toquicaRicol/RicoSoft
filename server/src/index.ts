@@ -7,6 +7,7 @@ import { recuperarSincronizacionesBiometricoInterrumpidas } from "./jobs/crossch
 import { iniciarSchedulerCrossChex } from "./jobs/crosschex-sync.job";
 import { iniciarSchedulerDespachosSync } from "./jobs/despachos-sync.job";
 import { iniciarSchedulerCobranzaSnapshot } from "./jobs/cobranza-snapshot.job";
+import { iniciarSchedulerRetencionNotificaciones } from "./jobs/notificaciones-retencion.job";
 import { iniciarSchedulerServiciosRenovacion } from "./jobs/servicios-renovacion.job";
 import { iniciarSchedulerTrackingEmbarques } from "./modules/importaciones/embarques-tracking.job";
 import { validarJwtSecret } from "./lib/jwt-config";
@@ -153,6 +154,7 @@ Promise.all([
   iniciarSchedulerServiciosRenovacion();
   iniciarSchedulerDespachosSync();
   iniciarSchedulerCobranzaSnapshot();
+  iniciarSchedulerRetencionNotificaciones();
   const actualizarBandeja = () =>
     actualizarProgramacionBandeja().catch(() =>
       console.error("No se pudo cargar la programación de la Bandeja."),

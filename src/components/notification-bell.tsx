@@ -85,7 +85,11 @@ export function NotificationBell() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 line-clamp-2">{n.mensaje}</p>
-              <span className="text-[10px] text-slate-400">{tiempoRelativo(n.createdAt)}</span>
+              <span className="text-[10px] text-slate-400">
+                {n.categoria === "ACCION" && "Requiere acción · "}
+                {n.categoria === "ALERTA" && "Alerta · "}
+                {tiempoRelativo(n.createdAt)}
+              </span>
             </button>
           ))}
         </div>

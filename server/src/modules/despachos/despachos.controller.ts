@@ -551,12 +551,15 @@ export const actualizarEstadoDespacho = async (req: AuthenticatedRequest, res: R
     );
     await notificarPorPermiso(
       req.user!.tenantId,
-      "despachos.ver",
+      // Solo quien gestiona despachos (antes: todo el que tuviera despachos.ver).
+      "despachos.gestionar",
       {
         tipo: "despacho",
         titulo,
         mensaje,
         enlace: `/despachos/${despacho.id}`,
+        entidadTipo: "Despacho",
+        entidadId: `${despacho.id}:${siguiente}`,
       },
       { excluirUsuarioId: req.user!.id },
     );

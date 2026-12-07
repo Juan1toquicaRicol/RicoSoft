@@ -100,14 +100,19 @@ describe("sincronizarDespachosDePedido", () => {
     expect(m.remisionesPdvs).not.toHaveBeenCalled();
   });
 
-  it("remisión nueva -> crea su despacho (actor sistema) y avisa a logística y al vendedor", async () => {
+  it("remisión nueva -> crea su despacho (actor sistema) y avisa solo al vendedor (sin aviso masivo al tenant)", async () => {
     const r = await sincronizarDespachosDePedido("t1", "p1");
     expect(r).toEqual({ creados: 1, cancelados: 0, novedades: 0 });
     expect(m.remisionPdv).toHaveBeenCalledWith(1, 900, 77);
     const actor = m.crear.mock.calls[0][3];
     expect(actor).toMatchObject({ auditoriaUsuarioId: null });
-    expect(m.notificarPermiso).toHaveBeenCalledTimes(1);
-    expect(m.notificar.mock.calls[0][0]).toMatchObject({ usuarioId: "vend1", tenantId: "t1" });
+    // Ruido eliminado: ya no se avisa a todo el que tenga despachos.ver.
+    expect(m.notificarPermiso).not.toHaveBeenCalled();
+    expect(m.notificar.mock.calls[0][0]).toMatchObject({
+      usuarioId: "vend1",
+      tenantId: "t1",
+      entidadTipo: "Despacho",
+    });
   });
 
   it("idempotente: si el despacho de la remisión ya existe no crea otro", async () => {

@@ -47,6 +47,13 @@ export const JOBS_CONOCIDOS: DefinicionJob[] = [
     variableHabilitar: "COBRANZA_SNAPSHOT_ENABLED",
   },
   {
+    id: "notificaciones-retencion",
+    nombre: "Limpieza de notificaciones leídas",
+    descripcion:
+      "Elimina las notificaciones ya leídas con más de 90 días (configurable, mínimo 30). Nunca toca las no leídas ni la bandeja de trabajo.",
+    variableHabilitar: "NOTIFICACIONES_RETENCION_ENABLED",
+  },
+  {
     id: "tracking-maritimo",
     nombre: "Tracking marítimo de embarques",
     descripcion: "Sincroniza el estado de buques y contenedores de las importaciones en camino.",

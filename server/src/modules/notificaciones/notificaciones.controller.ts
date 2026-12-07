@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
+import { categoriaDeNotificacion } from "../../lib/notificaciones-catalogo";
 
 /**
  * Notificaciones del usuario autenticado (nunca de otro: el id sale del JWT,
@@ -36,7 +37,10 @@ export const listarNotificaciones = async (req: AuthenticatedRequest, res: Respo
       prisma.notificacion.count({ where: { usuarioId, tenantId, leida: false } }),
     ]);
 
-    return res.json({ data, noLeidas });
+    return res.json({
+      data: data.map((n) => ({ ...n, categoria: categoriaDeNotificacion(n.tipo) })),
+      noLeidas,
+    });
   } catch (error) {
     console.error("Error al listar notificaciones:", error);
     return res.status(500).json({ message: "Error al obtener las notificaciones." });

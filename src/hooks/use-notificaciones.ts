@@ -6,6 +6,8 @@ import { useSession } from "@/lib/session-context";
 export interface NotificacionApi {
   id: string;
   tipo: string;
+  /** ACCION | ALERTA | INFO (catálogo del backend). */
+  categoria?: "ACCION" | "ALERTA" | "INFO";
   titulo: string;
   mensaje: string;
   enlace: string | null;
