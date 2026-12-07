@@ -63,17 +63,14 @@ import {
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { requirePermisoGuard } from "@/lib/route-guards";
 
 /** Siempre se guarda en KG (mismo criterio que el backend); se muestra en
  * TON cuando el valor es grande, para no mostrar cifras de 6+ dígitos. */
 function formatVolumen(kg: number): string {
-  if (Math.abs(kg) >= 1000) {
-    return `${(kg / 1000).toLocaleString("es-CO", { maximumFractionDigits: 2 })} TON`;
-  }
-  return `${kg.toLocaleString("es-CO")} KG`;
+  return formatCantidadPeso(kg, "KG");
 }
 
 export const Route = createFileRoute("/comercial/objetivos")({

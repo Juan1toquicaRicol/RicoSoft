@@ -98,6 +98,23 @@ describe("VistaEstadoPedidoUnoee", () => {
     expect(html).not.toContain(MENSAJE_PEDIDO_NO_ENVIADO);
   });
 
+  it("cantidades en kg bajo 1.000 y en toneladas desde 1.000 (la unidad de la app es kg)", () => {
+    const html = render({
+      ...conVinculo,
+      items: [
+        {
+          ...conVinculo.items[0],
+          cantidad: 24750,
+          cantidadRemisionada: 850,
+          cantidadPendiente: 1000,
+        },
+      ],
+    });
+    expect(html).toContain("24,75 t");
+    expect(html).toContain("850 kg");
+    expect(html).toContain(">1 t<");
+  });
+
   it("Caso B (sin PDV): banner rojo 'El pedido no ha sido enviado' y ninguna tabla de ítems", () => {
     const html = render(sinVinculo);
 

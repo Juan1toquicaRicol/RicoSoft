@@ -29,6 +29,16 @@ export interface DisponibilidadComercial {
   materialLimitante: string | null;
   deficitProductivo: number;
   necesidadesCompra: NecesidadCompraDisponibilidad[];
+  /** Desglose del total por bodega (null si Siesa no lo devolvió). */
+  bodegas?: Array<{
+    bodegaRowId: number;
+    codigo: string;
+    nombre: string;
+    cantidadExistente: number;
+    cantidadComprometida: number;
+    cantidadPendienteEntrar: number;
+    disponibleLibre: number;
+  }> | null;
   ingresosImportacion?: Array<{
     loteId: string;
     itemId: string;
@@ -42,6 +52,14 @@ export interface DisponibilidadComercial {
     cantidadPendiente: number;
     porRecibir: number;
     recibidaSinConciliar: number;
+    siesa?: {
+      documento: string;
+      estado: "ELABORACION" | "APROBADO" | "COSTOS_PROCESADOS" | "CUMPLIDO" | "ANULADO";
+      fechaArribo: string | null;
+      importada: number;
+      nacionalizada: number;
+      entrada: number;
+    } | null;
   }>;
 }
 

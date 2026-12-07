@@ -21,21 +21,12 @@ import { CLASES_TONO_ESTADO } from "@/lib/estado-tono";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/data";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
-import { requireAnyPermisoGuard } from "@/lib/route-guards";
+import { requirePermisoGuard } from "@/lib/route-guards";
 import { useDocumentosComerciales, type DocumentoBandeja } from "@/hooks/use-comercial";
-import { BandejaFacturas } from "@/components/bandeja-facturas";
-import { NuevoDocumentoMenu } from "@/components/nuevo-documento-menu";
 import { CampoSugerencias } from "@/components/campo-sugerencias";
 import { AvisoRetencionPedido } from "@/components/aviso-retencion-pedido";
 import { terminoBusquedaCartera } from "@/lib/cartera-busqueda";
 import { formatearFechaDocumento } from "@/lib/fecha-local";
-import {
-  tabDesdeUrl,
-  tabEfectiva,
-  tabsVisibles as calcularTabsVisibles,
-  tabAUrl,
-  type TabGestion,
-} from "@/lib/gestion-comercial-tabs";
 import { estadoBandejaPedido } from "@/lib/estado-pedido-bandeja";
 import {
   ESTADOS_FILTRO_PEDIDO,
@@ -45,21 +36,11 @@ import {
   parametrosDeFiltros,
   type FiltrosBandeja,
 } from "@/lib/filtros-bandeja-comercial";
-import { useSession } from "@/lib/session-context";
-import { hasPermission } from "@/lib/session";
-
-// Basta con VER de UNA de las secciones que agrega esta bandeja (Proformas,
-// Pedidos comerciales) — cada sección se filtra aparte más abajo, tanto en las
-// pestañas visibles como en lo que devuelve el backend (ver documentos.controller.ts).
-const PERMISOS_SECCION_COMERCIAL = [
-  PERMISOS_SISTEMA.PROFORMAS_VER,
-  PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER,
-];
 
 export const Route = createFileRoute("/comercial/gestion")({
-  beforeLoad: requireAnyPermisoGuard(PERMISOS_SECCION_COMERCIAL),
-  // ?tab=pedidos|facturas|cotizaciones|proformas|todos abre esa pestaña (p. ej. el
-  // enlace de la tarjeta "Comprometido en Siesa" de Inventario).
+  beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
+  // ?tab= se acepta pero se ignora: Gestión Comercial solo muestra Pedidos (las proformas y
+  // facturas se ven desde cada pedido); así no se rompen los enlaces antiguos (?tab=facturas…).
   validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
   }),
@@ -68,7 +49,7 @@ export const Route = createFileRoute("/comercial/gestion")({
       { title: "Gestión Comercial | RicoSoft" },
       {
         name: "description",
-        content: "Bandeja de Proformas, Pedidos comerciales y Facturas.",
+        content: "Bandeja de Pedidos comerciales.",
       },
     ],
   }),
@@ -423,56 +404,12 @@ function BandejaDocumentos({ tipo }: { tipo: DocumentoBandeja["tipo"] | "todos" 
 }
 
 function GestionComercial() {
-  const { user } = useSession();
-  const { tab: tabUrl } = Route.useSearch();
-  // Cada pestaña exige sus propios permisos — un usuario con, por ejemplo,
-  // solo pedidos_comerciales.ver entra a la bandeja (gracias al beforeLoad con
-  // requireAnyPermisoGuard) pero no ve las pestañas de Cotizaciones/Proformas
-  const tabsVisibles = calcularTabsVisibles((permiso) => hasPermission(user, permiso));
-
-  const navigate = useNavigate();
-  const [tab, setTab] = useState<TabGestion>(tabDesdeUrl(tabUrl) ?? "proforma");
-
-  // La pestaña activa se refleja en la URL (sin apilar historial) para que al volver desde un
-  // pedido, o desde el informe de cartera de su icono de retención, se regrese a la MISMA
-  // pestaña y no a Proformas.
-  const cambiarTab = (nueva: TabGestion) => {
-    setTab(nueva);
-    void navigate({ to: "/comercial/gestion", search: { tab: tabAUrl(nueva) }, replace: true });
-  };
-
-  // Si el tab activo deja de ser válido para este usuario (p. ej. un enlace
-  // ?tab=pedidos sin pedidos_comerciales.ver) se cae a la primera pestaña visible.
-  const tabEfectivo = tabEfectiva(tab, tabsVisibles);
-
   return (
     <AppShell
       title="Gestión Comercial"
-      description="Proformas, Pedidos comerciales y Facturas."
-      // "Nueva proforma" solo tiene sentido en la pestaña Proformas.
-      actions={
-        tabEfectivo === "pedido" || tabEfectivo === "factura" ? undefined : <NuevoDocumentoMenu />
-      }
+      description="Pedidos comerciales. Entra a un pedido para ver su proforma y sus facturas."
     >
-      <div className="flex flex-wrap gap-1">
-        {tabsVisibles.map((t) => (
-          <Button
-            key={t.value}
-            size="sm"
-            variant={tabEfectivo === t.value ? "default" : "outline"}
-            onClick={() => cambiarTab(t.value)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </div>
-
-      {/* Facturas: facturas de venta de Siesa (otra fuente y otro permiso que la bandeja comercial). */}
-      {tabEfectivo === "factura" ? (
-        <BandejaFacturas key="factura" />
-      ) : (
-        <BandejaDocumentos key={tabEfectivo} tipo={tabEfectivo} />
-      )}
+      <BandejaDocumentos key="pedido" tipo="pedido" />
     </AppShell>
   );
 }

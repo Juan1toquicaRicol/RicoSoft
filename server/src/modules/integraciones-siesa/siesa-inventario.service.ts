@@ -157,6 +157,76 @@ export async function leerBodegasSiesa(ciaId: number): Promise<BodegaSiesa[]> {
   }));
 }
 
+/** Existencia de UN ítem en UNA bodega — el desglose del total de leerExistenciasSiesa. */
+export interface ExistenciaItemEnBodegaSiesa {
+  bodegaRowId: number;
+  codigo: string;
+  nombre: string;
+  cantidadExistente: number;
+  cantidadComprometida: number;
+  cantidadPendienteEntrar: number;
+  /** max(0, existente - comprometida) en esa bodega. */
+  disponibleLibre: number;
+}
+
+/**
+ * Desglose por bodega de la existencia de un ítem (t400_cm_existencia JOIN
+ * t150_mc_bodegas). Es la MISMA fuente y filtro de compañía que
+ * leerExistenciasSiesa, solo sin agrupar las bodegas: la suma de las filas es
+ * el total que ya muestra "¿Puedo vender esto?". Solo lectura.
+ */
+export async function leerExistenciaItemPorBodegasSiesa(
+  ciaId: number,
+  itemRowId: number,
+): Promise<ExistenciaItemEnBodegaSiesa[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool.request().input("ciaId", ciaId).input("itemRowId", itemRowId)
+    .query<{
+    bodegaRowId: number;
+    codigo: string | null;
+    nombre: string | null;
+    cantidadExistente: number;
+    cantidadComprometida: number;
+    cantidadPendienteEntrar: number;
+  }>(`
+    SELECT
+      e.f400_rowid_bodega AS bodegaRowId,
+      MAX(b.f150_id) AS codigo,
+      MAX(b.f150_descripcion) AS nombre,
+      SUM(e.f400_cant_existencia_1) AS cantidadExistente,
+      SUM(e.f400_cant_comprometida_1) AS cantidadComprometida,
+      SUM(e.f400_cant_pendiente_entrar_1) AS cantidadPendienteEntrar
+    FROM t400_cm_existencia e
+    LEFT JOIN t150_mc_bodegas b ON b.f150_rowid = e.f400_rowid_bodega
+    WHERE e.f400_id_cia = @ciaId AND e.f400_rowid_item_ext = @itemRowId
+    GROUP BY e.f400_rowid_bodega
+    ORDER BY MAX(b.f150_id)
+  `);
+  return (
+    recordset
+      .map((r) => {
+        const cantidadExistente = Number(r.cantidadExistente ?? 0);
+        const cantidadComprometida = Number(r.cantidadComprometida ?? 0);
+        return {
+          bodegaRowId: r.bodegaRowId,
+          codigo: r.codigo?.trim() || String(r.bodegaRowId),
+          nombre: r.nombre?.trim() || `Bodega ${r.bodegaRowId}`,
+          cantidadExistente,
+          cantidadComprometida,
+          cantidadPendienteEntrar: Number(r.cantidadPendienteEntrar ?? 0),
+          disponibleLibre: Math.max(0, cantidadExistente - cantidadComprometida),
+        };
+      })
+      // Una bodega sin existencia ni compromisos ni entradas no aporta al desglose.
+      .filter(
+        (b) =>
+          b.cantidadExistente !== 0 ||
+          b.cantidadComprometida !== 0 ||
+          b.cantidadPendienteEntrar !== 0,
+      )
+  );
+}
+
 export interface ExistenciaItemBodegaSiesa {
   itemRowId: number;
   descripcion: string | null;

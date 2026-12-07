@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { hasPermission } from "@/lib/session";
@@ -321,7 +321,9 @@ function DetalleCotizacion() {
                   <TableRow key={it.id ?? idx}>
                     <TableCell>{it.referencia || "—"}</TableCell>
                     <TableCell>{it.descripcion}</TableCell>
-                    <TableCell className="text-right">{it.cantidad}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCantidadPeso(it.cantidad, "KG")}
+                    </TableCell>
                     <TableCell className="text-right">{money(it.precioUnitario)}</TableCell>
                     <TableCell className="text-right">{it.descuentoPct}%</TableCell>
                     <TableCell className="text-right">{it.ivaPct}%</TableCell>

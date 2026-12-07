@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { formatearFechaDocumento } from "@/lib/fecha-local";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
@@ -32,7 +32,11 @@ import { PanelSeguimientoPedido } from "@/components/panel-seguimiento-pedido";
 import { PanelDespachoPedido } from "@/components/panel-despacho-pedido";
 import { PanelDespachosLogisticos } from "@/components/panel-despachos-logisticos";
 import { DetalleRemisionDialog } from "@/components/detalle-remision-dialog";
-import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
+import {
+  DetalleFacturaVentaDialog,
+  DetalleFacturaVentaEmbebido,
+} from "@/components/creditos/detalle-factura-dialog";
+import { ProformaDocumento } from "@/components/proforma-documento";
 import { EditarProformaPedidoDialog } from "@/components/editar-proforma-pedido-dialog";
 
 export const Route = createFileRoute("/comercial/pedidos/$id")({
@@ -64,6 +68,9 @@ function DetallePedido() {
   const acciones = useAccionesPedido();
   const { user } = useSession();
   const [procesando, setProcesando] = useState(false);
+  // Qué documento se visualiza arriba del pedido: el pedido, su proforma o una de sus facturas.
+  const [vista, setVista] = useState<"pedido" | "proforma" | "factura">("pedido");
+  const [facturaVista, setFacturaVista] = useState<number | null>(null);
   const [editandoProforma, setEditandoProforma] = useState(false);
   const [remisionAbierta, setRemisionAbierta] = useState<{
     rowId: number;
@@ -76,6 +83,7 @@ function DetallePedido() {
 
   // Los detalles de remisión y factura salen de /ventas/*: exigen ventas.ver.
   const puedeVerDocumentosVenta = hasPermission(user, PERMISOS_SISTEMA.VENTAS_VER);
+  const puedeVerProforma = hasPermission(user, PERMISOS_SISTEMA.PROFORMAS_VER);
   const puedeConfirmar = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_CONFIRMAR);
   const puedeGestionarPedido = hasPermission(user, PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_GESTIONAR);
   const puedeCrearProforma =
@@ -199,286 +207,377 @@ function DetallePedido() {
         </>
       }
     >
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 md:col-span-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-800">Encabezado</h3>
-            <EstadoBadge estado={pedido.estado} />
-          </div>
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-            <dt className="text-slate-500">Cliente</dt>
-            <dd className="font-medium">{pedido.clienteNombre}</dd>
-            <dt className="text-slate-500">NIT</dt>
-            <dd>{pedido.clienteNit || "—"}</dd>
-            <dt className="text-slate-500">Vendedor</dt>
-            <dd>{pedido.vendedorNombre || "—"}</dd>
-            <dt className="text-slate-500">Fecha</dt>
-            <dd>{formatearFechaDocumento(pedido.fecha)}</dd>
-            <dt className="text-slate-500">Moneda</dt>
-            <dd>{pedido.moneda}</dd>
-          </dl>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="text-sm font-semibold text-slate-800">Documentos relacionados</h3>
-          <div className="mt-3 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500">Proforma</span>
-              {pedido.proforma ? (
-                <span className="flex items-center gap-2">
-                  <Link
-                    to="/comercial/proformas/$id"
-                    params={{ id: pedido.proforma.id }}
-                    search={{ desdePedido: pedido.id }}
-                  >
-                    <Badge variant="outline">{pedido.proforma.numero}</Badge>
-                  </Link>
-                  {puedeCrearProforma && pedido.estado !== "ANULADO" && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="h-6 text-[11px]"
-                      disabled={procesando}
-                      onClick={() => setEditandoProforma(true)}
-                    >
-                      Editar
-                    </Button>
-                  )}
-                  {puedeCrearProforma && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="h-6 text-[11px] text-estado-danger-fg hover:bg-estado-danger-bg"
-                      disabled={procesando}
-                      onClick={() => void eliminarProformaDelPedido()}
-                    >
-                      Eliminar
-                    </Button>
-                  )}
-                </span>
-              ) : (
-                <span className="flex items-center gap-2">
-                  <span className="text-slate-500">Sin proforma</span>
-                  {puedeCrearProforma && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={procesando}
-                      onClick={() =>
-                        void ejecutar(() => acciones.crearProforma(pedido.id), "Proforma creada.")
-                      }
-                    >
-                      Crear proforma
-                    </Button>
-                  )}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500">Remisión</span>
-              <span className="flex flex-wrap justify-end gap-1">
-                {remisiones.length > 0 ? (
-                  remisiones.map((r) => {
-                    const etiqueta = r.numero ?? `Remisión ${r.remisionRowId}`;
-                    return puedeVerDocumentosVenta ? (
-                      <button
-                        key={r.remisionRowId}
-                        type="button"
-                        title="Ver remisión"
-                        onClick={() =>
-                          setRemisionAbierta({ rowId: r.remisionRowId, numero: r.numero })
-                        }
-                      >
-                        <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
-                          {etiqueta}
-                        </Badge>
-                      </button>
-                    ) : (
-                      <Badge key={r.remisionRowId} variant="outline">
-                        {etiqueta}
-                      </Badge>
-                    );
-                  })
-                ) : (
-                  <span className="text-slate-500">
-                    {textoVacioDespacho(despachoPedido.despacho, "Sin remisión")}
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500">Factura</span>
-              <span className="flex flex-wrap justify-end gap-1">
-                {facturas.length > 0 ? (
-                  facturas.map((f) => {
-                    const etiqueta = f.numero ?? `Factura ${f.rowId}`;
-                    return puedeVerDocumentosVenta ? (
-                      <button
-                        key={f.rowId}
-                        type="button"
-                        title="Ver factura"
-                        onClick={() => setFacturaAbierta({ rowId: f.rowId, numero: f.numero })}
-                      >
-                        <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
-                          {etiqueta}
-                        </Badge>
-                      </button>
-                    ) : (
-                      <Badge key={f.rowId} variant="outline">
-                        {etiqueta}
-                      </Badge>
-                    );
-                  })
-                ) : (
-                  <span className="text-slate-500">
-                    {textoVacioDespacho(despachoPedido.despacho, "Sin factura")}
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500">CRM</span>
-              <span className="flex items-center gap-2">
-                {pedido.erpNumero && (
-                  <span className="tabular-nums text-slate-700">{pedido.erpNumero}</span>
-                )}
-                <EstadoBadge
-                  estado={
-                    pedido.erpNumero || pedido.erpRowId ? "Vinculado" : "Pendiente de envío a ERP"
-                  }
-                />
-              </span>
-            </div>
-          </div>
-        </div>
+      <div
+        role="tablist"
+        aria-label="Documento a visualizar"
+        className="mb-4 flex flex-wrap items-center gap-1"
+      >
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={vista === "pedido"}
+          variant={vista === "pedido" ? "default" : "outline"}
+          onClick={() => setVista("pedido")}
+        >
+          Pedido
+        </Button>
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={vista === "proforma"}
+          variant={vista === "proforma" ? "default" : "outline"}
+          disabled={!pedido.proforma || !puedeVerProforma}
+          title={
+            !pedido.proforma
+              ? "Este pedido no tiene proforma"
+              : !puedeVerProforma
+                ? "No tienes permiso para ver proformas"
+                : undefined
+          }
+          onClick={() => setVista("proforma")}
+        >
+          Proforma
+        </Button>
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={vista === "factura"}
+          variant={vista === "factura" ? "default" : "outline"}
+          disabled={facturas.length === 0 || !puedeVerDocumentosVenta}
+          title={
+            facturas.length === 0
+              ? "Este pedido aún no tiene facturas"
+              : !puedeVerDocumentosVenta
+                ? "No tienes permiso para ver facturas"
+                : undefined
+          }
+          onClick={() => {
+            setFacturaVista((actual) =>
+              actual !== null && facturas.some((f) => f.rowId === actual)
+                ? actual
+                : (facturas[0]?.rowId ?? null),
+            );
+            setVista("factura");
+          }}
+        >
+          {facturas.length > 1 ? `Facturas (${facturas.length})` : "Factura"}
+        </Button>
+        {vista === "factura" && facturas.length > 1 && (
+          <select
+            aria-label="Factura"
+            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs"
+            value={facturaVista ?? ""}
+            onChange={(e) => setFacturaVista(Number(e.target.value))}
+          >
+            {facturas.map((f) => (
+              <option key={f.rowId} value={f.rowId}>
+                {f.numero ?? `Factura ${f.rowId}`}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      {pedido.proforma && puedeCrearProforma && (
-        <EditarProformaPedidoDialog
-          pedidoId={pedido.id}
-          proformaId={pedido.proforma.id}
-          abierto={editandoProforma}
-          onCerrar={() => setEditandoProforma(false)}
-          onGuardado={() => void refresh()}
+      {vista === "proforma" && pedido.proforma && (
+        <ProformaDocumento id={pedido.proforma.id} desdePedido={pedido.id} embebido />
+      )}
+      {vista === "factura" && facturaVista !== null && (
+        <DetalleFacturaVentaEmbebido
+          docRowId={facturaVista}
+          titulo={facturas.find((f) => f.rowId === facturaVista)?.numero}
         />
       )}
-
-      {puedeVerDocumentosVenta && (
+      {vista === "pedido" && (
         <>
-          <DetalleRemisionDialog
-            clienteRowId={pedido.clienteRowId ?? null}
-            remision={remisionAbierta}
-            onCerrar={() => setRemisionAbierta(null)}
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 md:col-span-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-800">Encabezado</h3>
+                <EstadoBadge estado={pedido.estado} />
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                <dt className="text-slate-500">Cliente</dt>
+                <dd className="font-medium">{pedido.clienteNombre}</dd>
+                <dt className="text-slate-500">NIT</dt>
+                <dd>{pedido.clienteNit || "—"}</dd>
+                <dt className="text-slate-500">Vendedor</dt>
+                <dd>{pedido.vendedorNombre || "—"}</dd>
+                <dt className="text-slate-500">Fecha</dt>
+                <dd>{formatearFechaDocumento(pedido.fecha)}</dd>
+                <dt className="text-slate-500">Moneda</dt>
+                <dd>{pedido.moneda}</dd>
+              </dl>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <h3 className="text-sm font-semibold text-slate-800">Documentos relacionados</h3>
+              <div className="mt-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Proforma</span>
+                  {pedido.proforma ? (
+                    <span className="flex items-center gap-2">
+                      <Link
+                        to="/comercial/proformas/$id"
+                        params={{ id: pedido.proforma.id }}
+                        search={{ desdePedido: pedido.id }}
+                      >
+                        <Badge variant="outline">{pedido.proforma.numero}</Badge>
+                      </Link>
+                      {puedeCrearProforma && pedido.estado !== "ANULADO" && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="h-6 text-[11px]"
+                          disabled={procesando}
+                          onClick={() => setEditandoProforma(true)}
+                        >
+                          Editar
+                        </Button>
+                      )}
+                      {puedeCrearProforma && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="h-6 text-[11px] text-estado-danger-fg hover:bg-estado-danger-bg"
+                          disabled={procesando}
+                          onClick={() => void eliminarProformaDelPedido()}
+                        >
+                          Eliminar
+                        </Button>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <span className="text-slate-500">Sin proforma</span>
+                      {puedeCrearProforma && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={procesando}
+                          onClick={() =>
+                            void ejecutar(
+                              () => acciones.crearProforma(pedido.id),
+                              "Proforma creada.",
+                            )
+                          }
+                        >
+                          Crear proforma
+                        </Button>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Remisión</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {remisiones.length > 0 ? (
+                      remisiones.map((r) => {
+                        const etiqueta = r.numero ?? `Remisión ${r.remisionRowId}`;
+                        return puedeVerDocumentosVenta ? (
+                          <button
+                            key={r.remisionRowId}
+                            type="button"
+                            title="Ver remisión"
+                            onClick={() =>
+                              setRemisionAbierta({ rowId: r.remisionRowId, numero: r.numero })
+                            }
+                          >
+                            <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
+                              {etiqueta}
+                            </Badge>
+                          </button>
+                        ) : (
+                          <Badge key={r.remisionRowId} variant="outline">
+                            {etiqueta}
+                          </Badge>
+                        );
+                      })
+                    ) : (
+                      <span className="text-slate-500">
+                        {textoVacioDespacho(despachoPedido.despacho, "Sin remisión")}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Factura</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {facturas.length > 0 ? (
+                      facturas.map((f) => {
+                        const etiqueta = f.numero ?? `Factura ${f.rowId}`;
+                        return puedeVerDocumentosVenta ? (
+                          <button
+                            key={f.rowId}
+                            type="button"
+                            title="Ver factura"
+                            onClick={() => setFacturaAbierta({ rowId: f.rowId, numero: f.numero })}
+                          >
+                            <Badge variant="outline" className="cursor-pointer hover:bg-slate-100">
+                              {etiqueta}
+                            </Badge>
+                          </button>
+                        ) : (
+                          <Badge key={f.rowId} variant="outline">
+                            {etiqueta}
+                          </Badge>
+                        );
+                      })
+                    ) : (
+                      <span className="text-slate-500">
+                        {textoVacioDespacho(despachoPedido.despacho, "Sin factura")}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">CRM</span>
+                  <span className="flex items-center gap-2">
+                    {pedido.erpNumero && (
+                      <span className="tabular-nums text-slate-700">{pedido.erpNumero}</span>
+                    )}
+                    <EstadoBadge
+                      estado={
+                        pedido.erpNumero || pedido.erpRowId
+                          ? "Vinculado"
+                          : "Pendiente de envío a ERP"
+                      }
+                    />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {pedido.proforma && puedeCrearProforma && (
+            <EditarProformaPedidoDialog
+              pedidoId={pedido.id}
+              proformaId={pedido.proforma.id}
+              abierto={editandoProforma}
+              onCerrar={() => setEditandoProforma(false)}
+              onGuardado={() => void refresh()}
+            />
+          )}
+
+          {puedeVerDocumentosVenta && (
+            <>
+              <DetalleRemisionDialog
+                clienteRowId={pedido.clienteRowId ?? null}
+                remision={remisionAbierta}
+                onCerrar={() => setRemisionAbierta(null)}
+              />
+              <DetalleFacturaVentaDialog
+                docRowId={facturaAbierta?.rowId ?? null}
+                titulo={facturaAbierta?.numero}
+                onCerrar={() => setFacturaAbierta(null)}
+              />
+            </>
+          )}
+
+          <PanelEstadoPedidoUnoee
+            pedidoId={pedido.id}
+            clienteBusqueda={terminoBusquedaCartera(pedido.clienteNit, pedido.clienteNombre)}
+            clienteRowId={pedido.clienteRowId}
           />
-          <DetalleFacturaVentaDialog
-            docRowId={facturaAbierta?.rowId ?? null}
-            titulo={facturaAbierta?.numero}
-            onCerrar={() => setFacturaAbierta(null)}
+
+          <PanelDespachoPedido
+            despacho={despachoPedido.despacho}
+            loading={despachoPedido.loading}
+            error={despachoPedido.error}
+            onActualizar={() => void despachoPedido.refresh()}
           />
-        </>
-      )}
 
-      <PanelEstadoPedidoUnoee
-        pedidoId={pedido.id}
-        clienteBusqueda={terminoBusquedaCartera(pedido.clienteNit, pedido.clienteNombre)}
-        clienteRowId={pedido.clienteRowId}
-      />
+          <PanelDespachosLogisticos
+            pedidoId={pedido.id}
+            remisiones={remisiones}
+            estadoRemision={despachoPedido.despacho?.resumen?.estado}
+            puedeVer={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_VER)}
+            puedeGestionar={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_GESTIONAR)}
+          />
 
-      <PanelDespachoPedido
-        despacho={despachoPedido.despacho}
-        loading={despachoPedido.loading}
-        error={despachoPedido.error}
-        onActualizar={() => void despachoPedido.refresh()}
-      />
+          <PanelSeguimientoPedido
+            pedidoId={pedido.id}
+            version={`${pedido.estado}|${pedido.erpRowId ?? ""}`}
+          />
 
-      <PanelDespachosLogisticos
-        pedidoId={pedido.id}
-        remisiones={remisiones}
-        estadoRemision={despachoPedido.despacho?.resumen?.estado}
-        puedeVer={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_VER)}
-        puedeGestionar={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_GESTIONAR)}
-      />
+          {user?.isSuperadmin && (
+            <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1.5 text-xs text-estado-danger-fg hover:bg-estado-danger-bg hover:text-estado-danger-fg"
+                disabled={procesando}
+                onClick={() => void eliminarDefinitivamente()}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Eliminar definitivamente
+              </Button>
+            </div>
+          )}
 
-      <PanelSeguimientoPedido
-        pedidoId={pedido.id}
-        version={`${pedido.estado}|${pedido.erpRowId ?? ""}`}
-      />
-
-      {user?.isSuperadmin && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1.5 text-xs text-estado-danger-fg hover:bg-estado-danger-bg hover:text-estado-danger-fg"
-            disabled={procesando}
-            onClick={() => void eliminarDefinitivamente()}
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Eliminar definitivamente
-          </Button>
-        </div>
-      )}
-
-      <div className="mt-4 overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Referencia</TableHead>
-                <TableHead>Descripción</TableHead>
-                <TableHead className="text-right">Cantidad</TableHead>
-                <TableHead className="text-right">Precio</TableHead>
-                <TableHead className="text-right">Descuento</TableHead>
-                <TableHead className="text-right">IVA</TableHead>
-                <TableHead className="text-right">Subtotal</TableHead>
-                <TableHead>Bodega</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pedido.items.map((it, idx) => {
-                const subLinea = it.cantidad * it.precioUnitario * (1 - it.descuentoPct / 100);
-                return (
-                  <TableRow key={it.id ?? idx}>
-                    <TableCell>{it.referencia || "—"}</TableCell>
-                    <TableCell>{it.descripcion}</TableCell>
-                    <TableCell className="text-right">{it.cantidad}</TableCell>
-                    <TableCell className="text-right">{money(it.precioUnitario)}</TableCell>
-                    <TableCell className="text-right">{it.descuentoPct}%</TableCell>
-                    <TableCell className="text-right">{it.ivaPct}%</TableCell>
-                    <TableCell className="text-right">{money(subLinea)}</TableCell>
-                    <TableCell>{it.bodega || "—"}</TableCell>
+          <div className="mt-4 overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Referencia</TableHead>
+                    <TableHead>Descripción</TableHead>
+                    <TableHead className="text-right">Cantidad</TableHead>
+                    <TableHead className="text-right">Precio</TableHead>
+                    <TableHead className="text-right">Descuento</TableHead>
+                    <TableHead className="text-right">IVA</TableHead>
+                    <TableHead className="text-right">Subtotal</TableHead>
+                    <TableHead>Bodega</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+                </TableHeader>
+                <TableBody>
+                  {pedido.items.map((it, idx) => {
+                    const subLinea = it.cantidad * it.precioUnitario * (1 - it.descuentoPct / 100);
+                    return (
+                      <TableRow key={it.id ?? idx}>
+                        <TableCell>{it.referencia || "—"}</TableCell>
+                        <TableCell>{it.descripcion}</TableCell>
+                        <TableCell className="text-right">
+                          {formatCantidadPeso(it.cantidad, "KG")}
+                        </TableCell>
+                        <TableCell className="text-right">{money(it.precioUnitario)}</TableCell>
+                        <TableCell className="text-right">{it.descuentoPct}%</TableCell>
+                        <TableCell className="text-right">{it.ivaPct}%</TableCell>
+                        <TableCell className="text-right">{money(subLinea)}</TableCell>
+                        <TableCell>{it.bodega || "—"}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
 
-      <div className="mt-4 ml-auto w-full max-w-xs rounded-lg border border-slate-200 bg-white p-4 text-xs">
-        <div className="flex justify-between py-1">
-          <span className="text-slate-500">Subtotal</span>
-          <span>{money(pedido.subtotal)}</span>
-        </div>
-        <div className="flex justify-between py-1">
-          <span className="text-slate-500">Descuentos</span>
-          <span>{money(pedido.descuentos)}</span>
-        </div>
-        <div className="flex justify-between py-1">
-          <span className="text-slate-500">Impuestos</span>
-          <span>{money(pedido.impuestos)}</span>
-        </div>
-        <div className="flex justify-between border-t border-slate-200 py-1 font-semibold">
-          <span>Total</span>
-          <span>{money(pedido.total)}</span>
-        </div>
-      </div>
+          <div className="mt-4 ml-auto w-full max-w-xs rounded-lg border border-slate-200 bg-white p-4 text-xs">
+            <div className="flex justify-between py-1">
+              <span className="text-slate-500">Subtotal</span>
+              <span>{money(pedido.subtotal)}</span>
+            </div>
+            <div className="flex justify-between py-1">
+              <span className="text-slate-500">Descuentos</span>
+              <span>{money(pedido.descuentos)}</span>
+            </div>
+            <div className="flex justify-between py-1">
+              <span className="text-slate-500">Impuestos</span>
+              <span>{money(pedido.impuestos)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 py-1 font-semibold">
+              <span>Total</span>
+              <span>{money(pedido.total)}</span>
+            </div>
+          </div>
 
-      {pedido.observaciones && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4 text-xs">
-          <h3 className="font-semibold text-slate-800">Observaciones</h3>
-          <p className="mt-1 text-slate-600">{pedido.observaciones}</p>
-        </div>
+          {pedido.observaciones && (
+            <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4 text-xs">
+              <h3 className="font-semibold text-slate-800">Observaciones</h3>
+              <p className="mt-1 text-slate-600">{pedido.observaciones}</p>
+            </div>
+          )}
+        </>
       )}
     </AppShell>
   );

@@ -45,7 +45,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { formatearFechaDocumento } from "@/lib/fecha-local";
 import {
   useClienteResumen,
@@ -380,9 +380,15 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
               <TableCell>{formatFecha(p.fecha)}</TableCell>
               <TableCell>{p.vendedorNombre ?? "—"}</TableCell>
               <TableCell>{p.condicionPagoDescripcion ?? p.condicionPagoCodigo ?? "—"}</TableCell>
-              <TableCell className="num text-right">{p.cantidadPedida}</TableCell>
-              <TableCell className="num text-right">{p.cantidadRemisionada}</TableCell>
-              <TableCell className="num text-right">{p.cantidadFacturada}</TableCell>
+              <TableCell className="num text-right">
+                {formatCantidadPeso(p.cantidadPedida, "KG")}
+              </TableCell>
+              <TableCell className="num text-right">
+                {formatCantidadPeso(p.cantidadRemisionada, "KG")}
+              </TableCell>
+              <TableCell className="num text-right">
+                {formatCantidadPeso(p.cantidadFacturada, "KG")}
+              </TableCell>
               <TableCell className="num text-right">{money(p.valorNeto)}</TableCell>
               <TableCell>
                 <div className="flex gap-1">
@@ -429,10 +435,11 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
                       {linea.descripcion ?? linea.referencia ?? `Ítem ${linea.itemRowId}`}
                     </p>
                     <p className="text-xs text-slate-500">
-                      Pedida {linea.cantidadPedida} · Remisionada {linea.cantidadRemisionada} ·
-                      Facturada {linea.cantidadFacturada} · Pendiente{" "}
+                      Pedida {formatCantidadPeso(linea.cantidadPedida, "KG")} · Remisionada{" "}
+                      {formatCantidadPeso(linea.cantidadRemisionada, "KG")} · Facturada{" "}
+                      {formatCantidadPeso(linea.cantidadFacturada, "KG")} · Pendiente{" "}
                       <span className="font-semibold text-slate-800">
-                        {linea.cantidadPendiente}
+                        {formatCantidadPeso(linea.cantidadPendiente, "KG")}
                       </span>
                     </p>
                   </div>
@@ -453,7 +460,9 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
                           <tr key={i}>
                             <td className="pr-4 py-1 font-mono">{r.remisionRowId}</td>
                             <td className="pr-4 py-1">{formatFecha(r.fechaRemision)}</td>
-                            <td className="pr-4 py-1">{r.cantidad}</td>
+                            <td className="pr-4 py-1">
+                              {formatCantidadPeso(r.cantidad ?? 0, "KG")}
+                            </td>
                             <td className="pr-4 py-1">{r.facturaRowId ?? "Sin facturar"}</td>
                           </tr>
                         ))}
@@ -539,7 +548,9 @@ function PestanaRemisiones({ clienteRowId }: { clienteRowId: number }) {
                 )}
               </TableCell>
               <TableCell>{r.facturaRowId ?? "Sin facturar"}</TableCell>
-              <TableCell className="num text-right">{r.cantidadTotal}</TableCell>
+              <TableCell className="num text-right">
+                {formatCantidadPeso(r.cantidadTotal, "KG")}
+              </TableCell>
               <TableCell className="num text-right">{money(r.valorNeto)}</TableCell>
             </TableRow>
           ))}

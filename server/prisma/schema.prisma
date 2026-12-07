@@ -2679,6 +2679,11 @@ model LoteImportacion {
   tenantId                     String                     @db.UniqueIdentifier
   ordenCompraId                String                     @db.UniqueIdentifier
   blAwb                        String                     @db.VarChar(100)
+  /// Documento IMP del módulo de importaciones de Siesa (t41850.f41850_rowid)
+  /// vinculado a este embarque — solo lectura, nunca se escribe en Siesa. Un
+  /// documento solo puede estar vinculado a UN lote por tenant: lo garantiza un
+  /// índice único filtrado (WHERE NOT NULL) que Prisma no puede expresar.
+  siesaImportDoctoRowId        Int?
   contenedor                   String?                    @db.VarChar(50)
   precinto                     String?                    @db.VarChar(50)
   puertoOrigen                 String                     @db.VarChar(100)

@@ -4,6 +4,7 @@ import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
 import {
   leerExistenciasSiesa,
+  leerExistenciaItemPorBodegasSiesa,
   buscarItemsSiesa,
 } from "../integraciones-siesa/siesa-inventario.service";
 import { leerListaMaterialesSiesa } from "../integraciones-siesa/siesa-manufactura.service";
@@ -97,13 +98,24 @@ export const obtenerDisponibilidadComercial = async (req: AuthenticatedRequest, 
       existencias,
       bom,
     );
+    // Desglose del mismo total por bodega (solo lectura). Si esta consulta
+    // falla, no se tumba la respuesta principal: se omite el desglose.
+    const bodegas = await leerExistenciaItemPorBodegasSiesa(siesaCiaId, resultado.itemRowId).catch(
+      (error) => {
+        console.error("Error al leer el desglose por bodega desde Siesa:", error);
+        return null;
+      },
+    );
     const ingresosImportacion = await consultarIngresosImportacion(
       tenantId,
       siesaCiaId,
       resultado.itemRowId,
       resultado.unidadMedida,
     );
-    return res.json({ disponible: true, resultado: { ...resultado, ingresosImportacion } });
+    return res.json({
+      disponible: true,
+      resultado: { ...resultado, bodegas, ingresosImportacion },
+    });
   } catch (error) {
     console.error("Error al calcular disponibilidad comercial desde Siesa:", error);
     return res.json({

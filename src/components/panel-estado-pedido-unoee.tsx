@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useEstadoPedidoUnoee, type EstadoPedidoUnoee } from "@/hooks/use-comercial";
-import { formatCantidad, money } from "@/lib/data";
+import { formatCantidadPeso, money } from "@/lib/data";
 import { CLASES_TONO_ESTADO } from "@/lib/estado-tono";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,9 @@ export const MENSAJE_PEDIDO_NO_ENVIADO = "El pedido no ha sido enviado";
  * PedidoComercial.erpRowId; la compañía Siesa la deriva el servidor). Colores:
  * únicamente el semáforo oficial (tokens --estado-*).
  */
+/** Toda la aplicación maneja el peso en kilogramos; desde 1.000 kg se muestra en toneladas. */
+const UNIDAD_PEDIDO = "KG";
+
 export function PanelEstadoPedidoUnoee({
   pedidoId,
   clienteBusqueda,
@@ -196,15 +199,19 @@ export function VistaEstadoPedidoUnoee({
                     <TableCell>{it.referencia ?? "—"}</TableCell>
                     <TableCell numeric>{it.itemRowId ?? "—"}</TableCell>
                     <TableCell>{it.descripcion ?? "—"}</TableCell>
-                    <TableCell numeric>{formatCantidad(it.cantidad, null)}</TableCell>
+                    <TableCell numeric>{formatCantidadPeso(it.cantidad, UNIDAD_PEDIDO)}</TableCell>
                     <TableCell numeric>{money(it.precioUnitario)}</TableCell>
                     <TableCell numeric>{money(it.subtotal)}</TableCell>
                     <TableCell numeric>{money(it.descuentos)}</TableCell>
                     <TableCell>
                       <EstadoBadge estado={it.estado} />
                     </TableCell>
-                    <TableCell numeric>{formatCantidad(it.cantidadRemisionada, null)}</TableCell>
-                    <TableCell numeric>{formatCantidad(it.cantidadPendiente, null)}</TableCell>
+                    <TableCell numeric>
+                      {formatCantidadPeso(it.cantidadRemisionada, UNIDAD_PEDIDO)}
+                    </TableCell>
+                    <TableCell numeric>
+                      {formatCantidadPeso(it.cantidadPendiente, UNIDAD_PEDIDO)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
