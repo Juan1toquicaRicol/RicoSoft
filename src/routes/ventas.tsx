@@ -38,6 +38,14 @@ import { useSession } from "@/lib/session-context";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 
+const ETIQUETA_ESTADO_IMP = {
+  ELABORACION: "en elaboración",
+  APROBADO: "aprobado",
+  COSTOS_PROCESADOS: "costos procesados",
+  CUMPLIDO: "cumplido",
+  ANULADO: "anulado",
+} as const;
+
 export const Route = createFileRoute("/ventas")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.VENTAS_VER),
   head: () => ({
@@ -213,7 +221,9 @@ function PanelContextoProducto({ contexto }: { contexto: ContextoProducto }) {
                 <span className="min-w-0 truncate text-slate-600">
                   {c.clienteNombre ?? "Cliente sin nombre"}
                 </span>
-                <span className="num shrink-0 text-slate-500">{compact(c.cantidadHistorica)}</span>
+                <span className="num shrink-0 text-slate-500">
+                  {formatCantidad(c.cantidadHistorica, "KG")}
+                </span>
               </li>
             ))}
           </ul>
@@ -367,6 +377,65 @@ function PanelDisponibilidad() {
             )}
           </div>
 
+          {resultado.bodegas && resultado.bodegas.length > 0 && (
+            <section className="mt-3 space-y-1" aria-label="Existencia por bodega">
+              <h3 className="text-xs font-bold">Existencia por bodega</h3>
+              <div className="overflow-x-auto rounded-md bg-white/70">
+                <table className="w-full text-[11px]">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="px-2 py-1 font-semibold">Bodega</th>
+                      <th className="px-2 py-1 text-right font-semibold">Existencia</th>
+                      <th className="px-2 py-1 text-right font-semibold">Comprometido</th>
+                      <th className="px-2 py-1 text-right font-semibold">Disponible</th>
+                      <th className="px-2 py-1 text-right font-semibold">Por entrar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resultado.bodegas.map((b) => (
+                      <tr key={b.bodegaRowId} className="border-t border-slate-100">
+                        <td className="px-2 py-1">
+                          <span className="font-mono text-slate-500">{b.codigo}</span> {b.nombre}
+                        </td>
+                        <td className="num px-2 py-1 text-right">
+                          {formatCantidad(b.cantidadExistente, resultado.unidadMedida)}
+                        </td>
+                        <td className="num px-2 py-1 text-right">
+                          {formatCantidad(b.cantidadComprometida, resultado.unidadMedida)}
+                        </td>
+                        <td className="num px-2 py-1 text-right font-semibold">
+                          {formatCantidad(b.disponibleLibre, resultado.unidadMedida)}
+                        </td>
+                        <td className="num px-2 py-1 text-right">
+                          {formatCantidad(b.cantidadPendienteEntrar, resultado.unidadMedida)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-300 font-bold">
+                      <td className="px-2 py-1">Total</td>
+                      <td className="num px-2 py-1 text-right">
+                        {formatCantidad(resultado.cantidadExistente, resultado.unidadMedida)}
+                      </td>
+                      <td className="num px-2 py-1 text-right">
+                        {formatCantidad(resultado.cantidadComprometida, resultado.unidadMedida)}
+                      </td>
+                      <td className="num px-2 py-1 text-right">
+                        {formatCantidad(resultado.disponibleLibre, resultado.unidadMedida)}
+                      </td>
+                      <td className="px-2 py-1" />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <p className="text-[10px] text-slate-500">
+                El total de Siesa se calcula sobre la suma de todas las bodegas; el disponible del
+                total se calcula con las sumas, no con la suma de los disponibles.
+              </p>
+            </section>
+          )}
+
           <section className="mt-3 space-y-2" aria-label="Próximos ingresos de importación">
             <h3 className="text-xs font-bold">Próximos ingresos de importación</h3>
             {resultado.ingresosImportacion?.length ? (
@@ -390,6 +459,16 @@ function PanelDisponibilidad() {
                       ETA puerto{" "}
                       {new Date(fila.etaPuerto).toLocaleDateString("es-CO", { timeZone: "UTC" })} ·{" "}
                       {fila.fuenteEta}
+                    </p>
+                  )}
+                  {fila.siesa && (
+                    <p className="text-slate-700">
+                      Siesa {fila.siesa.documento} · {ETIQUETA_ESTADO_IMP[fila.siesa.estado]}
+                      {fila.siesa.fechaArribo ? ` · arribo ${fila.siesa.fechaArribo}` : ""}
+                      {" · "}importada{" "}
+                      {formatCantidad(fila.siesa.importada, resultado.unidadMedida)}
+                      {" · "}ya en inventario{" "}
+                      {formatCantidad(fila.siesa.entrada, resultado.unidadMedida)}
                     </p>
                   )}
                   <p>

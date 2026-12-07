@@ -40,6 +40,13 @@ export const JOBS_CONOCIDOS: DefinicionJob[] = [
     variableHabilitar: "DESPACHOS_SYNC_ENABLED",
   },
   {
+    id: "importaciones-siesa-sync",
+    nombre: "Revisión de importaciones contra Siesa",
+    descripcion:
+      "Compara los embarques vinculados a un IMP con Siesa (solo lectura) y avisa cambios de estado, de arribo, de cantidades y de costeo.",
+    variableHabilitar: "IMPORTACIONES_SIESA_SYNC_ENABLED",
+  },
+  {
     id: "cobranza-snapshot",
     nombre: "Foto diaria de cartera",
     descripcion:

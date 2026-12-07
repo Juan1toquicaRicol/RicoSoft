@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Circle, Clock } from "lucide-react";
 
 import { Badge, EstadoBadge } from "@/components/ui/badge";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { ETIQUETA_RESPONSABLE_TIPO, type OrdenCompraIntl } from "@/hooks/use-importaciones";
 import { useCatalogo } from "@/hooks/use-catalogos";
@@ -178,7 +178,7 @@ export function ImportacionResumen({ orden }: { orden: OrdenCompraIntl }) {
         />
         <Campo
           label="Peso total"
-          value={pesoTotal > 0 ? `${pesoTotal.toLocaleString("es-CO")} kg` : "—"}
+          value={pesoTotal > 0 ? formatCantidadPeso(pesoTotal, "KG") : "—"}
         />
         <Campo label="Cantidad de ítems" value={orden.items.length} />
         <Campo
@@ -472,7 +472,7 @@ export function ImportacionMercanciaResumen({ orden }: { orden: OrdenCompraIntl 
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <p className="text-[10px] uppercase font-bold text-slate-500">Peso físico total</p>
         <p className="num mt-0.5 text-sm font-bold text-slate-900">
-          {pesoTotal > 0 ? `${pesoTotal.toLocaleString("es-CO")} kg` : "—"}
+          {pesoTotal > 0 ? formatCantidadPeso(pesoTotal, "KG") : "—"}
         </p>
         <p className="text-[10px] text-slate-500">
           Distinto de la cantidad comercial de cada ítem.

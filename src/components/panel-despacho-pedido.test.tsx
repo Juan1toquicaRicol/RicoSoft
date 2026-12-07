@@ -82,6 +82,31 @@ describe("VistaDespachoPedido", () => {
     expect(html).toContain("Anulada");
   });
 
+  it("las cantidades van en kg bajo 1.000 y en toneladas desde 1.000", () => {
+    const html = render({
+      despacho: {
+        ...completo,
+        resumen: {
+          cantidadPedida: 24750,
+          cantidadRemisionada: 850,
+          cantidadPendiente: 23900,
+          estado: "Parcialmente remisionado",
+        },
+        remisiones: [
+          {
+            ...completo.remisiones[0],
+            cantidadTotal: 850,
+            lineas: [{ lineaRowId: 1, referencia: "REF-1", descripcion: "P", cantidad: 1000 }],
+          },
+        ],
+      },
+    });
+    expect(html).toContain("24,75 t");
+    expect(html).toContain("850 kg");
+    expect(html).toContain("23,9 t");
+    expect(html).toContain("REF-1 × 1 t");
+  });
+
   it("pedido sin remisiones lo dice", () => {
     const html = render({
       despacho: {

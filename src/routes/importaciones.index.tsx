@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { BotonImpSiesa } from "@/components/importaciones/dialogo-imp-siesa";
 import { Badge, EstadoBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -181,6 +182,7 @@ function ImportacionesPage() {
       description="Órdenes de compra internacional, trazabilidad de lotes por BL/AWB y costeo landed bajo NIC 2/21."
       actions={
         <div className="flex items-center gap-2">
+          <BotonImpSiesa puedeCrear={puedeCrear} />
           {hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER) && (
             <Link
               to="/importaciones/bandeja"

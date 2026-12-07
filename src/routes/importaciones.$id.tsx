@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HitosLotePanel } from "@/components/importaciones/hitos-lote-panel";
+import { PanelSiesaLote } from "@/components/importaciones/panel-siesa-lote";
 import { OrdenCreadaAviso } from "@/components/importaciones/orden-creada-aviso";
 import { esMarcaOrdenCreada, sinMarcaOrdenCreada } from "@/components/importaciones/orden-creada";
 import {
@@ -95,7 +96,7 @@ import { useCatalogo } from "@/hooks/use-catalogos";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
-import { money } from "@/lib/data";
+import { money, formatCantidad, formatCantidadPeso } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { requirePermisoGuard } from "@/lib/route-guards";
 
@@ -665,11 +666,10 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       {item.referenciaProveedor ?? "—"}
                     </TableCell>
                     <TableCell className="px-4 py-2.5 text-right font-mono">
-                      {item.cantidad}
-                      {item.unidadMedida ? ` ${item.unidadMedida}` : ""}
+                      {formatCantidad(item.cantidad, item.unidadMedida)}
                     </TableCell>
                     <TableCell className="px-4 py-2.5 text-right font-mono text-slate-500">
-                      {item.pesoKg != null ? `${item.pesoKg.toLocaleString("es-CO")} kg` : "—"}
+                      {item.pesoKg != null ? formatCantidadPeso(item.pesoKg, "KG") : "—"}
                     </TableCell>
                     <TableCell className="num px-4 py-2.5 text-right">
                       {money(item.valorUnitarioFob, orden.moneda)}
@@ -783,6 +783,15 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       puedeEditar={puedeGestionarTransito && orden.estado !== "Anulada"}
                       puedeRecibir={puedeRecibir}
                       onGuardado={() => refresh({ silencioso: true })}
+                    />
+
+                    <PanelSiesaLote
+                      lote={lote}
+                      items={orden.items}
+                      puedeGestionar={puedeGestionarTransito && orden.estado !== "Anulada"}
+                      puedeRecibir={puedeRecibir}
+                      puedeLiquidar={puedeLiquidar}
+                      onCambio={() => refresh({ silencioso: true })}
                     />
 
                     <div className="flex flex-wrap gap-1.5">

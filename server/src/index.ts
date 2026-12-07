@@ -6,6 +6,7 @@ import { cerrarSiesaPool } from "./config/siesa";
 import { recuperarSincronizacionesBiometricoInterrumpidas } from "./jobs/crosschex-recovery";
 import { iniciarSchedulerCrossChex } from "./jobs/crosschex-sync.job";
 import { iniciarSchedulerDespachosSync } from "./jobs/despachos-sync.job";
+import { iniciarSchedulerImportacionesSiesa } from "./jobs/importaciones-siesa-sync.job";
 import { iniciarSchedulerCobranzaSnapshot } from "./jobs/cobranza-snapshot.job";
 import { iniciarSchedulerRetencionNotificaciones } from "./jobs/notificaciones-retencion.job";
 import { iniciarSchedulerServiciosRenovacion } from "./jobs/servicios-renovacion.job";
@@ -153,6 +154,7 @@ Promise.all([
   iniciarSchedulerCrossChex();
   iniciarSchedulerServiciosRenovacion();
   iniciarSchedulerDespachosSync();
+  iniciarSchedulerImportacionesSiesa();
   iniciarSchedulerCobranzaSnapshot();
   iniciarSchedulerRetencionNotificaciones();
   const actualizarBandeja = () =>

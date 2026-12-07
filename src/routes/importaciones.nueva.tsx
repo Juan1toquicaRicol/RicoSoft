@@ -1,4 +1,4 @@
-import { hasPermission } from "@/lib/session";
+import { fetchAuth, hasPermission } from "@/lib/session";
 import { useCorreoBandeja, type CorreoBandejaDetalle } from "@/hooks/use-importaciones-bandeja";
 import { useSession } from "@/lib/session-context";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -85,13 +85,20 @@ import {
 import { useProveedorBusqueda } from "@/hooks/use-proveedores";
 import { useCatalogo } from "@/hooks/use-catalogos";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
-import { money } from "@/lib/data";
+import { money, formatCantidadPeso } from "@/lib/data";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/importaciones/nueva")({
-  validateSearch: (search: Record<string, unknown>): { correoOrigenId?: string } =>
-    typeof search.correoOrigenId === "string" ? { correoOrigenId: search.correoOrigenId } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { correoOrigenId?: string; impSiesaId?: number } => {
+    const out: { correoOrigenId?: string; impSiesaId?: number } = {};
+    if (typeof search.correoOrigenId === "string") out.correoOrigenId = search.correoOrigenId;
+    const imp = Number(search.impSiesaId);
+    if (Number.isInteger(imp) && imp > 0) out.impSiesaId = imp;
+    return out;
+  },
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_CREAR),
   head: () => ({
     meta: [
@@ -247,9 +254,18 @@ interface Verificacion {
   focoId?: string;
 }
 
+/** Lugar del Incoterm: destino en términos C/D (CFR, CIF…), origen en E/F (FOB, EXW…). */
+function lugarPactadoSugerido(s: SugerenciaImp): string | null {
+  const t = (s.incoterm ?? "").toUpperCase();
+  if (["CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"].includes(t)) return s.destino;
+  if (["EXW", "FCA", "FAS", "FOB"].includes(t)) return s.origen;
+  return null;
+}
+
 function EntradaNuevaOrden() {
-  const { correoOrigenId } = Route.useSearch();
+  const { correoOrigenId, impSiesaId } = Route.useSearch();
   const { user, loading } = useSession();
+  if (!correoOrigenId && impSiesaId) return <NuevaOrdenDesdeImpSiesa rowId={impSiesaId} />;
   if (!correoOrigenId) return <NuevaOrdenIntlPage />;
   if (loading)
     return (
@@ -269,6 +285,106 @@ function EntradaNuevaOrden() {
     );
   }
   return <NuevaOrdenDesdeCorreo key={correoOrigenId + "/" + user?.tenantId} id={correoOrigenId} />;
+}
+
+interface SugerenciaImp {
+  fechaOrden: string | null;
+  incoterm: string | null;
+  moneda: string | null;
+  tasaLocal: number | null;
+  condicionPago: string | null;
+  origen: string | null;
+  destino: string | null;
+  notas: string | null;
+  paisOrigen: string | null;
+  proveedor: { id: string | null; nombre: string | null } | null;
+  lineas: {
+    movtoRowId: number;
+    unidad: string | null;
+    precioUnitario: number | null;
+    subpartidaArancelariaId: string | null;
+  }[];
+}
+
+interface PrellenadoImp {
+  numero: string;
+  referenciaImportacion: string | null;
+  fechaArribo: string | null;
+  sugerencia: SugerenciaImp | null;
+  items: ItemFormulario[];
+}
+
+/** Carga el IMP de Siesa (solo lectura) y prellena el formulario normal de nueva orden. */
+function NuevaOrdenDesdeImpSiesa({ rowId }: { rowId: number }) {
+  const [prellenado, setPrellenado] = useState<PrellenadoImp | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let activo = true;
+    fetchAuth(`/importaciones/siesa/documentos/${rowId}`)
+      .then((r) => {
+        if (!activo) return;
+        if (r.vinculo) {
+          setError(`Este IMP ya está vinculado a la orden ${r.vinculo.numeroOrden}.`);
+          return;
+        }
+        const sug = (r.sugerencia ?? null) as SugerenciaImp | null;
+        const porMovto = new Map((sug?.lineas ?? []).map((l) => [l.movtoRowId, l]));
+        const porItem = new Map<number, ItemFormulario>();
+        for (const l of r.documento.lineas as {
+          movtoRowId: number;
+          itemRowId: number;
+          referencia: string | null;
+          descripcion: string | null;
+          cantidadImportada: number;
+        }[]) {
+          const previo = porItem.get(l.itemRowId);
+          if (previo) {
+            previo.cantidad = Number(previo.cantidad) + l.cantidadImportada;
+            continue;
+          }
+          const extra = porMovto.get(l.movtoRowId);
+          porItem.set(l.itemRowId, {
+            ...itemVacio,
+            descripcion: l.descripcion ?? "",
+            referencia: l.referencia ?? "",
+            itemRowId: l.itemRowId,
+            unidadMedida: extra?.unidad?.toUpperCase() ?? "",
+            cantidad: l.cantidadImportada,
+            valorUnitarioFob: extra?.precioUnitario ?? 0,
+            subpartidaArancelariaId: extra?.subpartidaArancelariaId ?? null,
+            _origen: "siesa",
+          });
+        }
+        setPrellenado({
+          numero: r.documento.numero,
+          referenciaImportacion: r.documento.referenciaImportacion,
+          fechaArribo: r.documento.fechaArribo,
+          sugerencia: sug,
+          items: [...porItem.values()],
+        });
+      })
+      .catch((e: unknown) => {
+        if (activo) setError(e instanceof Error ? e.message : "No se pudo consultar Siesa.");
+      });
+    return () => {
+      activo = false;
+    };
+  }, [rowId]);
+
+  if (error)
+    return (
+      <AppShell title="Nueva orden desde Siesa">
+        <p role="alert">{error}</p>
+        <Link to="/importaciones">Volver a Importaciones</Link>
+      </AppShell>
+    );
+  if (!prellenado)
+    return (
+      <AppShell title="Nueva orden desde Siesa">
+        <p>Consultando el documento IMP en Siesa…</p>
+      </AppShell>
+    );
+  return <NuevaOrdenIntlPage origenImp={prellenado} />;
 }
 
 function NuevaOrdenDesdeCorreo({ id }: { id: string }) {
@@ -307,7 +423,13 @@ function sugerenciaCampo(correo: CorreoBandejaDetalle | undefined, campo: string
   return valores.size === 1 ? [...valores][0] : undefined;
 }
 
-function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDetalle }) {
+function NuevaOrdenIntlPage({
+  origenCorreo,
+  origenImp,
+}: {
+  origenCorreo?: CorreoBandejaDetalle;
+  origenImp?: PrellenadoImp;
+}) {
   const navigate = useNavigate();
   const { addOrden } = useImportaciones();
   const {
@@ -357,27 +479,44 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
   // es simplemente "dejar el selector vacío", así se evita el caso de una
   // orden a medio llenar donde no quedó claro si el proveedor es nuevo o
   // simplemente no se buscó todavía.
-  const [proveedorNoCatalogado, setProveedorNoCatalogado] = useState(false);
+  const sugImp = origenImp?.sugerencia ?? null;
+  const [proveedorNoCatalogado, setProveedorNoCatalogado] = useState(
+    !!sugImp?.proveedor && !sugImp.proveedor.id,
+  );
   const [form, setForm] = useState({
-    fechaOrden: hoyISO(),
-    incoterm: sugerenciaCampo(origenCorreo, "incoterm") ?? "FOB",
-    lugarPactado: "",
-    proveedorId: origenCorreo?.proveedor?.id ?? "",
-    proveedorExtranjero: "",
-    proveedorNombreCatalogado: origenCorreo?.proveedor?.nombre ?? "",
-    paisOrigen: sugerenciaCampo(origenCorreo, "paisOrigen") ?? "",
-    moneda: sugerenciaCampo(origenCorreo, "moneda") ?? "USD",
-    trmPactada: 4000,
-    tasaCambioFecha: hoyISO(),
-    tasaCambioFuente: "" as "" | "Oficial" | "Pactada" | "Manual",
+    fechaOrden: sugImp?.fechaOrden ?? hoyISO(),
+    incoterm: sugImp?.incoterm ?? sugerenciaCampo(origenCorreo, "incoterm") ?? "FOB",
+    lugarPactado: sugImp ? (lugarPactadoSugerido(sugImp) ?? "") : "",
+    proveedorId: origenCorreo?.proveedor?.id ?? sugImp?.proveedor?.id ?? "",
+    proveedorExtranjero: !sugImp?.proveedor?.id ? (sugImp?.proveedor?.nombre ?? "") : "",
+    proveedorNombreCatalogado: origenCorreo?.proveedor?.nombre ?? sugImp?.proveedor?.nombre ?? "",
+    paisOrigen: sugImp?.paisOrigen ?? sugerenciaCampo(origenCorreo, "paisOrigen") ?? "",
+    moneda:
+      (sugImp?.moneda && MONEDAS.includes(sugImp.moneda) ? sugImp.moneda : null) ??
+      sugerenciaCampo(origenCorreo, "moneda") ??
+      "USD",
+    trmPactada: sugImp?.tasaLocal && sugImp.tasaLocal > 0 ? sugImp.tasaLocal : 4000,
+    tasaCambioFecha: sugImp?.fechaOrden ?? hoyISO(),
+    tasaCambioFuente: (sugImp?.tasaLocal ? "Pactada" : "") as "" | "Oficial" | "Pactada" | "Manual",
     formaPago: "",
-    condicionPago: "",
+    condicionPago: sugImp?.condicionPago
+      ? `Condición de pago en Siesa: ${sugImp.condicionPago}`
+      : "",
     detallePago: "",
     fechaRequeridaLlegada: "",
     responsableId: "",
-    observaciones: "",
+    observaciones: origenImp
+      ? [
+          `Creada desde el documento ${origenImp.numero} de Siesa${origenImp.referenciaImportacion ? ` (ref. ${origenImp.referenciaImportacion})` : ""}.`,
+          sugImp?.notas?.trim(),
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : "",
   });
-  const [items, setItems] = useState<ItemFormulario[]>([{ ...itemVacio }]);
+  const [items, setItems] = useState<ItemFormulario[]>(
+    origenImp?.items.length ? origenImp.items : [{ ...itemVacio }],
+  );
   // Etapas cuyos errores ya se mostraron (ver etapas-orden-config.ts). Gobierna
   // alerta, aria-invalid, aria-describedby y borde rojo de la etapa actual.
   const [etapasMostradas, setEtapasMostradas] = useState<EtapasMostradas>(new Set());
@@ -1360,7 +1499,7 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
                                 {!!item.pesoKg && !!item.cantidad && (
                                   <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">
                                     {item.cantidad} {item.unidadMedida || "und."} ={" "}
-                                    {Number(item.pesoKg).toLocaleString("es-CO")} kg
+                                    {formatCantidadPeso(Number(item.pesoKg), "KG")}
                                   </p>
                                 )}
                               </TableCell>
@@ -1688,7 +1827,7 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-slate-600">Peso total</dt>
                 <dd className="font-bold text-slate-900">
-                  {pesoTotalKg.toLocaleString("es-CO")} Kg
+                  {formatCantidadPeso(pesoTotalKg, "KG")}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -1755,7 +1894,7 @@ function NuevaOrdenIntlPage({ origenCorreo }: { origenCorreo?: CorreoBandejaDeta
                 Estimado en COP: <strong>{money(estimadoCop, "COP")}</strong>
               </p>
               <p>
-                Peso total: <strong>{pesoTotalKg.toLocaleString("es-CO")} Kg</strong>
+                Peso total: <strong>{formatCantidadPeso(pesoTotalKg, "KG")}</strong>
               </p>
               <p>
                 Ítems: <strong>{items.length}</strong>

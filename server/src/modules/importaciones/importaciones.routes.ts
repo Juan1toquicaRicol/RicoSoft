@@ -4,6 +4,16 @@ import {
   vincularItemHistorico,
   vinculoItemSiesaSchema,
 } from "./importaciones-disponibilidad";
+import {
+  desvincularLoteSiesa,
+  listarCandidatosSiesaLote,
+  obtenerEstadoSiesaLote,
+  vincularLoteSiesa,
+  vinculoLoteSiesaSchema,
+  listarDocumentosSiesa,
+  obtenerCosteoSiesaLote,
+  obtenerDocumentoSiesa,
+} from "./importaciones-siesa.controller";
 import { Router } from "express";
 import { exigirParametrosGuid } from "../../lib/params-guid";
 import {
@@ -169,6 +179,16 @@ router.put(
 );
 
 router.get("/", requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER), listarOrdenesCompraIntl);
+router.get(
+  "/siesa/documentos",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  listarDocumentosSiesa,
+);
+router.get(
+  "/siesa/documentos/:rowId",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerDocumentoSiesa,
+);
 // Antes de "/:id" a propósito: si quedara después, Express interpretaría
 // "trm-oficial" como un :id y nunca llegaría a este handler.
 router.get(
@@ -247,6 +267,32 @@ router.put(
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
   validarBody(asignacionEmbarqueSchema),
   guardarAsignacionEmbarque,
+);
+router.get(
+  "/lotes/:id/siesa",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerEstadoSiesaLote,
+);
+router.get(
+  "/lotes/:id/siesa/costeo",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_LIQUIDAR),
+  obtenerCosteoSiesaLote,
+);
+router.get(
+  "/lotes/:id/siesa/candidatos",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  listarCandidatosSiesaLote,
+);
+router.put(
+  "/lotes/:id/siesa-vinculo",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  validarBody(vinculoLoteSiesaSchema),
+  vincularLoteSiesa,
+);
+router.delete(
+  "/lotes/:id/siesa-vinculo",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  desvincularLoteSiesa,
 );
 router.patch(
   "/lotes/:id/estado",

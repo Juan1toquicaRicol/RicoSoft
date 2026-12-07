@@ -4,6 +4,10 @@ import { z } from "zod";
 import { permisosRequeridos } from "../../lib/catalogo-permisos";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { listarItemsMaestroSiesa } from "../integraciones-siesa/siesa-inventario.service";
+import {
+  leerDocumentoImportacionSiesa,
+  type DocumentoImportacionSiesa,
+} from "../integraciones-siesa/siesa-importaciones.service";
 import { prisma } from "../../config/prisma";
 import type { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
@@ -245,6 +249,7 @@ export async function consultarIngresosImportacion(
       lote: {
         select: {
           blAwb: true,
+          siesaImportDoctoRowId: true,
           ordenCompraId: true,
           fechaLlegadaEstimada: true,
           etaTrackingActual: true,
@@ -261,6 +266,21 @@ export async function consultarIngresosImportacion(
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+  // Datos del IMP de Siesa de los embarques vinculados (solo lectura). Si
+  // Siesa no responde, el ingreso se muestra igual, sin esta información.
+  const docRowIds = [
+    ...new Set(
+      filas.flatMap((f) => (f.lote.siesaImportDoctoRowId ? [f.lote.siesaImportDoctoRowId] : [])),
+    ),
+  ];
+  const documentos = new Map<number, DocumentoImportacionSiesa | null>(
+    await Promise.all(
+      docRowIds.map(
+        async (id) =>
+          [id, await leerDocumentoImportacionSiesa(siesaCiaId, id).catch(() => null)] as const,
+      ),
+    ),
+  );
   return filas.flatMap((fila) => {
     const pendiente = fila.cantidad.minus(fila.conciliada);
     if (pendiente.lte(0) || fila.item.ordenCompraId !== fila.lote.ordenCompraId) return [];
@@ -289,7 +309,27 @@ export async function consultarIngresosImportacion(
             ? "Proveedor"
             : null,
         actualizadoEn: fila.actualizadoEn,
+        siesa: resumenSiesaDelItem(
+          fila.lote.siesaImportDoctoRowId
+            ? (documentos.get(fila.lote.siesaImportDoctoRowId) ?? null)
+            : null,
+          itemRowId,
+        ),
       },
     ];
   });
+}
+
+/** Lo que dice el IMP de Siesa sobre este ítem: estado, arribo y cantidades. */
+function resumenSiesaDelItem(documento: DocumentoImportacionSiesa | null, itemRowId: number) {
+  if (!documento) return null;
+  const lineas = documento.lineas.filter((l) => l.itemRowId === itemRowId);
+  return {
+    documento: documento.numero,
+    estado: documento.estado,
+    fechaArribo: documento.fechaArribo,
+    importada: lineas.reduce((a, l) => a + l.cantidadImportada, 0),
+    nacionalizada: lineas.reduce((a, l) => a + l.cantidadNacionalizada, 0),
+    entrada: lineas.reduce((a, l) => a + l.cantidadEntrada, 0),
+  };
 }

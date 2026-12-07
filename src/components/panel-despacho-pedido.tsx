@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { DespachoPedido } from "@/hooks/use-comercial";
-import { formatCantidad } from "@/lib/data";
+import { formatCantidadPeso } from "@/lib/data";
 import { CLASES_TONO_ESTADO } from "@/lib/estado-tono";
 import { formatearFechaDocumento, formatearHoraDocumento } from "@/lib/fecha-local";
 import { cn } from "@/lib/utils";
@@ -116,13 +116,13 @@ export function VistaDespachoPedido({
               <EstadoBadge estado={despacho.resumen.estado} />
             </Tarjeta>
             <Tarjeta etiqueta="Pedida">
-              {formatCantidad(despacho.resumen.cantidadPedida, null)}
+              {formatCantidadPeso(despacho.resumen.cantidadPedida, "KG")}
             </Tarjeta>
             <Tarjeta etiqueta="Remisionada">
-              {formatCantidad(despacho.resumen.cantidadRemisionada, null)}
+              {formatCantidadPeso(despacho.resumen.cantidadRemisionada, "KG")}
             </Tarjeta>
             <Tarjeta etiqueta="Pendiente">
-              {formatCantidad(despacho.resumen.cantidadPendiente, null)}
+              {formatCantidadPeso(despacho.resumen.cantidadPendiente, "KG")}
             </Tarjeta>
           </dl>
 
@@ -148,12 +148,12 @@ export function VistaDespachoPedido({
                           {r.anulada && <EstadoBadge estado="Anulada" />}
                         </TableCell>
                         <TableCell>{formatearFechaDocumento(r.fecha)}</TableCell>
-                        <TableCell numeric>{formatCantidad(r.cantidadTotal, null)}</TableCell>
+                        <TableCell numeric>{formatCantidadPeso(r.cantidadTotal, "KG")}</TableCell>
                         <TableCell className="text-slate-600">
                           {r.lineas
                             .map(
                               (l) =>
-                                `${l.referencia ?? "Sin referencia"} × ${formatCantidad(l.cantidad, null)}`,
+                                `${l.referencia ?? "Sin referencia"} × ${formatCantidadPeso(l.cantidad, "KG")}`,
                             )
                             .join(" · ")}
                         </TableCell>
