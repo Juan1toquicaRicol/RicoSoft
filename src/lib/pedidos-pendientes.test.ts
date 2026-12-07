@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PedidoPendienteFacturar } from "@/hooks/use-ventas";
-import { agruparPendientesPorCliente, filtrarPedidosPendientes } from "./pedidos-pendientes";
+import {
+  agruparPendientesPorCliente,
+  claveAgrupacionPendiente,
+  filtrarPedidosPendientes,
+  ordenarPendientes,
+} from "./pedidos-pendientes";
 
 const pedido = (over: Partial<PedidoPendienteFacturar>): PedidoPendienteFacturar => ({
   pedidoRowId: 1,
@@ -89,5 +94,70 @@ describe("filtrarPedidosPendientes", () => {
 
   it("sin coincidencias -> vacío", () => {
     expect(filtrarPedidosPendientes(lista, "zzz")).toEqual([]);
+  });
+});
+
+describe("ordenarPendientes", () => {
+  const lista = [
+    pedido({
+      pedidoRowId: 1,
+      consecutivo: 3,
+      valorPendiente: 500,
+      fecha: "2026-12-02T00:00:00.000Z",
+      clienteNombre: "Beta",
+    }),
+    pedido({
+      pedidoRowId: 2,
+      consecutivo: 1,
+      valorPendiente: 900,
+      fecha: "2026-12-05T00:00:00.000Z",
+      clienteNombre: "Álamo",
+    }),
+    pedido({
+      pedidoRowId: 3,
+      consecutivo: 2,
+      valorPendiente: 500,
+      fecha: "2026-11-30T00:00:00.000Z",
+      clienteNombre: "Cedro",
+    }),
+  ];
+
+  it("ordena por pendiente descendente y desempata por consecutivo", () => {
+    expect(ordenarPendientes(lista, "pendiente", "desc").map((p) => p.pedidoRowId)).toEqual([
+      2, 3, 1,
+    ]);
+  });
+
+  it("ordena por fecha ascendente sin mutar la lista original", () => {
+    const copia = [...lista];
+    expect(ordenarPendientes(lista, "fecha", "asc").map((p) => p.pedidoRowId)).toEqual([3, 1, 2]);
+    expect(lista).toEqual(copia);
+  });
+
+  it("ordena por cliente sin distinguir tildes", () => {
+    expect(ordenarPendientes(lista, "cliente", "asc").map((p) => p.clienteNombre)).toEqual([
+      "Álamo",
+      "Beta",
+      "Cedro",
+    ]);
+  });
+});
+
+describe("claveAgrupacionPendiente", () => {
+  it("sin agrupar devuelve null", () => {
+    expect(claveAgrupacionPendiente("ninguno")).toBeNull();
+  });
+
+  it("agrupa por cliente, vendedor y mes; sin dato usa una etiqueta explícita", () => {
+    const p = pedido({ fecha: "2026-12-03T00:00:00.000Z" });
+    expect(claveAgrupacionPendiente("cliente")!(p)).toBe("COLPLAST S.A.S.");
+    expect(claveAgrupacionPendiente("vendedor")!(p)).toBe("Luz Jaramillo");
+    expect(claveAgrupacionPendiente("mes")!(p)).toBe("2026-12");
+    expect(claveAgrupacionPendiente("cliente")!(pedido({ clienteNombre: null }))).toBe(
+      "Sin cliente",
+    );
+    expect(claveAgrupacionPendiente("vendedor")!(pedido({ vendedorNombre: null }))).toBe(
+      "Sin vendedor",
+    );
   });
 });

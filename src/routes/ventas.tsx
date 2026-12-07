@@ -16,6 +16,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PanelColapsable } from "@/components/ui/panel-colapsable";
+import { DetallePedidoTrazabilidadDialog } from "@/components/detalle-pedido-trazabilidad-dialog";
+import {
+  FilaGrupo,
+  OPCION_SIN_AGRUPAR,
+  SelectorAgrupacion,
+} from "@/components/ui/selector-agrupacion";
 import {
   useCentroComercial,
   useDisponibilidadComercial,
@@ -24,6 +30,7 @@ import {
   useLotesProducto,
   useDocumentosLoteProducto,
   usePedidosPendientesFacturar,
+  type PedidoPendienteFacturar,
   type DisponibilidadComercial,
   type ItemBusqueda,
   type ContextoProducto,
@@ -32,7 +39,15 @@ import {
   type RespuestaLotesProducto,
 } from "@/hooks/use-ventas";
 import { compact, formatCantidad, formatCantidadKgTon, money } from "@/lib/data";
-import { agruparPendientesPorCliente, filtrarPedidosPendientes } from "@/lib/pedidos-pendientes";
+import { agruparFilas } from "@/lib/agrupar";
+import {
+  agruparPendientesPorCliente,
+  claveAgrupacionPendiente,
+  filtrarPedidosPendientes,
+  ordenarPendientes,
+  type CampoOrdenPendientes,
+  type CriterioAgrupacionPendientes,
+} from "@/lib/pedidos-pendientes";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
@@ -884,13 +899,33 @@ const cabeceraPend =
  * que Analítica). Por pedido o agrupado por cliente. Solo lectura (Siesa).
  */
 function PanelPedidosPendientes() {
-  const { datos, loading, error, refresh } = usePedidosPendientesFacturar();
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  // El rango se aplica solo si es válido (desde <= hasta): el servidor rechaza uno invertido.
+  const rangoValido = !desde || !hasta || desde <= hasta;
+  const [rangoAplicado, setRangoAplicado] = useState<{ desde?: string; hasta?: string }>({});
+  useEffect(() => {
+    if (rangoValido) setRangoAplicado({ desde: desde || undefined, hasta: hasta || undefined });
+  }, [desde, hasta, rangoValido]);
+  const { datos, loading, error, refresh } = usePedidosPendientesFacturar(rangoAplicado);
   const [vista, setVista] = useState<"pedido" | "cliente">("pedido");
   const [filtro, setFiltro] = useState("");
+  const [agrupacion, setAgrupacion] = useState<CriterioAgrupacionPendientes>("ninguno");
+  const [campoOrden, setCampoOrden] = useState<CampoOrdenPendientes>("pendiente");
+  const [direccion, setDireccion] = useState<"asc" | "desc">("desc");
+  const [detalle, setDetalle] = useState<PedidoPendienteFacturar | null>(null);
 
   const pedidos = useMemo(
     () => filtrarPedidosPendientes(datos?.pedidos ?? [], filtro),
     [datos, filtro],
+  );
+  const gruposPedidos = useMemo(
+    () =>
+      agruparFilas(
+        ordenarPendientes(pedidos, campoOrden, direccion),
+        claveAgrupacionPendiente(agrupacion),
+      ),
+    [pedidos, campoOrden, direccion, agrupacion],
   );
   const clientes = useMemo(() => agruparPendientesPorCliente(pedidos), [pedidos]);
   const resumen = datos?.resumen;
@@ -999,7 +1034,85 @@ function PanelPedidosPendientes() {
               placeholder="Buscar cliente, NIT, vendedor o pedido"
               aria-label="Buscar pedidos pendientes"
             />
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+              <Input
+                type="date"
+                value={desde}
+                onChange={(e) => setDesde(e.target.value)}
+                className="h-8 w-36 text-xs"
+                aria-label="Pedidos desde"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+              <Input
+                type="date"
+                value={hasta}
+                onChange={(e) => setHasta(e.target.value)}
+                className="h-8 w-36 text-xs"
+                aria-label="Pedidos hasta"
+              />
+            </div>
+            {(desde || hasta) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 text-xs"
+                onClick={() => {
+                  setDesde("");
+                  setHasta("");
+                }}
+              >
+                Quitar fechas
+              </Button>
+            )}
+            {vista === "pedido" && (
+              <>
+                <SelectorAgrupacion
+                  value={agrupacion}
+                  onChange={(v) => setAgrupacion(v as CriterioAgrupacionPendientes)}
+                  opciones={[
+                    OPCION_SIN_AGRUPAR,
+                    { value: "cliente", label: "Agrupar por cliente" },
+                    { value: "vendedor", label: "Agrupar por vendedor" },
+                    { value: "mes", label: "Agrupar por mes" },
+                  ]}
+                />
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={campoOrden}
+                    onChange={(e) => setCampoOrden(e.target.value as CampoOrdenPendientes)}
+                    aria-label="Ordenar por"
+                    className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs"
+                  >
+                    <option value="pendiente">Ordenar: pendiente</option>
+                    <option value="valorPedido">Ordenar: valor del pedido</option>
+                    <option value="fecha">Ordenar: fecha</option>
+                    <option value="dias">Ordenar: días abierto</option>
+                    <option value="avance">Ordenar: avance</option>
+                    <option value="cliente">Ordenar: cliente</option>
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-xs"
+                    aria-label={direccion === "desc" ? "Orden descendente" : "Orden ascendente"}
+                    onClick={() => setDireccion((d) => (d === "desc" ? "asc" : "desc"))}
+                  >
+                    {direccion === "desc" ? "↓ Mayor a menor" : "↑ Menor a mayor"}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
+          {!rangoValido && (
+            <p className="text-xs text-red-600">
+              La fecha inicial no puede ser posterior a la fecha final.
+            </p>
+          )}
 
           {pedidos.length === 0 ? (
             <p className="text-xs text-slate-500">
@@ -1022,39 +1135,71 @@ function PanelPedidosPendientes() {
                       <TableHead className={`${cabeceraPend} text-right`}>Pendiente</TableHead>
                       <TableHead className={cabeceraPend}>Avance</TableHead>
                       <TableHead className={`${cabeceraPend} text-right`}>Días</TableHead>
+                      <TableHead className={cabeceraPend}>
+                        <span className="sr-only">Detalle</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="text-xs text-slate-800">
-                    {pedidos.map((p) => (
-                      <TableRow key={p.pedidoRowId}>
-                        <TableCell className="px-3 py-2 font-mono font-semibold">
-                          {p.consecutivo ?? "—"}
-                        </TableCell>
-                        <TableCell className="px-3 py-2 whitespace-nowrap">
-                          {fechaCorta(p.fecha)}
-                        </TableCell>
-                        <TableCell className="px-3 py-2">
-                          <div className="max-w-[220px] truncate font-semibold">
-                            {p.clienteNombre ?? "Sin cliente"}
-                          </div>
-                        </TableCell>
-                        <TableCell className="px-3 py-2">
-                          <div className="max-w-[160px] truncate">{p.vendedorNombre ?? "—"}</div>
-                        </TableCell>
-                        <TableCell className="num px-3 py-2 text-right">
-                          {money(p.valorPedido)}
-                        </TableCell>
-                        <TableCell className="num px-3 py-2 text-right">
-                          {money(p.valorFacturado)}
-                        </TableCell>
-                        <TableCell className="num px-3 py-2 text-right font-bold text-slate-900">
-                          {money(p.valorPendiente)}
-                        </TableCell>
-                        <TableCell className="px-3 py-2">
-                          <AvanceFacturado porcentaje={p.porcentajeFacturado} />
-                        </TableCell>
-                        <TableCell className="num px-3 py-2 text-right">{p.diasAbierto}</TableCell>
-                      </TableRow>
+                    {gruposPedidos.map((g) => (
+                      <Fragment key={g.clave || "todos"}>
+                        {g.clave !== "" && (
+                          <FilaGrupo clave={g.clave} cantidad={g.filas.length} colSpan={10} />
+                        )}
+                        {g.filas.map((p) => (
+                          <TableRow
+                            key={p.pedidoRowId}
+                            className="cursor-pointer"
+                            onClick={() => setDetalle(p)}
+                          >
+                            <TableCell className="px-3 py-2 font-mono font-semibold">
+                              {p.consecutivo ?? "—"}
+                            </TableCell>
+                            <TableCell className="px-3 py-2 whitespace-nowrap">
+                              {fechaCorta(p.fecha)}
+                            </TableCell>
+                            <TableCell className="px-3 py-2">
+                              <div className="max-w-[220px] truncate font-semibold">
+                                {p.clienteNombre ?? "Sin cliente"}
+                              </div>
+                            </TableCell>
+                            <TableCell className="px-3 py-2">
+                              <div className="max-w-[160px] truncate">
+                                {p.vendedorNombre ?? "—"}
+                              </div>
+                            </TableCell>
+                            <TableCell className="num px-3 py-2 text-right">
+                              {money(p.valorPedido)}
+                            </TableCell>
+                            <TableCell className="num px-3 py-2 text-right">
+                              {money(p.valorFacturado)}
+                            </TableCell>
+                            <TableCell className="num px-3 py-2 text-right font-bold text-slate-900">
+                              {money(p.valorPendiente)}
+                            </TableCell>
+                            <TableCell className="px-3 py-2">
+                              <AvanceFacturado porcentaje={p.porcentajeFacturado} />
+                            </TableCell>
+                            <TableCell className="num px-3 py-2 text-right">
+                              {p.diasAbierto}
+                            </TableCell>
+                            <TableCell className="px-3 py-2 text-right">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDetalle(p);
+                                }}
+                              >
+                                Ver detalle
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>
@@ -1105,6 +1250,13 @@ function PanelPedidosPendientes() {
           )}
         </div>
       )}
+      <DetallePedidoTrazabilidadDialog
+        clienteRowId={detalle?.clienteRowId ?? null}
+        pedidoRowId={detalle && detalle.clienteRowId !== null ? detalle.pedidoRowId : null}
+        titulo={detalle ? `Pedido ${detalle.consecutivo ?? detalle.pedidoRowId}` : undefined}
+        pedidoComercialId={detalle?.pedidoComercialId}
+        onClose={() => setDetalle(null)}
+      />
     </PanelColapsable>
   );
 }

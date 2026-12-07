@@ -53,6 +53,7 @@ import {
   listarPedidosClienteSchema,
   listarRemisionesClienteSchema,
   listarFacturasClienteSchema,
+  pedidosPendientesFacturarSchema,
   trazabilidadPedidoSchema,
   detalleRemisionSchema,
 } from "./ventas.schemas";
@@ -441,6 +442,10 @@ export const obtenerPedidosPendientesFacturar = async (
   req: AuthenticatedRequest,
   res: Response,
 ) => {
+  const parseo = pedidosPendientesFacturarSchema.safeParse(req.query);
+  if (!parseo.success) {
+    return res.status(400).json({ message: parseo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
   const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
   if (!siesaCiaId) {
     return res.json({
@@ -455,14 +460,35 @@ export const obtenerPedidosPendientesFacturar = async (
 
   try {
     const [filas, facturadoMes] = await Promise.all([
-      leerPedidosPendientesFacturarSiesa(siesaCiaId),
+      leerPedidosPendientesFacturarSiesa(siesaCiaId, undefined, {
+        desde: parseo.data.desde,
+        hasta: parseo.data.hasta,
+      }),
       leerResumenVentaDiaSiesa(siesaCiaId, inicioMes, inicioMesSiguiente),
     ]);
     const { pedidos, resumen } = resumirPedidosPendientesFacturar(filas, ahora);
+    // Pedido equivalente en RicoSoft (si ya se sincronizó): solo del tenant autenticado, para que
+    // la fila pueda enlazar a su detalle. Es informativo; si falla, la lista sale sin enlaces.
+    const enlaces = new Map<number, string>();
+    try {
+      const locales = await prisma.pedidoComercial.findMany({
+        where: {
+          tenantId: req.user!.tenantId,
+          erpRowId: { in: pedidos.map((p) => p.pedidoRowId) },
+        },
+        select: { id: true, erpRowId: true },
+      });
+      for (const l of locales) if (l.erpRowId !== null) enlaces.set(l.erpRowId, l.id);
+    } catch (error) {
+      console.error("No se pudieron enlazar los pedidos pendientes con RicoSoft:", error);
+    }
     return res.json({
       disponible: true,
       resumen,
-      pedidos,
+      pedidos: pedidos.map((p) => ({
+        ...p,
+        pedidoComercialId: enlaces.get(p.pedidoRowId) ?? null,
+      })),
       facturadoMes: {
         neto: Math.round(facturadoMes.neto),
         documentos: facturadoMes.documentos,

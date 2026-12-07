@@ -9,6 +9,9 @@ export interface ItemComercial {
   itemRowId: number | null;
   referencia: string | null;
   descripcion: string;
+  /** Criterios LINEA/SUBLINEA del ítem en Siesa (solo lectura, solo en el detalle del pedido). */
+  linea?: string | null;
+  sublinea?: string | null;
   bodegaRowId: number | null;
   bodega: string | null;
   unidadMedida: string | null;

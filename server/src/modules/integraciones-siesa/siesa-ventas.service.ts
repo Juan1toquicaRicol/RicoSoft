@@ -1719,3 +1719,87 @@ export async function leerDocumentosLoteFacturadoSiesa(
     cantidad: Number(r.cantidad ?? 0),
   }));
 }
+
+export interface ProductoVendidoRangoSiesa {
+  itemRowId: number;
+  referencia: string | null;
+  descripcion: string | null;
+  unidadMedida: string | null;
+  cantidad: number;
+  /** bruto - descuentos, SIN IVA. */
+  neto: number;
+  costo: number;
+  /** Utilidad real de Siesa (v470_utilidad_prom): neto - costo. */
+  utilidad: number;
+  documentos: number;
+  clientes: number;
+}
+
+/**
+ * Ventas por producto dentro de [desde, hasta) con costo y utilidad reales, opcionalmente de un
+ * solo vendedor (para objetivos VENDEDOR). Misma fuente y filtros ya verificados en vivo para
+ * leerTopProductosVentaKilosSiesa / leerTopClientesPorMargenSiesa: v470_ventas con
+ * v470_rowid_docto_fact IS NOT NULL (solo ventas reales) unida a t461 para el vendedor y el
+ * cliente. A diferencia de la de kilos, NO se limita a KG: cada ítem se vende en una sola unidad
+ * (verificado), así que se muestra su cantidad con su unidad. Devuelve todos los productos; el
+ * llamador recorta (necesita el total para la participación). Solo lectura.
+ */
+export async function leerProductosVendidosRangoSiesa(
+  ciaId: number,
+  desde: Date,
+  hasta: Date,
+  vendedorSiesaRowId?: number | null,
+): Promise<ProductoVendidoRangoSiesa[]> {
+  const pool = await getSiesaPool();
+  const request = pool.request().input("ciaId", ciaId).input("desde", desde).input("hasta", hasta);
+  let filtroVendedor = "";
+  if (vendedorSiesaRowId != null) {
+    request.input("vendedorSiesaRowId", vendedorSiesaRowId);
+    filtroVendedor = "AND f.f461_rowid_tercero_vendedor = @vendedorSiesaRowId";
+  }
+  const { recordset } = await request.query<{
+    itemRowId: number;
+    referencia: string | null;
+    descripcion: string | null;
+    unidadMedida: string | null;
+    cantidad: number;
+    neto: number;
+    costo: number;
+    utilidad: number;
+    documentos: number;
+    clientes: number;
+  }>(`
+    SELECT
+      v.v470_rowid_item_ext AS itemRowId,
+      MAX(it.f120_referencia) AS referencia,
+      MAX(it.f120_descripcion) AS descripcion,
+      MAX(LTRIM(RTRIM(v.v470_id_unidad_medida))) AS unidadMedida,
+      SUM(v.v470_cant_base) AS cantidad,
+      SUM(v.v470_vlr_bruto - ISNULL(v.v470_vlr_dscto_linea, 0) - ISNULL(v.v470_vlr_dscto_global, 0)) AS neto,
+      SUM(v.v470_costo_prom_tot) AS costo,
+      SUM(v.v470_utilidad_prom) AS utilidad,
+      COUNT(DISTINCT v.v470_rowid_docto_fact) AS documentos,
+      COUNT(DISTINCT f.f461_rowid_tercero_fact) AS clientes
+    FROM v470_ventas v
+    INNER JOIN t461_cm_docto_factura_venta f
+      ON f.f461_rowid_docto = v.v470_rowid_docto_fact AND f.f461_id_cia = v.v470_id_cia
+    LEFT JOIN t120_mc_items it ON it.f120_rowid = v.v470_rowid_item_ext
+    WHERE v.v470_id_cia = @ciaId
+      AND v.v470_rowid_docto_fact IS NOT NULL
+      AND v.v470_id_fecha >= @desde AND v.v470_id_fecha < @hasta
+      ${filtroVendedor}
+    GROUP BY v.v470_rowid_item_ext
+  `);
+  return recordset.map((r) => ({
+    itemRowId: r.itemRowId,
+    referencia: r.referencia?.trim() || null,
+    descripcion: r.descripcion?.trim() || null,
+    unidadMedida: r.unidadMedida?.trim() || null,
+    cantidad: Number(r.cantidad ?? 0),
+    neto: Number(r.neto ?? 0),
+    costo: Number(r.costo ?? 0),
+    utilidad: Number(r.utilidad ?? 0),
+    documentos: r.documentos,
+    clientes: r.clientes,
+  }));
+}

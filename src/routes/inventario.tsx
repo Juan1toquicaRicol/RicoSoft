@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Info, Loader2, Settings } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -27,6 +27,11 @@ import {
 } from "@/hooks/use-inventario";
 import { useContextoProducto } from "@/hooks/use-ventas";
 import { formatCantidad, money } from "@/lib/data";
+import {
+  filtrarPorClasificacion,
+  ordenarPorSublinea,
+  type ConClasificacion,
+} from "@/lib/inventario-clasificacion";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
@@ -138,10 +143,12 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
             />
           </TableCell>
         )}
-        <TableCell className="text-xs text-slate-600">{p.referencia ?? "—"}</TableCell>
+        <TableCell className="text-xs font-bold text-slate-900">{p.sublinea ?? "—"}</TableCell>
         <TableCell className="text-xs font-semibold text-slate-800">
           {p.descripcion ?? "Producto sin descripción"}
         </TableCell>
+        <TableCell className="text-xs text-slate-600">{p.linea ?? "—"}</TableCell>
+        <TableCell className="text-xs text-slate-600">{p.referencia ?? "—"}</TableCell>
         <TableCell className="num text-right text-xs text-slate-700">
           {formatCantidad(p.ventaPromedioMensual, p.unidadMedida)}/mes
         </TableCell>
@@ -170,7 +177,7 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
       </TableRow>
       {expandible && abierto && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={6} className="bg-slate-50/60 px-6 py-4">
+          <TableCell colSpan={8} className="bg-slate-50/60 px-6 py-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Registro histórico de ventas
             </p>
@@ -246,10 +253,16 @@ function TablaProductos({
         <TableRow className="hover:bg-slate-100/80">
           {expandible && <TableHead className="w-8" />}
           <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
-            Referencia
+            Sublínea
           </TableHead>
           <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
             Producto
+          </TableHead>
+          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+            Línea
+          </TableHead>
+          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+            Referencia
           </TableHead>
           <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
             Venta promedio
@@ -263,6 +276,13 @@ function TablaProductos({
         </TableRow>
       </TableHeader>
       <TableBody>
+        {productos.length === 0 && (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={8} className="py-4 text-center text-xs text-slate-500">
+              Ningún producto coincide con la búsqueda.
+            </TableCell>
+          </TableRow>
+        )}
         {productos.map((p) => (
           <FilaProducto key={p.itemRowId} p={p} expandible={expandible} />
         ))}
@@ -302,10 +322,12 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
             )}
           />
         </TableCell>
-        <TableCell className="text-xs text-slate-600">{r.referencia ?? "—"}</TableCell>
+        <TableCell className="text-xs font-bold text-slate-900">{r.sublinea ?? "—"}</TableCell>
         <TableCell className="text-xs font-semibold text-slate-800">
           {r.descripcion ?? "Producto sin descripción"}
         </TableCell>
+        <TableCell className="text-xs text-slate-600">{r.linea ?? "—"}</TableCell>
+        <TableCell className="text-xs text-slate-600">{r.referencia ?? "—"}</TableCell>
         <TableCell className="num text-right text-xs text-slate-600">
           {formatCantidad(r.demandaProyectada, r.unidadMedida)}
         </TableCell>
@@ -334,7 +356,7 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
       </TableRow>
       {abierto && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={9} className="bg-slate-50/60 px-6 py-4">
+          <TableCell colSpan={11} className="bg-slate-50/60 px-6 py-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Por qué se recomienda producir esto
             </p>
@@ -517,6 +539,32 @@ function Inventario() {
   const { pronostico, loading: cargandoPronostico } = usePronosticoDemanda();
   const { produccion, loading: cargandoProduccion } = useProduccionRecomendada();
 
+  // Búsqueda por similitud (sublínea, producto, línea o referencia) y orden alfabético por
+  // sublínea, aplicados a todas las tablas de producto de la página.
+  const [busqueda, setBusqueda] = useState("");
+  const vista = <T extends ConClasificacion>(items: T[] | undefined) =>
+    ordenarPorSublinea(filtrarPorClasificacion(items ?? [], busqueda));
+  const topDemanda = useMemo(
+    () => vista(pronostico.topDemanda),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pronostico.topDemanda, busqueda],
+  );
+  const tendenciaFuerte = useMemo(
+    () => vista(pronostico.tendenciaFuerte),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pronostico.tendenciaFuerte, busqueda],
+  );
+  const perdiendoRotacion = useMemo(
+    () => vista(pronostico.perdiendoRotacion),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pronostico.perdiendoRotacion, busqueda],
+  );
+  const recomendaciones = useMemo(
+    () => vista(produccion.recomendaciones),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [produccion.recomendaciones, busqueda],
+  );
+
   return (
     <AppShell
       title="Inventario"
@@ -581,6 +629,21 @@ function Inventario() {
             </div>
           </div>
 
+          {(pronostico.disponible || produccion.disponible) && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="h-9 w-80 text-xs"
+                placeholder="Buscar por sublínea, producto, línea o referencia"
+                aria-label="Buscar productos"
+              />
+              <span className="text-[11px] text-slate-500">
+                Ordenado alfabéticamente por sublínea. Aplica a todas las tablas de productos.
+              </span>
+            </div>
+          )}
+
           {/* "Top demanda" priorizado más arriba en la jerarquía visual —
               representa demanda real y orienta decisiones comerciales/
               operativas antes que el detalle de antigüedad/liquidación. */}
@@ -594,7 +657,7 @@ function Inventario() {
                   clic en un producto para ver su registro histórico de ventas (clientes y monto).
                 </p>
                 <div className="mt-4 overflow-x-auto">
-                  <TablaProductos productos={pronostico.topDemanda ?? []} expandible />
+                  <TablaProductos productos={topDemanda} expandible />
                 </div>
               </div>
             )}
@@ -651,7 +714,7 @@ function Inventario() {
                     anteriores — crecimiento u caída marcada
                   </p>
                   <div className="mt-4 overflow-x-auto">
-                    <TablaProductos productos={pronostico.tendenciaFuerte ?? []} />
+                    <TablaProductos productos={tendenciaFuerte} />
                   </div>
                 </div>
               )}
@@ -664,7 +727,7 @@ function Inventario() {
                     anterior — revisar antes de volver a producir/comprar
                   </p>
                   <div className="mt-4 overflow-x-auto">
-                    <TablaProductos productos={pronostico.perdiendoRotacion ?? []} expandible />
+                    <TablaProductos productos={perdiendoRotacion} expandible />
                   </div>
                 </div>
               )}
@@ -710,10 +773,16 @@ function Inventario() {
                       <TableRow className="hover:bg-slate-100/80">
                         <TableHead className="w-8" />
                         <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
-                          Referencia
+                          Sublínea
                         </TableHead>
                         <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                           Producto
+                        </TableHead>
+                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                          Línea
+                        </TableHead>
+                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                          Referencia
                         </TableHead>
                         <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                           Demanda proy.
@@ -736,7 +805,17 @@ function Inventario() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {(produccion.recomendaciones ?? []).map((r) => (
+                      {recomendaciones.length === 0 && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell
+                            colSpan={11}
+                            className="py-4 text-center text-xs text-slate-500"
+                          >
+                            Ningún producto coincide con la búsqueda.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {recomendaciones.map((r) => (
                         <FilaProduccionRecomendada key={r.itemRowId} r={r} />
                       ))}
                     </TableBody>

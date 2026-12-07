@@ -29,6 +29,7 @@ import {
   calcularInventarioObjetivo,
   UMBRALES_INVENTARIO_OBJETIVO_DEFECTO,
 } from "../../domain/planeacion/inventario-objetivo";
+import { conClasificacionSiesa } from "../integraciones-siesa/siesa-clasificacion-items.service";
 import { actualizarConfiguracionInventarioSchema } from "./inventario.schemas";
 import { CAMPOS_PARAMETROS_NEGOCIO, extraerParametrosNegocio } from "../../lib/parametros-negocio";
 
@@ -156,7 +157,18 @@ export const obtenerPronosticoDemandaGerencial = async (
       ahora,
       umbrales.demanda,
     );
-    return res.json({ disponible: true, ...pronostico });
+    const [topDemanda, tendenciaFuerte, perdiendoRotacion] = await Promise.all([
+      conClasificacionSiesa(tenant.siesaCiaId, pronostico.topDemanda),
+      conClasificacionSiesa(tenant.siesaCiaId, pronostico.tendenciaFuerte),
+      conClasificacionSiesa(tenant.siesaCiaId, pronostico.perdiendoRotacion),
+    ]);
+    return res.json({
+      disponible: true,
+      ...pronostico,
+      topDemanda,
+      tendenciaFuerte,
+      perdiendoRotacion,
+    });
   } catch (error) {
     console.error("Error al calcular el pronóstico de demanda desde Siesa:", error);
     return res.json({
@@ -202,7 +214,10 @@ export const obtenerProduccionRecomendadaGerencial = async (
     ]);
     const pronostico = calcularPronosticoDemandaSiesa(ventasMensuales, ahora, umbrales.demanda);
     const recomendaciones = calcularProduccionRecomendadaSiesa(pronostico.todos, existencias);
-    return res.json({ disponible: true, recomendaciones });
+    return res.json({
+      disponible: true,
+      recomendaciones: await conClasificacionSiesa(tenant.siesaCiaId, recomendaciones),
+    });
   } catch (error) {
     console.error("Error al calcular la producción recomendada desde Siesa:", error);
     return res.json({

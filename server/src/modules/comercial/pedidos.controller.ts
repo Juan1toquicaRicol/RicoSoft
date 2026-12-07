@@ -12,6 +12,7 @@ import {
 } from "./comercial.schemas";
 import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { leerPdvSiesa } from "../integraciones-siesa/siesa-pedidos.service";
+import { conClasificacionSiesa } from "../integraciones-siesa/siesa-clasificacion-items.service";
 import {
   siguienteNumeroPedidoComercial,
   avanzarContadorPedidoComercial,
@@ -229,7 +230,14 @@ export const obtenerPedido = async (req: AuthenticatedRequest, res: Response) =>
   if (!pedido) {
     return res.status(404).json({ message: "Pedido no encontrado." });
   }
-  return res.json(serializarPedido(pedido));
+  const serializado = serializarPedido(pedido);
+  // Línea/sublínea del ítem (criterios de Siesa, solo lectura, no se guardan): informativas, si
+  // Siesa no responde las líneas salen sin ellas.
+  const items = await conClasificacionSiesa(
+    await resolverCiaSiesa(tenantId),
+    serializado.items as unknown as { itemRowId: number | null }[],
+  );
+  return res.json({ ...serializado, items });
 };
 
 /**

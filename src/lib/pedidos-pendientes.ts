@@ -68,3 +68,55 @@ export function filtrarPedidosPendientes(
       .some((v) => normalizar(v).includes(t)),
   );
 }
+
+export type CriterioAgrupacionPendientes = "ninguno" | "cliente" | "vendedor" | "mes";
+
+/** Función de clave para `agruparFilas`; null = sin agrupar. El mes sale de la fecha (UTC). */
+export function claveAgrupacionPendiente(
+  criterio: CriterioAgrupacionPendientes,
+): ((p: PedidoPendienteFacturar) => string) | null {
+  switch (criterio) {
+    case "cliente":
+      return (p) => p.clienteNombre ?? "Sin cliente";
+    case "vendedor":
+      return (p) => p.vendedorNombre ?? "Sin vendedor";
+    case "mes":
+      return (p) => p.fecha.slice(0, 7);
+    default:
+      return null;
+  }
+}
+
+export type CampoOrdenPendientes =
+  "pendiente" | "valorPedido" | "fecha" | "dias" | "avance" | "cliente";
+
+/** Ordena sin mutar la lista; los empates se resuelven por consecutivo para que sea estable. */
+export function ordenarPendientes(
+  pedidos: PedidoPendienteFacturar[],
+  campo: CampoOrdenPendientes,
+  direccion: "asc" | "desc",
+): PedidoPendienteFacturar[] {
+  const valor = (p: PedidoPendienteFacturar): number | string => {
+    switch (campo) {
+      case "pendiente":
+        return p.valorPendiente;
+      case "valorPedido":
+        return p.valorPedido;
+      case "fecha":
+        return p.fecha;
+      case "dias":
+        return p.diasAbierto;
+      case "avance":
+        return p.porcentajeFacturado;
+      case "cliente":
+        return normalizar(p.clienteNombre ?? "");
+    }
+  };
+  const signo = direccion === "asc" ? 1 : -1;
+  return [...pedidos].sort((a, b) => {
+    const va = valor(a);
+    const vb = valor(b);
+    const cmp = va < vb ? -1 : va > vb ? 1 : 0;
+    return cmp !== 0 ? cmp * signo : (a.consecutivo ?? 0) - (b.consecutivo ?? 0);
+  });
+}

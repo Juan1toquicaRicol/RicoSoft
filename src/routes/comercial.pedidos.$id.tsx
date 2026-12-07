@@ -521,6 +521,8 @@ function DetallePedido() {
                   <TableRow>
                     <TableHead>Referencia</TableHead>
                     <TableHead>Descripción</TableHead>
+                    <TableHead>Línea</TableHead>
+                    <TableHead>Sublínea</TableHead>
                     <TableHead className="text-right">Cantidad</TableHead>
                     <TableHead className="text-right">Precio</TableHead>
                     <TableHead className="text-right">Descuento</TableHead>
@@ -536,6 +538,8 @@ function DetallePedido() {
                       <TableRow key={it.id ?? idx}>
                         <TableCell>{it.referencia || "—"}</TableCell>
                         <TableCell>{it.descripcion}</TableCell>
+                        <TableCell>{it.linea || "—"}</TableCell>
+                        <TableCell>{it.sublinea || "—"}</TableCell>
                         <TableCell className="text-right">
                           {formatCantidadPeso(it.cantidad, "KG")}
                         </TableCell>

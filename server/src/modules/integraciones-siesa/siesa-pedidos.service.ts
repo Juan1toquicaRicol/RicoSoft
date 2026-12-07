@@ -565,9 +565,14 @@ export interface PedidoPendienteFacturarSiesa {
 export async function leerPedidosPendientesFacturarSiesa(
   ciaId: number,
   limite = 1000,
+  /** Rango opcional por fecha del pedido, ambos extremos inclusivos (día calendario). */
+  rango: { desde?: Date; hasta?: Date } = {},
 ): Promise<PedidoPendienteFacturarSiesa[]> {
   const pool = await getSiesaPool();
-  const { recordset } = await pool.request().input("ciaId", ciaId).input("limite", limite).query<{
+  const request = pool.request().input("ciaId", ciaId).input("limite", limite);
+  if (rango.desde) request.input("desde", rango.desde);
+  if (rango.hasta) request.input("hasta", rango.hasta);
+  const { recordset } = await request.query<{
     pedidoRowId: number;
     consecutivo: number | null;
     fecha: Date;
@@ -603,6 +608,8 @@ export async function leerPedidosPendientesFacturarSiesa(
     WHERE d.f430_id_cia = @ciaId
       AND d.f430_id_tipo_docto = 'PDV'
       AND d.f430_ind_estado IN (1, 2, 3)
+      ${rango.desde ? "AND d.f430_id_fecha >= @desde" : ""}
+      ${rango.hasta ? "AND d.f430_id_fecha < DATEADD(day, 1, @hasta)" : ""}
     GROUP BY d.f430_rowid, d.f430_consec_docto, d.f430_id_fecha, d.f430_ind_estado,
              d.f430_rowid_tercero_fact, tc.f200_razon_social, tc.f200_nit, tv.f200_razon_social
     HAVING SUM(CASE WHEN m.f431_cant_pedida_base > m.f431_cant_facturada_base THEN 1 ELSE 0 END) > 0

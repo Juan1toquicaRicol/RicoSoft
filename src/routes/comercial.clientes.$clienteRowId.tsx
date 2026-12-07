@@ -43,6 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DetallePedidoTrazabilidadDialog } from "@/components/detalle-pedido-trazabilidad-dialog";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money, formatCantidadPeso } from "@/lib/data";
@@ -325,24 +326,12 @@ function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
 
 function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
   const { items, total, page, pageSize, loading, disponible, motivo, cargar } = usePedidosCliente();
-  const { consultar: consultarTrazabilidad, loading: cargandoTraza } = useTrazabilidadPedido();
   const [pedidoAbierto, setPedidoAbierto] = useState<number | null>(null);
-  const [lineas, setLineas] = useState<LineaPedidoSiesa[]>([]);
 
   useEffect(() => {
     cargar(clienteRowId, 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
-
-  const abrirTrazabilidad = async (pedidoRowId: number) => {
-    setPedidoAbierto(pedidoRowId);
-    try {
-      const data = await consultarTrazabilidad(clienteRowId, pedidoRowId);
-      setLineas(data.lineas ?? []);
-    } catch {
-      setLineas([]);
-    }
-  };
 
   if (loading && items.length === 0)
     return <p className="p-6 text-sm text-slate-500">Cargando pedidos...</p>;
@@ -374,7 +363,7 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
             <TableRow
               key={p.pedidoRowId}
               className="cursor-pointer"
-              onClick={() => abrirTrazabilidad(p.pedidoRowId)}
+              onClick={() => setPedidoAbierto(p.pedidoRowId)}
             >
               <TableCell className="font-semibold">{p.numeroPedido}</TableCell>
               <TableCell>{formatFecha(p.fecha)}</TableCell>
@@ -415,66 +404,11 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
         onChange={(p) => cargar(clienteRowId, p)}
       />
 
-      <Dialog open={pedidoAbierto !== null} onOpenChange={(o) => !o && setPedidoAbierto(null)}>
-        <DialogContent className="sm:max-w-3xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <RouteIcon className="h-4 w-4" /> Trazabilidad del pedido
-            </DialogTitle>
-          </DialogHeader>
-          {cargandoTraza ? (
-            <p className="text-sm text-slate-500">Cargando...</p>
-          ) : lineas.length === 0 ? (
-            <p className="text-sm text-slate-500">Sin líneas para este pedido.</p>
-          ) : (
-            <div className="space-y-4">
-              {lineas.map((linea) => (
-                <div key={linea.lineaRowId} className="rounded-lg border border-slate-200 p-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {linea.descripcion ?? linea.referencia ?? `Ítem ${linea.itemRowId}`}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Pedida {formatCantidadPeso(linea.cantidadPedida, "KG")} · Remisionada{" "}
-                      {formatCantidadPeso(linea.cantidadRemisionada, "KG")} · Facturada{" "}
-                      {formatCantidadPeso(linea.cantidadFacturada, "KG")} · Pendiente{" "}
-                      <span className="font-semibold text-slate-800">
-                        {formatCantidadPeso(linea.cantidadPendiente, "KG")}
-                      </span>
-                    </p>
-                  </div>
-                  {linea.remisiones.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-400">Sin remisiones todavía.</p>
-                  ) : (
-                    <table className="mt-2 w-full text-xs">
-                      <thead>
-                        <tr className="text-left text-slate-500">
-                          <th className="pr-4 py-1">Remisión</th>
-                          <th className="pr-4 py-1">Fecha</th>
-                          <th className="pr-4 py-1">Cantidad</th>
-                          <th className="pr-4 py-1">Factura</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {linea.remisiones.map((r, i) => (
-                          <tr key={i}>
-                            <td className="pr-4 py-1 font-mono">{r.remisionRowId}</td>
-                            <td className="pr-4 py-1">{formatFecha(r.fechaRemision)}</td>
-                            <td className="pr-4 py-1">
-                              {formatCantidadPeso(r.cantidad ?? 0, "KG")}
-                            </td>
-                            <td className="pr-4 py-1">{r.facturaRowId ?? "Sin facturar"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DetallePedidoTrazabilidadDialog
+        clienteRowId={clienteRowId}
+        pedidoRowId={pedidoAbierto}
+        onClose={() => setPedidoAbierto(null)}
+      />
     </div>
   );
 }
