@@ -65,6 +65,15 @@ export async function notificarPorPermiso(
     const destinatarios = usuarioIds.filter((id) => id !== opciones.excluirUsuarioId);
     if (destinatarios.length === 0) return;
 
+    // Con dedupe por entidad, un createMany fallaría completo ante un solo
+    // duplicado (P2002): se crea por usuario y crearNotificacion lo absorbe.
+    if (datos.entidadTipo && datos.entidadId) {
+      for (const usuarioId of destinatarios) {
+        await crearNotificacion({ tenantId, usuarioId, ...datos });
+      }
+      return;
+    }
+
     await prisma.notificacion.createMany({
       data: destinatarios.map((usuarioId) => ({ tenantId, usuarioId, ...datos })),
     });

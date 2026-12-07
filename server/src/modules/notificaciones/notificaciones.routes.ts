@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { authenticateJWT } from "../../middleware/auth.middleware";
 import {
-  listarNotificaciones,
+  archivarNotificacion,
   contarNoLeidas,
+  desarchivarNotificacion,
+  eliminarNotificacion,
+  listarNotificaciones,
   marcarLeida,
+  marcarNoLeida,
   marcarTodasLeidas,
 } from "./notificaciones.controller";
 
@@ -17,5 +21,9 @@ router.get("/", listarNotificaciones);
 router.get("/no-leidas/contador", contarNoLeidas);
 router.patch("/leer-todas", marcarTodasLeidas);
 router.patch("/:id/leida", marcarLeida);
+router.patch("/:id/no-leida", marcarNoLeida);
+router.patch("/:id/archivar", archivarNotificacion);
+router.patch("/:id/desarchivar", desarchivarNotificacion);
+router.delete("/:id", eliminarNotificacion);
 
 export default router;

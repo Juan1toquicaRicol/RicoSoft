@@ -55,6 +55,12 @@ export const EXCEPCIONES_RBAC: ExcepcionRbac[] = [
     {},
   ),
 
+  excepcion(
+    "/api/bandeja",
+    "Bandeja PROPIA: solo devuelve/modifica ítems asignados al usuario o a permisos que posee (acotados por tenantId).",
+    {},
+  ),
+
   // ── Datos de referencia del propio tenant (solo lectura) ──────────────────
   excepcion(
     "/api/departamentos/publico",

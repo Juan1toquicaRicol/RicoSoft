@@ -152,12 +152,9 @@ async function aplicarRemisiones(
         clienteNombre: creado.clienteNombre,
       });
       const texto = `El despacho de "${pedido.clienteNombre}" (${remision.numero ?? remision.remisionRowId}) salió: remisión generada en Siesa.`;
-      await notificarPorPermiso(tenantId, "despachos.ver", {
-        tipo: "despacho",
-        titulo: "Despacho en camino",
-        mensaje: texto,
-        enlace: `/despachos/${creado.id}`,
-      });
+      // Solo se avisa a quien creó el pedido (antes también a todo el tenant
+      // con despachos.ver en cada remisión: ruido). Los gestores ven el
+      // despacho en su tablero; las novedades sí les llegan.
       if (pedido.creadoPorId) {
         await crearNotificacion({
           tenantId,
@@ -166,6 +163,8 @@ async function aplicarRemisiones(
           titulo: "Tu pedido salió",
           mensaje: texto,
           enlace: `/despachos/${creado.id}`,
+          entidadTipo: "Despacho",
+          entidadId: `${creado.id}:CREADO`,
         });
       }
     } catch (error) {

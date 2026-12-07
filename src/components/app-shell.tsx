@@ -51,6 +51,7 @@ import {
 } from "@/lib/tenant-context";
 import { MenuConfiguracion } from "@/components/menu-configuracion";
 import { NotificationBell } from "@/components/notification-bell";
+import { useContadorBandeja } from "@/hooks/use-bandeja";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -122,6 +123,7 @@ function LogoEmpresaActiva({ empresaId }: { empresaId: string | null }) {
 export function AppShell({ children, title, description, actions }: AppShellProps) {
   const pathname = useLocation({ select: (location) => location.pathname });
   const navigate = useNavigate();
+  const { data: pendientesBandeja = 0 } = useContadorBandeja();
   const { user, loading, logout, switchTenant } = useSession();
   const [sidebarAbierto, setSidebarAbierto] = useState(false);
   const { modulos: modulosMenu } = useModulosMenu();
@@ -402,6 +404,19 @@ export function AppShell({ children, title, description, actions }: AppShellProp
             >
               <RefreshCw className="h-4.5 w-4.5" />
             </button>
+            <Link
+              to="/bandeja"
+              title="Bandeja de entrada"
+              aria-label="Bandeja de entrada"
+              className="relative shrink-0 p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+            >
+              <Inbox className="h-4.5 w-4.5" />
+              {pendientesBandeja > 0 && (
+                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
+                  {pendientesBandeja > 9 ? "9+" : pendientesBandeja}
+                </span>
+              )}
+            </Link>
             <NotificationBell />
             {user.isSuperadmin && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white border border-slate-900">

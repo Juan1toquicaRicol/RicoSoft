@@ -380,26 +380,9 @@ async function procesarUnCorreo(correo: CorreoConAdjuntos): Promise<void> {
 
   if (resultado === "REVISION") {
     await avisarRequiereRevision(tenantId, correo.id);
-  } else if (resultado === "RESUELTO") {
-    // Notificar al responsable — automatización operativa segura (§12):
-    // solo informa que un correo se procesó sin novedades, no toca datos
-    // críticos.
-    const destinatarios = await resolverDestinatarios(tenantPrisma, tenantId, EVENTO_REVISION, {
-      responsableId: null,
-    });
-    for (const usuarioId of destinatarios) {
-      await crearNotificacion({
-        tenantId,
-        usuarioId,
-        tipo: EVENTO_REVISION,
-        titulo: `Correo de ${proveedor.nombre} procesado`,
-        mensaje: `"${correo.asunto}" se relacionó automáticamente sin inconsistencias.`,
-        enlace: `/importaciones/bandeja/${correo.id}`,
-        entidadTipo: "ImportacionCorreo",
-        entidadId: correo.id,
-      });
-    }
   }
+  // Un correo procesado sin inconsistencias NO genera notificación: es
+  // ruido ("todo bien"). Solo lo que requiere revisión llega al usuario.
 }
 
 async function crearExcepcionProveedorNoIdentificado(
