@@ -1059,19 +1059,24 @@ export function ProformaDocumento({
             texto de abajo; se conserva toda la información legal existente
             (ELABORADO/ACEPTADA). No se inventan firmas digitales. */}
         <div className="mt-10 grid grid-cols-2 gap-10 text-center text-[9.5px]">
-          <div>
-            <p className="text-[8px] uppercase tracking-tight text-slate-500">Elaborado por</p>
-            <p className="font-semibold">{proforma.creadoPorNombre}</p>
+          <div className="flex flex-col">
+            {/* Misma altura de rótulo en ambas columnas para que las líneas queden alineadas. */}
+            <div className="flex h-12 flex-col justify-between">
+              <p className="text-[8px] uppercase tracking-tight text-slate-500">Elaborado por</p>
+              <p className="font-semibold">{proforma.creadoPorNombre}</p>
+            </div>
             <div className="mt-10 grid grid-cols-2 gap-2 border-t border-slate-400 pt-1.5">
               <span>Firma</span>
               <span>Sello</span>
             </div>
             <p className="mt-1 text-[8px] font-bold tracking-widest">ELABORADO</p>
           </div>
-          <div>
-            <p className="text-[8px] uppercase tracking-tight text-slate-500">
-              Aceptación del cliente
-            </p>
+          <div className="flex flex-col">
+            <div className="h-12">
+              <p className="text-[8px] uppercase tracking-tight text-slate-500">
+                Aceptación del cliente
+              </p>
+            </div>
             <div className="mt-10 grid grid-cols-3 gap-2 border-t border-slate-400 pt-1.5">
               <span>Recibí</span>
               <span>Firma</span>

@@ -1,22 +1,12 @@
 import { useEffect, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RemisionDocumento } from "@/components/remision-documento";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { useDetalleRemision, type LineaRemisionSiesa } from "@/hooks/use-cliente-360";
-
-const ORIGEN_ETIQUETA: Record<LineaRemisionSiesa["origen"], string> = {
-  PEDIDO: "Pedido",
-  VENTA_DIRECTA: "Venta directa",
-  DEVOLUCION: "Devolución",
-};
+  useDetalleRemision,
+  type EncabezadoRemisionSiesa,
+  type LineaRemisionSiesa,
+} from "@/hooks/use-cliente-360";
 
 /**
  * Líneas de una remisión (producto, origen, bodega, lote, cantidad), bajo demanda. Reutiliza
@@ -34,6 +24,7 @@ export function DetalleRemisionDialog({
 }) {
   const { consultar, loading } = useDetalleRemision();
   const [lineas, setLineas] = useState<LineaRemisionSiesa[]>([]);
+  const [encabezado, setEncabezado] = useState<EncabezadoRemisionSiesa | null>(null);
   const [motivo, setMotivo] = useState("");
   const rowId = remision?.rowId ?? null;
 
@@ -41,12 +32,15 @@ export function DetalleRemisionDialog({
     if (rowId === null || clienteRowId === null) return;
     let vigente = true;
     setLineas([]);
+    setEncabezado(null);
     setMotivo("");
     consultar(clienteRowId, rowId)
       .then((data) => {
         if (!vigente) return;
-        if (data.disponible) setLineas(data.lineas ?? []);
-        else setMotivo(data.motivo ?? "No fue posible consultar la remisión.");
+        if (data.disponible) {
+          setLineas(data.lineas ?? []);
+          setEncabezado(data.encabezado ?? null);
+        } else setMotivo(data.motivo ?? "No fue posible consultar la remisión.");
       })
       .catch(() => {
         if (vigente) setMotivo("No fue posible consultar la remisión.");
@@ -58,7 +52,7 @@ export function DetalleRemisionDialog({
 
   return (
     <Dialog open={remision !== null} onOpenChange={(abierto) => !abierto && onCerrar()}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-h-[92vh] overflow-y-auto bg-slate-50 sm:max-w-[900px]">
         <DialogHeader>
           <DialogTitle>Remisión {remision?.numero ?? remision?.rowId ?? ""}</DialogTitle>
         </DialogHeader>
@@ -67,32 +61,7 @@ export function DetalleRemisionDialog({
         ) : motivo ? (
           <p className="text-sm text-slate-500">{motivo}</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Producto</TableHead>
-                <TableHead>Origen</TableHead>
-                <TableHead>Bodega</TableHead>
-                <TableHead>Lote</TableHead>
-                <TableHead className="text-right">Cantidad</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {lineas.map((l) => (
-                <TableRow key={l.movtoRowId}>
-                  <TableCell>{l.descripcion ?? l.referencia ?? l.itemRowId}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{ORIGEN_ETIQUETA[l.origen]}</Badge>
-                  </TableCell>
-                  <TableCell>{l.bodegaNombre ?? "—"}</TableCell>
-                  <TableCell>{l.lote ?? "—"}</TableCell>
-                  <TableCell className="num text-right">
-                    {l.cantidad} {l.unidadMedida ?? ""}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          encabezado && <RemisionDocumento encabezado={encabezado} lineas={lineas} />
         )}
       </DialogContent>
     </Dialog>

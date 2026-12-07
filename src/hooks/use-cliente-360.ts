@@ -228,10 +228,42 @@ export interface LineaRemisionSiesa {
   costoTotal: number;
 }
 
+/** Encabezado de una remisión (misma forma que el backend; solo lectura de Siesa). */
+export interface EncabezadoRemisionSiesa {
+  remisionRowId: number;
+  tipo: string | null;
+  prefijo: string | null;
+  consecutivo: number | null;
+  fecha: string | null;
+  anulada: boolean;
+  empresa: {
+    razonSocial: string | null;
+    nit: string | null;
+    dv: string | null;
+    notas: string | null;
+  };
+  cliente: { nit: string | null; razonSocial: string | null; sucursal: string | null };
+  contacto: {
+    nombre: string | null;
+    direccion: string | null;
+    ciudad: string | null;
+    telefono: string | null;
+    fax: string | null;
+  };
+  vendedor: { nit: string | null; nombre: string | null };
+  ordenCompra: string | null;
+  documentoAlterno: string | null;
+  pedido: { tipo: string | null; consecutivo: number | null } | null;
+  observacion: string | null;
+  elaboradoPor: string | null;
+  aprobadoPor: string | null;
+}
+
 export interface RespuestaDetalleRemision {
   disponible: boolean;
   motivo?: string;
   lineas?: LineaRemisionSiesa[];
+  encabezado?: EncabezadoRemisionSiesa | null;
 }
 
 /** Detalle (líneas + bodega/lote/origen) de UNA remisión, bajo demanda. */

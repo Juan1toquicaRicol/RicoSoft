@@ -19,6 +19,8 @@ const PALETA = {
   danger: { bg: "#fef3f2", fg: "#b42318" },
   info: { bg: "#eff6ff", fg: "#1d4ed8" },
   neutral: { bg: "#f1f5f9", fg: "#475569" },
+  cyan: { bg: "#ecfeff", fg: "#0e6377" },
+  orange: { bg: "#fff4e8", fg: "#9a3412" },
 } as const;
 
 describe("tokens del semáforo de estado (styles.css)", () => {
@@ -77,5 +79,13 @@ describe("semántica del semáforo para el flujo comercial y la integración Sie
     expect(tonoDeEstado("Aprobado")).toBe("success");
     expect(tonoDeEstado("Vencido")).toBe("danger");
     expect(tonoDeEstado("Estado desconocido")).toBe("neutral");
+  });
+});
+
+describe("tonos de marca de los estados del pedido", () => {
+  it("Pendiente ERP = naranja y Pedido Creado = cian (distintos entre sí y del semáforo)", () => {
+    expect(tonoDeEstado("Pendiente ERP")).toBe("orange");
+    expect(tonoDeEstado("Pedido Creado")).toBe("cyan");
+    expect(tonoDeEstado("Pendiente de aprobación")).toBe("neutral");
   });
 });

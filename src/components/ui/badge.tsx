@@ -22,6 +22,8 @@ const badgeVariants = cva(
         danger: CLASES_TONO_ESTADO.danger,
         info: CLASES_TONO_ESTADO.info,
         neutral: CLASES_TONO_ESTADO.neutral,
+        cyan: CLASES_TONO_ESTADO.cyan,
+        orange: CLASES_TONO_ESTADO.orange,
       },
     },
     defaultVariants: {
@@ -48,6 +50,8 @@ const ICONO_POR_TONO: Record<TonoEstado, LucideIcon> = {
   danger: XCircle,
   info: Info,
   neutral: Circle,
+  cyan: Circle,
+  orange: Clock,
 };
 
 function EstadoBadge({ estado, tono }: { estado: string; tono?: TonoEstado }) {

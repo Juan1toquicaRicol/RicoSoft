@@ -6,7 +6,7 @@
  * testear cada combinación de flags de forma aislada.
  *
  * Reglas — en este orden de precedencia (la primera que aplique gana):
- * 1. "Pendiente de aprobación": `indUltEstadoAprobado === false`.
+ * 1. "Pendiente ERP": `indUltEstadoAprobado === false`.
  * 2. "Backorder": `indBackorderDocto === true` o `indBackorderLinea === true`.
  * 3. "Remisionado/Facturado completo": `indFacturado === true`.
  * 4. "Parcialmente facturado": `cantFacturada > 0` y `cantFacturada <
@@ -44,7 +44,7 @@ export interface FlagsPedidoVentaSiesa {
 }
 
 export type EstadoPedidoVentaSiesa =
-  | "Pendiente de aprobación"
+  | "Pendiente ERP"
   | "Backorder"
   | "Retenido"
   | "Remisionado/Facturado completo"
@@ -90,7 +90,7 @@ export function motivosRetencionSiesa(
 export function determinarEstadoPedidoVentaSiesa(
   flags: FlagsPedidoVentaSiesa,
 ): EstadoPedidoVentaSiesa {
-  if (flags.indUltEstadoAprobado === false) return "Pendiente de aprobación";
+  if (flags.indUltEstadoAprobado === false) return "Pendiente ERP";
 
   if (flags.indBackorderDocto === true || flags.indBackorderLinea === true) return "Backorder";
 

@@ -34,6 +34,7 @@ import {
   contarRemisionesClienteSiesa,
   leerRemisionesClienteSiesa,
   leerLineasRemisionClienteSiesa,
+  leerEncabezadoRemisionClienteSiesa,
 } from "../integraciones-siesa/siesa-remisiones.service";
 import { calcularClientesEnRiesgoSiesa } from "../../lib/ventas-siesa";
 import { resumirPedidosPendientesFacturar } from "../../lib/pedidos-pendientes-facturar";
@@ -737,11 +738,14 @@ export const obtenerDetalleRemision = async (req: AuthenticatedRequest, res: Res
 
   const { clienteRowId, remisionRowId } = parseo.data;
   try {
-    const lineas = await leerLineasRemisionClienteSiesa(siesaCiaId, clienteRowId, remisionRowId);
+    const [lineas, encabezado] = await Promise.all([
+      leerLineasRemisionClienteSiesa(siesaCiaId, clienteRowId, remisionRowId),
+      leerEncabezadoRemisionClienteSiesa(siesaCiaId, clienteRowId, remisionRowId),
+    ]);
     if (lineas.length === 0) {
       return res.json({ disponible: false, motivo: "Remisión no encontrada para este cliente." });
     }
-    return res.json({ disponible: true, lineas });
+    return res.json({ disponible: true, lineas, encabezado });
   } catch (error) {
     console.error("Error al leer el detalle de la remisión desde Siesa:", error);
     return res.json({

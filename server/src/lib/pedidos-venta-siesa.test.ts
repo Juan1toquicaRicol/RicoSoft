@@ -23,14 +23,14 @@ const base: FlagsPedidoVentaSiesa = {
 };
 
 describe("determinarEstadoPedidoVentaSiesa", () => {
-  it("Pendiente de aprobación: indUltEstadoAprobado === false, sin importar los demás flags", () => {
+  it("Pendiente ERP: indUltEstadoAprobado === false, sin importar los demás flags", () => {
     expect(
       determinarEstadoPedidoVentaSiesa({
         ...base,
         indUltEstadoAprobado: false,
         indFacturado: true,
       }),
-    ).toBe("Pendiente de aprobación");
+    ).toBe("Pendiente ERP");
   });
 
   it("Backorder: indBackorderDocto true", () => {
@@ -147,7 +147,7 @@ describe("aprobadoDesdeSiesa (f430_ind_ult_estado_aprobado no es booleana)", () 
     expect(aprobadoDesdeSiesa(undefined)).toBeNull();
     expect(aprobadoDesdeSiesa(7)).toBeNull();
   });
-  it("un PDV con valor 2 y remisionado deja de salir 'Pendiente de aprobación'", () => {
+  it("un PDV con valor 2 y remisionado deja de salir 'Pendiente ERP'", () => {
     const estado = determinarEstadoPedidoVentaSiesa({
       ...base,
       indUltEstadoAprobado: aprobadoDesdeSiesa(2),
@@ -157,6 +157,6 @@ describe("aprobadoDesdeSiesa (f430_ind_ult_estado_aprobado no es booleana)", () 
     expect(estado).toBe("Parcialmente remisionado");
     expect(
       determinarEstadoPedidoVentaSiesa({ ...base, indUltEstadoAprobado: aprobadoDesdeSiesa(0) }),
-    ).toBe("Pendiente de aprobación");
+    ).toBe("Pendiente ERP");
   });
 });
