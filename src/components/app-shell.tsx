@@ -19,7 +19,6 @@ import {
   TrendingUp,
   Inbox,
   LogOut,
-  Loader2,
   UserCircle,
   Menu,
   X,
@@ -49,6 +48,7 @@ import {
   LogoEmpresa,
   POSICION_Y_LOGO_EMPRESA,
 } from "@/lib/tenant-context";
+import { AppShellSkeleton } from "@/components/app-shell-skeleton";
 import { MenuConfiguracion } from "@/components/menu-configuracion";
 import { NotificationBell } from "@/components/notification-bell";
 import { useContadorBandeja } from "@/hooks/use-bandeja";
@@ -172,11 +172,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
   }, [loading, user, navigate]);
 
   if (loading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100">
-        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-      </div>
-    );
+    return <AppShellSkeleton />;
   }
 
   // Verificación de autorización real para la barra lateral (permisos efectivos del backend)
