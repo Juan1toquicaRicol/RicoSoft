@@ -30,6 +30,7 @@ import { terminoBusquedaCartera } from "@/lib/cartera-busqueda";
 import { PanelEstadoPedidoUnoee } from "@/components/panel-estado-pedido-unoee";
 import { PanelSeguimientoPedido } from "@/components/panel-seguimiento-pedido";
 import { PanelDespachoPedido } from "@/components/panel-despacho-pedido";
+import { PanelDespachosLogisticos } from "@/components/panel-despachos-logisticos";
 import { DetalleRemisionDialog } from "@/components/detalle-remision-dialog";
 import { DetalleFacturaVentaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { EditarProformaPedidoDialog } from "@/components/editar-proforma-pedido-dialog";
@@ -388,6 +389,14 @@ function DetallePedido() {
         loading={despachoPedido.loading}
         error={despachoPedido.error}
         onActualizar={() => void despachoPedido.refresh()}
+      />
+
+      <PanelDespachosLogisticos
+        pedidoId={pedido.id}
+        remisiones={remisiones}
+        estadoRemision={despachoPedido.despacho?.resumen?.estado}
+        puedeVer={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_VER)}
+        puedeGestionar={hasPermission(user, PERMISOS_SISTEMA.DESPACHOS_GESTIONAR)}
       />
 
       <PanelSeguimientoPedido

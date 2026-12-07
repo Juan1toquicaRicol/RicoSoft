@@ -966,6 +966,14 @@ async function cambiarEstadoPedido(
       .json({ message: "El pedido cambió de estado mientras se procesaba. Recárgalo." });
   }
 
+  // Un pedido anulado cancela los despachos que aún no salieron (y avisa de los que
+  // ya van en ruta). Best-effort y fuera de la respuesta: el job lo repite si falla.
+  if (siguiente === "ANULADO") {
+    void import("../despachos/despachos-sincronizacion.service")
+      .then((m) => m.sincronizarDespachosDePedido(tenantId, existente.id))
+      .catch((error) => console.error("No se pudo sincronizar los despachos del pedido:", error));
+  }
+
   return res.json({ id: existente.id, estado: siguiente });
 }
 

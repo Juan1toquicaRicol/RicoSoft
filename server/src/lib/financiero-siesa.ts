@@ -17,7 +17,7 @@ export interface BucketsAntiguedadSiesa {
  * de ~10 líneas y este archivo debe poder probarse sin ninguna dependencia
  * de Express/Prisma.
  */
-function agruparPorAntiguedad(
+export function agruparPorAntiguedad(
   items: { vence: Date; saldo: number }[],
   ahora: Date,
 ): BucketsAntiguedadSiesa {

@@ -15,6 +15,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { PanelCobranza } from "@/components/creditos/panel-cobranza";
 import { PanelConciliacion } from "@/components/creditos/conciliacion/panel-conciliacion";
 import { DetalleFacturaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { TablaDocumentosCartera } from "@/components/creditos/tabla-documentos-cartera";
@@ -102,6 +103,9 @@ function Creditos() {
           <TabsTrigger value="cartera" className="text-xs">
             Cartera Siesa
           </TabsTrigger>
+          <TabsTrigger value="cobranza" className="text-xs">
+            Cobranza
+          </TabsTrigger>
           <TabsTrigger value="conciliacion" className="text-xs">
             Conciliación bancaria
           </TabsTrigger>
@@ -110,6 +114,10 @@ function Creditos() {
         <TabsContent value="cartera" className="mt-4">
           {/* Cartera real en vivo desde Siesa. Ver PanelCarteraSiesa más abajo. */}
           <PanelCarteraSiesa busquedaInicial={buscar} />
+        </TabsContent>
+
+        <TabsContent value="cobranza" className="mt-4">
+          <PanelCobranza />
         </TabsContent>
 
         <TabsContent value="conciliacion" className="mt-4">

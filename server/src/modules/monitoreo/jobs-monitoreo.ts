@@ -114,3 +114,24 @@ export function componerJobsMonitoreados(
     ...funcionesSinProceso(),
   ];
 }
+
+/**
+ * Aviso visible del tracking marítimo cuando el proveedor activo es SIMULADO
+ * (mock): inventa posición, ETA y eventos. Sin opt-in la sincronización queda
+ * bloqueada; con TRACKING_MARITIMO_PERMITIR_SIMULADO=true esos datos SÍ se
+ * registran sobre embarques reales y debe quedar a la vista de quien opera.
+ */
+export function anotarTrackingSimulado(
+  jobs: JobMonitoreado[],
+  tracking: { simulado: boolean; permitirSimulado: boolean },
+): JobMonitoreado[] {
+  if (!tracking.simulado) return jobs;
+  const aviso = tracking.permitirSimulado
+    ? "ATENCIÓN: proveedor SIMULADO con TRACKING_MARITIMO_PERMITIR_SIMULADO=true: se están registrando datos inventados sobre embarques reales. Desactívelo en producción."
+    : "Proveedor simulado (mock): la sincronización está bloqueada y no registra datos. No hay un proveedor real configurado.";
+  return jobs.map((job) =>
+    job.id === "tracking-maritimo"
+      ? { ...job, motivo: job.motivo ? `${job.motivo} ${aviso}` : aviso }
+      : job,
+  );
+}

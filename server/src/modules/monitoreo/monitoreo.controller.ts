@@ -2,7 +2,12 @@ import { Response } from "express";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { obtenerReporteSiesa } from "./siesa-health.service";
-import { componerJobsMonitoreados, estadoSincronizacionProveedores } from "./jobs-monitoreo";
+import {
+  anotarTrackingSimulado,
+  componerJobsMonitoreados,
+  estadoSincronizacionProveedores,
+} from "./jobs-monitoreo";
+import { leerConfigTrackingMaritimo } from "../../integrations/maritime-tracking/config";
 
 const SELECCION_LOG = { estado: true, iniciadoEn: true, finalizadoEn: true, mensajeError: true };
 
@@ -63,8 +68,13 @@ export const obtenerMonitoreoJobs = async (req: AuthenticatedRequest, res: Respo
     return res.json({
       generadoEn: new Date().toISOString(),
       nota: "Los procesos programados reportan su actividad desde el último reinicio del servidor.",
-      jobs: componerJobsMonitoreados(
-        estadoSincronizacionProveedores({ ultimo, ultimoCompletado, ultimoFallido }),
+      jobs: anotarTrackingSimulado(
+        componerJobsMonitoreados(
+          estadoSincronizacionProveedores({ ultimo, ultimoCompletado, ultimoFallido }),
+        ),
+        // Hoy el job fija el proveedor simulado (ver embarques-tracking.job.ts):
+        // TRACKING_MARITIMO_PROVIDER no cambia el proveedor realmente usado.
+        { simulado: true, permitirSimulado: leerConfigTrackingMaritimo().permitirSimulado },
       ),
     });
   } catch (error) {

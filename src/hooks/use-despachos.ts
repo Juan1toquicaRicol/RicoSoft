@@ -15,8 +15,12 @@ export type EstadoDespacho =
   | "DEVUELTO"
   | "CANCELADO";
 
+export type OrigenDespacho = "FACTURA" | "REMISION";
+
 export interface Despacho {
   id: string;
+  origenTipo: OrigenDespacho;
+  pedidoComercialId: string | null;
   siesaDocRowId: number;
   siesaDocReferencia: string | null;
   clienteNombre: string;
@@ -76,7 +80,25 @@ export interface EventoDespacho {
   datosAnteriores: string | null;
   datosNuevos: string | null;
   usuarioAfectado: string | null;
+  usuario?: { nombre: string; email: string } | null;
   createdAt: string;
+}
+
+export interface PedidoDeDespacho {
+  id: string;
+  numero: number;
+  estado: string;
+  clienteRowId: number;
+  erpNumero: string | null;
+  vendedorNombre: string | null;
+}
+
+/** Alerta INFORMATIVA de cartera (nunca bloquea el despacho). */
+export interface AlertaCartera {
+  bloqueado: boolean;
+  carteraVencida: number;
+  diasPromedioVencido: number | null;
+  actualizadoEn: string;
 }
 
 export interface DetalleDespacho {
@@ -84,6 +106,16 @@ export interface DetalleDespacho {
   lineas: DespachoLinea[];
   novedades: DespachoNovedad[];
   eventos: EventoDespacho[];
+  pedido: PedidoDeDespacho | null;
+  alertaCartera: AlertaCartera | null;
+}
+
+const ESTADOS_NO_PENDIENTES = ["ENTREGADO", "ENTREGA_PARCIAL", "DEVUELTO", "CANCELADO"];
+
+/** Fecha estimada vencida y aún sin entregar ni cerrar (misma regla que el servidor). */
+export function estaAtrasado(d: Pick<Despacho, "estado" | "fechaEntregaEstimada">): boolean {
+  if (!d.fechaEntregaEstimada || ESTADOS_NO_PENDIENTES.includes(d.estado)) return false;
+  return new Date(d.fechaEntregaEstimada).getTime() < Date.now();
 }
 
 export interface FiltrosDespachos {
@@ -93,6 +125,9 @@ export interface FiltrosDespachos {
   clienteSearch?: string;
   bodegaRowId?: number;
   conductorSearch?: string;
+  documentoSearch?: string;
+  pedidoComercialId?: string;
+  atrasados?: boolean;
   desde?: string;
   hasta?: string;
 }
@@ -149,6 +184,7 @@ export function useDespachos(filtros: FiltrosDespachos) {
 /** Conteo de despachos por estado — indicadores clicables del listado. */
 export function useResumenDespachos() {
   const [porEstado, setPorEstado] = useState<Record<string, number>>({});
+  const [atrasados, setAtrasados] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -156,6 +192,7 @@ export function useResumenDespachos() {
     try {
       const data = await fetchAuth("/despachos/resumen");
       setPorEstado(data.porEstado ?? {});
+      setAtrasados(data.atrasados ?? 0);
     } finally {
       setLoading(false);
     }
@@ -165,7 +202,7 @@ export function useResumenDespachos() {
     refresh();
   }, [refresh]);
 
-  return { porEstado, loading, refresh };
+  return { porEstado, atrasados, loading, refresh };
 }
 
 export interface DocumentoVenta {
@@ -210,6 +247,71 @@ export interface CrearDespachoInput {
   bodegaRowId?: number | null;
   bodegaNombre?: string | null;
   fechaEntregaEstimada?: string | null;
+}
+
+export interface ActualizarEncabezadoInput {
+  direccionEntrega?: string | null;
+  contactoEntrega?: string | null;
+  telefonoContacto?: string | null;
+  fechaEntregaEstimada?: string | null;
+  vehiculoPlaca?: string | null;
+  vehiculoTipo?: string | null;
+  conductorNombre?: string | null;
+  conductorTelefono?: string | null;
+  /** Obligatorio al corregir un despacho ya entregado. */
+  motivo?: string;
+}
+
+export interface CrearDespachoDesdeRemisionInput {
+  pedidoId: string;
+  remisionRowId: number;
+  direccionEntrega?: string | null;
+  contactoEntrega?: string | null;
+  telefonoContacto?: string | null;
+  fechaEntregaEstimada?: string | null;
+}
+
+/** Crea un despacho desde una remisión de un pedido vinculado a Siesa. */
+export async function crearDespachoDesdeRemision(
+  input: CrearDespachoDesdeRemisionInput,
+): Promise<Despacho> {
+  return (await fetchAuth("/despachos/desde-remision", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })) as Despacho;
+}
+
+/** Sincroniza al instante los despachos del pedido con las remisiones de Siesa (idempotente). */
+export async function sincronizarDespachosPedido(
+  pedidoId: string,
+): Promise<{ creados: number; cancelados: number; novedades: number }> {
+  return await fetchAuth(`/despachos/pedido/${pedidoId}/sincronizar`, { method: "POST" });
+}
+
+/** Despachos logísticos de un pedido comercial (mismo tenant; filtra por pedidoComercialId). */
+export function useDespachosDePedido(pedidoId: string | undefined, habilitado: boolean) {
+  const [items, setItems] = useState<Despacho[]>([]);
+  const [loading, setLoading] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!pedidoId || !habilitado) return;
+    setLoading(true);
+    try {
+      // Antes de listar, se refleja lo que Siesa ya remisionó (no bloquea si Siesa falla).
+      await sincronizarDespachosPedido(pedidoId).catch(() => undefined);
+      const data = await fetchAuth(
+        `/despachos${construirQuery({ pedidoComercialId: pedidoId, pageSize: 50 })}`,
+      );
+      setItems(data.items ?? []);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [pedidoId, habilitado]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+  return { items, loading, refresh };
 }
 
 export interface ActualizarEstadoDespachoInput {
@@ -258,6 +360,8 @@ export function useDespacho(id: string | undefined) {
         cantidadDespachada?: number | null;
         cantidadEntregada?: number | null;
         observacion?: string | null;
+        /** Obligatorio al corregir un despacho ya entregado. */
+        motivo?: string;
       },
     ) => {
       await fetchAuth(`/despachos/${id}/lineas/${lineaId}`, {
@@ -267,6 +371,21 @@ export function useDespacho(id: string | undefined) {
       await refresh();
     },
     [id, refresh],
+  );
+
+  const actualizarEncabezado = useCallback(
+    async (input: ActualizarEncabezadoInput) => {
+      await fetchAuth(`/despachos/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+      await refresh();
+    },
+    [id, refresh],
+  );
+
+  const eliminar = useCallback(
+    async (motivo: string) => {
+      await fetchAuth(`/despachos/${id}`, { method: "DELETE", body: JSON.stringify({ motivo }) });
+    },
+    [id],
   );
 
   const crearNovedad = useCallback(
@@ -302,6 +421,8 @@ export function useDespacho(id: string | undefined) {
     refresh,
     actualizarEstado,
     actualizarLinea,
+    actualizarEncabezado,
+    eliminar,
     crearNovedad,
     resolverNovedad,
   };

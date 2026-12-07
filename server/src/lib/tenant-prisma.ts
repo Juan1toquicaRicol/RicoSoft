@@ -77,6 +77,9 @@ const MODELOS_TENANT_SCOPED = new Set([
   "GestionLiquidacion",
   "Despacho",
   "OportunidadSeguimiento",
+  // Cobranza: snapshots de cartera y gestión de cobro (tenantId NOT NULL).
+  "CarteraSnapshot",
+  "CobroGestion",
   "IndicadorCreditoCliente",
   "ImportacionActividad",
   "ImportacionNovedad",

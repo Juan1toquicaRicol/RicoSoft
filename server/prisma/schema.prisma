@@ -38,6 +38,8 @@ model Tenant {
   planesProduccion               PlanProduccion[]
   gestionesLiquidacion           GestionLiquidacion[]
   despachos                      Despacho[]
+  carteraSnapshots               CarteraSnapshot[]
+  cobroGestiones                 CobroGestion[]
   empleados                      Empleado[]
   cargosColaborador              CargoColaborador[]
   catalogosSeguridadSocial       CatalogoSeguridadSocial[]
@@ -1458,8 +1460,17 @@ model GestionLiquidacion {
 model Despacho {
   id                   String            @id @default(uuid()) @db.UniqueIdentifier
   tenantId             String            @db.UniqueIdentifier
-  /// t461_cm_docto_factura_venta.f461_rowid_docto — documento de venta real de origen.
+  /// Tipo de documento Siesa que originó el despacho: FACTURA (t461,
+  /// f461_rowid_docto) o REMISION (t460, f460_rowid_docto: la salida física
+  /// de la mercancía, normalmente antes de facturar).
+  origenTipo           String            @default("FACTURA") @db.VarChar(20)
+  /// Id Siesa del documento de origen según origenTipo (factura o remisión).
   siesaDocRowId        Int
+  /// Pedido comercial de RicoSoft al que corresponde (mismo tenant). Se
+  /// deriva en el servidor (nunca viene del cliente): por la remisión/PDV
+  /// elegida, o resolviendo factura -> remisión -> PDV -> erpRowId. Nullable
+  /// y de mejor esfuerzo: un despacho puede no tener pedido en RicoSoft.
+  pedidoComercialId    String?           @db.UniqueIdentifier
   siesaDocReferencia   String?           @db.VarChar(100)
   clienteNombre        String            @db.VarChar(255)
   clienteNit           String?           @db.VarChar(50)
@@ -1488,11 +1499,15 @@ model Despacho {
   createdAt            DateTime          @default(now())
   actualizadoEn        DateTime          @updatedAt
   tenant               Tenant            @relation(fields: [tenantId], references: [id])
+  pedidoComercial      PedidoComercial?  @relation(fields: [pedidoComercialId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   lineas               DespachoLinea[]
   novedades            DespachoNovedad[]
 
-  @@unique([tenantId, siesaDocRowId])
+  @@unique([tenantId, origenTipo, siesaDocRowId])
   @@index([tenantId, estado])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, fechaEntregaEstimada])
+  @@index([pedidoComercialId])
 }
 
 /// Línea de producto del despacho — snapshot congelado de la línea de venta
@@ -1539,7 +1554,7 @@ model DespachoNovedad {
   observacionResolucion String?   @db.VarChar(500)
   despacho              Despacho  @relation(fields: [despachoId], references: [id], onDelete: Cascade)
 
-  @@index([despachoId])
+  @@index([despachoId, estado])
 }
 
 model ProyeccionMensual {
@@ -1710,6 +1725,62 @@ model OportunidadSeguimiento {
 
   @@index([tenantId])
   @@index([tenantId, clienteRowId])
+}
+
+/// Foto diaria de la cartera abierta de Siesa (t353) POR CLIENTE. Siesa solo
+/// muestra el saldo de hoy; esta serie permite ver la evolución de la mora.
+/// Una fila por (tenant, día, cliente); el job la reescribe si se re-ejecuta el
+/// mismo día (idempotente). Solo lectura de Siesa; nada se escribe allá.
+model CarteraSnapshot {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  tenantId      String   @db.UniqueIdentifier
+  /// Día calendario del corte (00:00 UTC).
+  fecha         DateTime @db.Date
+  /// t200_mm_terceros.f200_rowid del cliente.
+  clienteRowId  Int
+  clienteNombre String   @db.VarChar(255)
+  saldoTotal    Decimal  @db.Decimal(18, 2)
+  vencido       Decimal  @db.Decimal(18, 2)
+  dias0a30      Decimal  @db.Decimal(18, 2)
+  dias31a60     Decimal  @db.Decimal(18, 2)
+  dias61a90     Decimal  @db.Decimal(18, 2)
+  mas90         Decimal  @db.Decimal(18, 2)
+  documentos    Int
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, fecha, clienteRowId])
+  @@index([tenantId, fecha])
+  @@index([tenantId, clienteRowId, fecha])
+}
+
+/// Gestión de cobro: cada contacto con un cliente por cartera vencida, con
+/// promesa de pago opcional. Mismo patrón ligero que OportunidadSeguimiento.
+model CobroGestion {
+  id                  String    @id @default(uuid()) @db.UniqueIdentifier
+  tenantId            String    @db.UniqueIdentifier
+  clienteRowId        Int
+  clienteNombre       String    @db.VarChar(255)
+  /// Llamada | WhatsApp | Correo | Visita | Carta | Otro
+  canal               String    @db.VarChar(30)
+  /// Contactado | SinRespuesta | PromesaPago | Disputa | Pagado | NoLocalizado
+  resultado           String    @db.VarChar(30)
+  comentario          String?   @db.Text
+  /// Solo con resultado PromesaPago.
+  montoPrometido      Decimal?  @db.Decimal(18, 2)
+  fechaPromesa        DateTime? @db.Date
+  /// PENDIENTE | CUMPLIDA | INCUMPLIDA (null si no hay promesa).
+  promesaEstado       String?   @db.VarChar(20)
+  promesaResueltaEn   DateTime?
+  promesaResueltaPor  String?   @db.VarChar(255)
+  proximaAccionFecha  DateTime? @db.Date
+  usuarioId           String    @db.UniqueIdentifier
+  usuario             String    @db.VarChar(255)
+  createdAt           DateTime  @default(now())
+  tenant              Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, clienteRowId, createdAt])
+  @@index([tenantId, promesaEstado, fechaPromesa])
 }
 
 model Empleado {
@@ -2467,10 +2538,10 @@ model ImportacionCorreo {
   asunto              String                     @db.VarChar(500)
   fechaRecibido       DateTime
   cuerpoTexto         String?                    @db.Text
-  /// PENDIENTE | CLASIFICADO | EXTRAIDO | MATCHEADO | REQUIERE_REVISION |
-  /// RESUELTO | ERROR — validado en código (ver
-  /// ESTADOS_CORREO_VALIDOS en importaciones-bandeja.controller.ts), mismo
-  /// patrón que OrdenCompraIntl.estado.
+  /// PENDIENTE | CLASIFICADO | EXTRAIDO | REQUIERE_REVISION | RESUELTO |
+  /// ERROR — validado en código (ver ESTADOS_PROCESAMIENTO_CORREO en
+  /// importaciones-bandeja-consulta.ts), mismo patrón que
+  /// OrdenCompraIntl.estado. MATCHEADO ya no se asigna (desde c0e56a6).
   estadoProcesamiento String                     @default("PENDIENTE") @db.VarChar(30)
   /// Clasificación determinística/IA del correo — ver
   /// TIPOS_CLASIFICACION_VALIDOS. Null hasta que el job de procesamiento lo
@@ -2570,9 +2641,10 @@ model ImportacionExcepcion {
   id            String            @id @default(uuid()) @db.UniqueIdentifier
   tenantId      String?           @db.UniqueIdentifier
   correoId      String            @db.UniqueIdentifier
-  /// PROVEEDOR_NO_IDENTIFICADO | ORDEN_NO_IDENTIFICADA | REQUISITO_FALTANTE |
-  /// INCONSISTENCIA_VALOR | PRODUCTO_NO_IDENTIFICADO |
-  /// DOCUMENTO_NO_IDENTIFICADO | OTRO
+  /// Tipos que el código crea hoy: PROVEEDOR_NO_IDENTIFICADO |
+  /// ORDEN_NO_IDENTIFICADA | REQUISITO_FALTANTE | OTRO. Reservados (ningún
+  /// código los crea todavía): INCONSISTENCIA_VALOR | PRODUCTO_NO_IDENTIFICADO |
+  /// DOCUMENTO_NO_IDENTIFICADO.
   tipo          String            @db.VarChar(40)
   descripcion   String            @db.Text
   /// Candidatos cuando la excepción es de ambigüedad (ej. varios
@@ -3403,6 +3475,7 @@ model PedidoComercial {
   proforma                Proforma?             @relation(fields: [proformaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   creadoPor               User?                 @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   items                   PedidoComercialItem[]
+  despachos               Despacho[]
 
   @@unique([tenantId, numero])
   @@index([tenantId, clienteRowId])

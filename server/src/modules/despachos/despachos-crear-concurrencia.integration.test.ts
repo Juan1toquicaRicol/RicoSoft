@@ -20,6 +20,12 @@ const BASE_DOC = 70_000_000 + Math.floor(Math.random() * 5_000_000) * 10;
 let siguienteDoc = BASE_DOC;
 const nuevoDocId = () => siguienteDoc++;
 
+// El enlace con el pedido consulta Siesa (best-effort): en esta suite no hay Siesa.
+vi.mock("./despachos-origen.service", () => ({
+  resolverPedidoDeFactura: vi.fn(async () => null),
+  leerRemisionDePdv: vi.fn(),
+}));
+
 vi.mock("../integraciones-siesa/siesa-ventas.service", async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {

@@ -10,6 +10,44 @@ export const crearDespachoSchema = z.object({
   fechaEntregaEstimada: z.coerce.date().nullable().optional(),
 });
 
+export const crearDespachoDesdeRemisionSchema = z.object({
+  pedidoId: z.string({ required_error: "pedidoId es requerido." }).uuid("pedidoId inválido."),
+  remisionRowId: z.number({ required_error: "remisionRowId es requerido." }).int(),
+  direccionEntrega: z.string().max(500).nullable().optional(),
+  contactoEntrega: z.string().max(255).nullable().optional(),
+  telefonoContacto: z.string().max(50).nullable().optional(),
+  bodegaRowId: z.number().int().nullable().optional(),
+  bodegaNombre: z.string().max(255).nullable().optional(),
+  fechaEntregaEstimada: z.coerce.date().nullable().optional(),
+});
+
+/** Corrección del encabezado (dirección, contacto, fecha estimada, vehículo y conductor). */
+export const actualizarDespachoSchema = z
+  .object({
+    direccionEntrega: z.string().max(500).nullable().optional(),
+    contactoEntrega: z.string().max(255).nullable().optional(),
+    telefonoContacto: z.string().max(50).nullable().optional(),
+    bodegaRowId: z.number().int().nullable().optional(),
+    bodegaNombre: z.string().max(255).nullable().optional(),
+    fechaEntregaEstimada: z.coerce.date().nullable().optional(),
+    vehiculoPlaca: z.string().max(20).nullable().optional(),
+    vehiculoTipo: z.string().max(50).nullable().optional(),
+    conductorNombre: z.string().max(255).nullable().optional(),
+    conductorTelefono: z.string().max(50).nullable().optional(),
+    /** Obligatorio al corregir un despacho ya entregado (queda en la auditoría). */
+    motivo: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+/** Eliminar un despacho exige el motivo: queda en la auditoría junto con un resumen de lo borrado. */
+export const eliminarDespachoSchema = z.object({
+  motivo: z
+    .string({ required_error: "Indica el motivo de la eliminación." })
+    .trim()
+    .min(3, "Indica el motivo de la eliminación.")
+    .max(500),
+});
+
 export const ESTADOS_DESPACHO = [
   "RECIBIDO",
   "PREPARANDO",
@@ -40,6 +78,8 @@ export const actualizarLineaDespachoSchema = z.object({
   cantidadDespachada: z.number().min(0).nullable().optional(),
   cantidadEntregada: z.number().min(0).nullable().optional(),
   observacion: z.string().max(500).nullable().optional(),
+  /** Obligatorio al corregir las cantidades de un despacho ya entregado. */
+  motivo: z.string().trim().max(500).optional(),
 });
 
 /**
@@ -82,6 +122,12 @@ export const listarDespachosSchema = z.object({
   clienteSearch: z.string().optional(),
   bodegaRowId: z.coerce.number().int().optional(),
   conductorSearch: z.string().optional(),
+  documentoSearch: z.string().trim().max(100).optional(),
+  pedidoComercialId: z.string().uuid("pedidoComercialId inválido.").optional(),
+  atrasados: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   desde: z.coerce.date().optional(),
   hasta: z.coerce.date().optional(),
 });

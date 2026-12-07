@@ -119,3 +119,52 @@ describe("calcularFaltantesPreparacion", () => {
     expect(calcularFaltantesPreparacion([])).toEqual([]);
   });
 });
+
+import {
+  validarTopesLinea,
+  esDespachoInmutable,
+  exigeMotivoCorreccion,
+  estaAtrasadoDespacho,
+} from "./despachos";
+import { describe as d2, it as i2, expect as e2 } from "vitest";
+
+d2("reglas de Fase 1", () => {
+  const base = {
+    cantidadSolicitada: 10,
+    cantidadPreparada: null,
+    cantidadDespachada: null,
+    cantidadEntregada: null,
+  };
+  i2("permite menos o igual a lo solicitado y rechaza más", () => {
+    e2(validarTopesLinea(base, { cantidadEntregada: 10 })).toBeNull();
+    e2(validarTopesLinea(base, { cantidadEntregada: 4 })).toBeNull();
+    e2(validarTopesLinea(base, { cantidadPreparada: 10.0001 })).toMatch(/no puede superar/);
+  });
+  i2("conserva los valores no enviados y valida el resultado", () => {
+    e2(validarTopesLinea({ ...base, cantidadPreparada: 3 }, { cantidadEntregada: 3 })).toBeNull();
+    e2(
+      validarTopesLinea({ ...base, cantidadPreparada: 3 }, { cantidadPreparada: null }),
+    ).toBeNull();
+  });
+  i2("inmutables y corrección con motivo", () => {
+    e2(esDespachoInmutable("CANCELADO")).toBe(true);
+    e2(esDespachoInmutable("DEVUELTO")).toBe(true);
+    e2(esDespachoInmutable("ENTREGADO")).toBe(false);
+    e2(exigeMotivoCorreccion("ENTREGADO")).toBe(true);
+    e2(exigeMotivoCorreccion("CARGANDO")).toBe(false);
+  });
+  i2("atrasado: fecha estimada vencida y aún no entregado ni cerrado", () => {
+    const ahora = new Date("2026-12-06T12:00:00Z");
+    const ayer = new Date("2026-12-05T12:00:00Z");
+    e2(estaAtrasadoDespacho({ estado: "EN_TRANSITO", fechaEntregaEstimada: ayer }, ahora)).toBe(
+      true,
+    );
+    e2(estaAtrasadoDespacho({ estado: "ENTREGADO", fechaEntregaEstimada: ayer }, ahora)).toBe(
+      false,
+    );
+    e2(estaAtrasadoDespacho({ estado: "ENTREGA_PARCIAL", fechaEntregaEstimada: ayer }, ahora)).toBe(
+      false,
+    );
+    e2(estaAtrasadoDespacho({ estado: "RECIBIDO", fechaEntregaEstimada: null }, ahora)).toBe(false);
+  });
+});
