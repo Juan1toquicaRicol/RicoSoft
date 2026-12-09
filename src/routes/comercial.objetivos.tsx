@@ -13,6 +13,13 @@ import {
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import {
+  MetaIndividualDialog,
+  type MetaIndividualPayload,
+} from "@/components/objetivos/meta-individual-dialog";
+import { AnaliticaConstructor, MisAnalisisLista } from "@/components/analitica-constructor";
+import type { AnalisisGuardado, ConfiguracionAnalisis } from "@/hooks/use-analitica-constructor";
+import { ProductosVendidosObjetivo } from "@/components/objetivos/productos-vendidos-objetivo";
 import { StatCard } from "@/components/ui/stat-card";
 import {
   Table,
@@ -119,6 +126,22 @@ function ComercialObjetivosPage() {
   const puedeEditar = hasPermission(user, PERMISOS_SISTEMA.OBJETIVOS_EDITAR);
   const puedeEliminar = hasPermission(user, PERMISOS_SISTEMA.OBJETIVOS_ELIMINAR);
 
+  // "Mis análisis" y el constructor usan endpoints de analítica: se ofrecen solo con analitica.ver.
+  const puedeAnalitica = hasPermission(user, PERMISOS_SISTEMA.ANALITICA_VER);
+  const [vista, setVista] = useState<"objetivos" | "mis-analisis" | "constructor">("objetivos");
+  const [analisisAAbrir, setAnalisisAAbrir] = useState<{
+    nombre: string;
+    configuracion: ConfiguracionAnalisis;
+  } | null>(null);
+  const crearAnalisis = () => {
+    setAnalisisAAbrir(null);
+    setVista("constructor");
+  };
+  const abrirAnalisisGuardado = (a: AnalisisGuardado) => {
+    setAnalisisAAbrir({ nombre: a.nombre, configuracion: a.configuracion });
+    setVista("constructor");
+  };
+
   const objetivoActivo = seleccionadoId ?? objetivosEmpresa[0]?.id ?? null;
 
   const refreshAmbos = async () => {
@@ -151,60 +174,116 @@ function ComercialObjetivosPage() {
       title="Comercial · Objetivos"
       description="Meta comercial vs. venta real de Siesa — cumplimiento, ritmo y comparativo contra el año anterior."
       actions={
-        puedeCrear && (
-          <Button size="sm" className="gap-2" onClick={() => setModalOpen(true)}>
-            <Plus className="h-4 w-4" /> Nuevo objetivo
-          </Button>
-        )
+        <div className="flex items-center gap-2">
+          {puedeAnalitica && (
+            <Button size="sm" variant="outline" className="gap-2" onClick={crearAnalisis}>
+              <Plus className="h-4 w-4" /> Crear análisis
+            </Button>
+          )}
+          {puedeCrear && (
+            <Button size="sm" className="gap-2" onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" /> Nuevo objetivo
+            </Button>
+          )}
+        </div>
       }
     >
       <div className="space-y-4">
-        {!cargandoEmpresa && objetivosEmpresa.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {objetivosEmpresa.map((o) => (
+        {puedeAnalitica && (
+          <div className="inline-flex h-9 items-center gap-1 rounded-lg bg-slate-100 p-1">
+            {(
+              [
+                ["objetivos", "Objetivos"],
+                ["mis-analisis", "Mis análisis"],
+              ] as const
+            ).map(([clave, etiqueta]) => (
               <button
-                key={o.id}
-                onClick={() => setSeleccionadoId(o.id)}
-                className={cn(
-                  "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
-                  o.id === objetivoActivo
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300",
-                )}
+                key={clave}
+                type="button"
+                onClick={() => setVista(clave)}
+                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  vista === clave ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
+                }`}
               >
-                {o.tipoPeriodo} ·{" "}
-                {new Date(o.fechaInicio).toLocaleDateString("es-CO", { timeZone: "UTC" })}
+                {etiqueta}
               </button>
             ))}
           </div>
         )}
 
-        {!cargandoEmpresa && objetivosEmpresa.length === 0 && (
-          <div className="panel bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
-            No hay objetivos comerciales de empresa registrados para {anioActual}.
-            {puedeCrear && ' Usa "Nuevo objetivo" para crear el primero.'}
-          </div>
-        )}
-
-        {objetivoActivo && (
-          <ObjetivoDetalle
-            key={`${objetivoActivo}-${refreshToken}`}
-            id={objetivoActivo}
-            puedeEditar={puedeEditar}
-            puedeEliminar={puedeEliminar}
-            onEditar={(o) => setObjetivoEditar(o)}
-            onEliminar={(o) => setObjetivoEliminar(o)}
+        {puedeAnalitica && vista === "constructor" && (
+          <AnaliticaConstructor
+            key={analisisAAbrir ? `abierto-${analisisAAbrir.nombre}` : "nuevo"}
+            nombreInicial={analisisAAbrir?.nombre}
+            configuracionInicial={analisisAAbrir?.configuracion}
+            onGuardado={() => setVista("mis-analisis")}
           />
         )}
 
-        <ObjetivosVendedorSeccion
-          objetivos={objetivosVendedor}
-          loading={cargandoVendedores}
-          puedeEditar={puedeEditar}
-          puedeEliminar={puedeEliminar}
-          onEditar={(o) => setObjetivoEditar(o)}
-          onEliminar={(o) => setObjetivoEliminar(o)}
-        />
+        {puedeAnalitica && vista === "mis-analisis" && (
+          <MisAnalisisLista onAbrir={abrirAnalisisGuardado} onCrear={crearAnalisis} />
+        )}
+
+        {(vista === "objetivos" || !puedeAnalitica) && (
+          <>
+            {!cargandoEmpresa && objetivosEmpresa.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {objetivosEmpresa.map((o) => (
+                  <button
+                    key={o.id}
+                    onClick={() => setSeleccionadoId(o.id)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      o.id === objetivoActivo
+                        ? "border-blue-600 bg-blue-50 text-blue-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300",
+                    )}
+                  >
+                    {o.tipoPeriodo} ·{" "}
+                    {new Date(o.fechaInicio).toLocaleDateString("es-CO", { timeZone: "UTC" })}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!cargandoEmpresa && objetivosEmpresa.length === 0 && (
+              <div className="panel bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
+                No hay objetivos comerciales de empresa registrados para {anioActual}.
+                {puedeCrear && ' Usa "Nuevo objetivo" para crear el primero.'}
+              </div>
+            )}
+
+            {objetivoActivo && (
+              <ObjetivoDetalle
+                key={`${objetivoActivo}-${refreshToken}`}
+                id={objetivoActivo}
+                puedeCrear={puedeCrear}
+                puedeEditar={puedeEditar}
+                puedeEliminar={puedeEliminar}
+                onEditar={(o) => setObjetivoEditar(o)}
+                onEliminar={(o) => setObjetivoEliminar(o)}
+                onCrearMetaIndividual={async (data) => {
+                  await crearObjetivoVendedor(data);
+                  await refreshAmbos();
+                }}
+                onEditarMetaIndividual={(objetivoId) => {
+                  const objetivoMeta = objetivosVendedor.find((o) => o.id === objetivoId);
+                  if (objetivoMeta) setObjetivoEditar(objetivoMeta);
+                  else toast.error("No se encontró la meta individual para editarla.");
+                }}
+              />
+            )}
+
+            <ObjetivosVendedorSeccion
+              objetivos={objetivosVendedor}
+              loading={cargandoVendedores}
+              puedeEditar={puedeEditar}
+              puedeEliminar={puedeEliminar}
+              onEditar={(o) => setObjetivoEditar(o)}
+              onEliminar={(o) => setObjetivoEliminar(o)}
+            />
+          </>
+        )}
       </div>
 
       <NuevoObjetivoDialog
@@ -257,17 +336,24 @@ function ComercialObjetivosPage() {
 
 function ObjetivoDetalle({
   id,
+  puedeCrear,
   puedeEditar,
   puedeEliminar,
   onEditar,
   onEliminar,
+  onCrearMetaIndividual,
+  onEditarMetaIndividual,
 }: {
   id: string;
+  puedeCrear: boolean;
   puedeEditar: boolean;
   puedeEliminar: boolean;
   onEditar: (o: Objetivo) => void;
   onEliminar: (o: Objetivo) => void;
+  onCrearMetaIndividual: (data: MetaIndividualPayload) => Promise<void>;
+  onEditarMetaIndividual: (objetivoIndividualId: string) => void;
 }) {
+  const [vendedorMeta, setVendedorMeta] = useState<{ rowId: number; nombre: string } | null>(null);
   const { resumen, loading } = useResumenObjetivo(id);
   const {
     vendedores,
@@ -294,6 +380,7 @@ function ObjetivoDetalle({
   // oportunidades.tsx.
   const fInicio = new Date(objetivo.fechaInicio).toLocaleDateString("es-CO", { timeZone: "UTC" });
   const fFin = new Date(objetivo.fechaFin).toLocaleDateString("es-CO", { timeZone: "UTC" });
+  const hayMetaVolumen = vendedores.some((v) => v.metaVolumenIndividualKg != null);
 
   return (
     <div className="space-y-4">
@@ -539,6 +626,21 @@ function ObjetivoDetalle({
                   <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                     Cumplimiento
                   </TableHead>
+                  {hayMetaVolumen && (
+                    <>
+                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        Meta volumen
+                      </TableHead>
+                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        Cumpl. volumen
+                      </TableHead>
+                    </>
+                  )}
+                  {(puedeCrear || puedeEditar) && (
+                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      Meta
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -569,6 +671,47 @@ function ObjetivoDetalle({
                         ? `${v.cumplimientoIndividualPct}%`
                         : "—"}
                     </TableCell>
+                    {hayMetaVolumen && (
+                      <>
+                        <TableCell className="num text-right text-xs text-slate-600">
+                          {v.metaVolumenIndividualKg != null
+                            ? formatVolumen(v.metaVolumenIndividualKg)
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="num text-right text-xs font-semibold text-slate-800">
+                          {v.cumplimientoVolumenPct != null ? `${v.cumplimientoVolumenPct}%` : "—"}
+                        </TableCell>
+                      </>
+                    )}
+                    {(puedeCrear || puedeEditar) && (
+                      <TableCell className="text-right">
+                        {v.objetivoIndividualId && puedeEditar && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            onClick={() => onEditarMetaIndividual(v.objetivoIndividualId!)}
+                          >
+                            Editar meta
+                          </Button>
+                        )}
+                        {!v.objetivoIndividualId && puedeCrear && v.vendedorRowId != null && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            onClick={() =>
+                              setVendedorMeta({
+                                rowId: v.vendedorRowId!,
+                                nombre: v.vendedorNombre,
+                              })
+                            }
+                          >
+                            Asignar meta
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -576,6 +719,23 @@ function ObjetivoDetalle({
           </div>
         )}
       </div>
+
+      {objetivo && (
+        <MetaIndividualDialog
+          vendedor={vendedorMeta}
+          periodo={{
+            tipoPeriodo: objetivo.tipoPeriodo,
+            fechaInicio: objetivo.fechaInicio,
+            fechaFin: objetivo.fechaFin,
+          }}
+          onOpenChange={(open) => {
+            if (!open) setVendedorMeta(null);
+          }}
+          onCrear={onCrearMetaIndividual}
+        />
+      )}
+
+      <ProductosVendidosObjetivo id={id} />
     </div>
   );
 }

@@ -68,6 +68,9 @@ export interface PronosticoProducto {
   itemRowId: number;
   descripcion: string | null;
   referencia: string | null;
+  /** Criterios LINEA/SUBLINEA del ítem en Siesa (solo lectura); null si no los tiene. */
+  linea?: string | null;
+  sublinea?: string | null;
   unidadMedida: string | null;
   ventaPromedioMensual: number;
   tendenciaPct: number | null;
@@ -115,6 +118,8 @@ export interface RecomendacionProduccion {
   itemRowId: number;
   descripcion: string | null;
   referencia: string | null;
+  linea?: string | null;
+  sublinea?: string | null;
   unidadMedida: string | null;
   demandaProyectada: number;
   pedidosComprometidos: number;

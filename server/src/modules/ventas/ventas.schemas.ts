@@ -91,6 +91,17 @@ export const listarFacturasClienteSchema = z
     path: ["desde"],
   });
 
+/** Rango opcional (YYYY-MM-DD, ambos inclusivos) para los pedidos pendientes de facturar. */
+export const pedidosPendientesFacturarSchema = z
+  .object({
+    desde: z.preprocess(vacioAUndefined, z.coerce.date().optional()),
+    hasta: z.preprocess(vacioAUndefined, z.coerce.date().optional()),
+  })
+  .refine((v) => !v.desde || !v.hasta || v.desde.getTime() <= v.hasta.getTime(), {
+    message: "La fecha inicial no puede ser posterior a la fecha final.",
+    path: ["desde"],
+  });
+
 export const trazabilidadPedidoSchema = z.object({
   clienteRowId: z.coerce.number({ required_error: "clienteRowId es requerido." }).int(),
   pedidoRowId: z.coerce.number({ required_error: "pedidoRowId es requerido." }).int(),

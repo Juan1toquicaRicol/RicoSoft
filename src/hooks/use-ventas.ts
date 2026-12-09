@@ -450,6 +450,8 @@ export interface PedidoPendienteFacturar {
   /** 0-100. */
   porcentajeFacturado: number;
   diasAbierto: number;
+  /** Id del mismo pedido en RicoSoft (Comercial) si ya se sincronizó; null si no existe. */
+  pedidoComercialId?: string | null;
 }
 
 export interface ResumenPedidosPendientes {
@@ -471,16 +473,23 @@ export interface RespuestaPedidosPendientes {
 }
 
 /** Pedidos pendientes de facturar frente a lo ya facturado (Siesa, solo lectura). */
-export function usePedidosPendientesFacturar() {
+export function usePedidosPendientesFacturar(rango: { desde?: string; hasta?: string } = {}) {
   const [datos, setDatos] = useState<RespuestaPedidosPendientes | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { desde, hasta } = rango;
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setDatos(await fetchAuth("/ventas/pedidos-pendientes-facturar"));
+      const params = new URLSearchParams();
+      if (desde) params.set("desde", desde);
+      if (hasta) params.set("hasta", hasta);
+      const consulta = params.toString();
+      setDatos(
+        await fetchAuth(`/ventas/pedidos-pendientes-facturar${consulta ? `?${consulta}` : ""}`),
+      );
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "No se pudieron cargar los pedidos pendientes.",
@@ -488,7 +497,7 @@ export function usePedidosPendientesFacturar() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [desde, hasta]);
 
   useEffect(() => {
     refresh();
