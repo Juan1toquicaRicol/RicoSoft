@@ -74,14 +74,8 @@ vi.mock("../catalogos/catalogos.controller", () => ({
   obtenerClavesActivasCatalogo: m.catalogo,
 }));
 
-const {
-  obtenerOrdenCompraIntl,
-  crearLoteImportacion,
-  crearNovedadImportacion,
-  resolverNovedadImportacion,
-  actualizarEstadoLote,
-  actualizarEmbarqueLote,
-} = await import("./importaciones.controller");
+const { obtenerOrdenCompraIntl, crearLoteImportacion, actualizarEmbarqueLote } =
+  await import("./importaciones.controller");
 
 function respuesta() {
   const res = {
@@ -213,44 +207,6 @@ describe("detalle de la orden con novedades automáticas ya resueltas", () => {
   });
 });
 
-describe("resolverNovedadImportacion", () => {
-  const novedad = { id: "n1", ordenCompraId: "ord-1", tipo: "Retraso", estado: "Abierta" };
-
-  it("resolución condicional: si otra ya la resolvió (count 0) responde 400 y no escribe historial", async () => {
-    m.novedadFindFirst.mockResolvedValue(novedad);
-    m.novedadUpdateMany.mockResolvedValue({ count: 0 });
-    const res = respuesta();
-    await resolverNovedadImportacion(peticion({ id: "n1" }, { comentario: "ok" }), res as never);
-    expect(res.statusCode).toBe(400);
-    expect(m.historialCreate).not.toHaveBeenCalled();
-    expect(m.novedadUpdateMany.mock.calls[0][0].where).toEqual({
-      id: "n1",
-      tenantId: "ten-1",
-      estado: { not: "Resuelta" },
-    });
-  });
-
-  it("una novedad AUTOMÁTICA no se puede resolver a mano: 409 y no escribe nada", async () => {
-    m.novedadFindFirst.mockResolvedValue({ ...novedad, automatica: true });
-    const res = respuesta();
-    await resolverNovedadImportacion(peticion({ id: "n1" }, { comentario: "ok" }), res as never);
-    expect(res.statusCode).toBe(409);
-    expect(m.novedadUpdateMany).not.toHaveBeenCalled();
-    expect(m.historialCreate).not.toHaveBeenCalled();
-  });
-
-  it("resuelve y deja el historial en la misma transacción, con la persona como resolutora", async () => {
-    m.novedadFindFirst.mockResolvedValue(novedad);
-    m.novedadUpdateMany.mockResolvedValue({ count: 1 });
-    m.novedadFindUniqueOrThrow.mockResolvedValue({ ...novedad, estado: "Resuelta" });
-    const res = respuesta();
-    await resolverNovedadImportacion(peticion({ id: "n1" }, { comentario: "ok" }), res as never);
-    expect(res.statusCode).toBe(200);
-    expect(m.novedadUpdateMany.mock.calls[0][0].data.responsableResolucionId).toBe("u1");
-    expect(m.historialCreate).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("atomicidad de escrituras relacionadas", () => {
   it("crearLote: lote, historial, actividades y confirmación de la orden van dentro de la transacción", async () => {
     m.ordenFindFirst.mockResolvedValue(ORDEN);
@@ -283,45 +239,6 @@ describe("atomicidad de escrituras relacionadas", () => {
       res as never,
     );
     expect(res.statusCode).toBe(500);
-  });
-
-  it("crearNovedad: novedad e historial se envían juntos a la transacción", async () => {
-    m.ordenFindFirst.mockResolvedValue(ORDEN);
-    m.novedadCreate.mockReturnValue(Promise.resolve({ id: "n1", prioridad: "Media" }));
-    m.historialCreate.mockReturnValue(Promise.resolve({}));
-    const res = respuesta();
-    await crearNovedadImportacion(
-      peticion({ id: "ord-1" }, { tipo: "Otro", descripcion: "algo" }),
-      res as never,
-    );
-    expect(res.statusCode).toBe(201);
-    expect(m.novedadCreate).toHaveBeenCalledTimes(1);
-    expect(m.historialCreate).toHaveBeenCalledTimes(1);
-  });
-
-  it("crearNovedad: si el historial falla responde 500 y no devuelve la novedad", async () => {
-    m.ordenFindFirst.mockResolvedValue(ORDEN);
-    m.novedadCreate.mockReturnValue(Promise.resolve({ id: "n1", prioridad: "Media" }));
-    m.historialCreate.mockReturnValue(Promise.reject(new Error("fallo")));
-    const res = respuesta();
-    await crearNovedadImportacion(
-      peticion({ id: "ord-1" }, { tipo: "Otro", descripcion: "algo" }),
-      res as never,
-    );
-    expect(res.statusCode).toBe(500);
-  });
-
-  it("cambio de estado del lote: update + historial juntos; el historial conserva 'antes → después'", async () => {
-    m.loteFindFirst.mockResolvedValue({
-      ...LOTE,
-      ordenCompra: { eliminado: false, estado: "Confirmada" },
-    });
-    m.loteUpdate.mockResolvedValue({ ...LOTE, estado: "En puerto" });
-    m.historialCreate.mockResolvedValue({});
-    const res = respuesta();
-    await actualizarEstadoLote(peticion({ id: "lote-1" }, { estado: "En puerto" }), res as never);
-    expect(res.statusCode).toBe(200);
-    expect(m.historialCreate.mock.calls[0][0].data.detalle).toBe("En tránsito → En puerto");
   });
 
   it("edición de embarque: update + historial juntos, con el BL vigente en el detalle", async () => {

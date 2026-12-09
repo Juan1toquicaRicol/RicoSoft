@@ -124,17 +124,6 @@ describe("órdenes anuladas/eliminadas: ninguna ruta mutante del lote escribe", 
 
   const casos: Array<[string, () => Promise<ReturnType<typeof respuesta>>]> = [
     [
-      "actualizarEstadoLote",
-      async () => {
-        const res = respuesta();
-        await c.actualizarEstadoLote(
-          peticion({ id: "lote-1" }, { estado: "En puerto" }),
-          res as never,
-        );
-        return res;
-      },
-    ],
-    [
       "actualizarEmbarqueLote",
       async () => {
         const res = respuesta();

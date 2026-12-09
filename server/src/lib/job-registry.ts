@@ -54,6 +54,20 @@ export const JOBS_CONOCIDOS: DefinicionJob[] = [
     variableHabilitar: "IMPORTACIONES_SIESA_SYNC_ENABLED",
   },
   {
+    id: "importaciones-alertas",
+    nombre: "Alertas de importaciones",
+    descripcion:
+      "Avisa por correo y en la app cuando un embarque en camino tiene la ETA vencida o corrida 3 días o más.",
+    variableHabilitar: "IMPORTACIONES_ALERTAS_ENABLED",
+  },
+  {
+    id: "importaciones-correos",
+    nombre: "Revisión de correos de importaciones",
+    descripcion:
+      "Lee el buzón aprobado de cada orden vigente, adjunta los documentos, los lleva a su lugar (expediente, embarque, pagos) y actualiza estados y fechas. Actúa como Sistema.",
+    variableHabilitar: "IMPORTACIONES_CORREOS_SYNC_ENABLED",
+  },
+  {
     id: "cobranza-snapshot",
     nombre: "Foto diaria de cartera",
     descripcion:

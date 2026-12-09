@@ -35,9 +35,18 @@ describe("validarDestinoIntegracion", () => {
   it("rechaza saas_dev_qa en un host distinto al aprobado", () => {
     expect(() =>
       validarDestinoIntegracion(url("saas_dev_qa", "saas_dev_qa_runner", "10.0.0.5")),
-    ).toThrow(/solo se acepta en 192\.168\.0\.234/);
+    ).toThrow(/solo se acepta en 192\.168\.0\.234 o localhost/);
+  });
+
+  it("acepta saas_dev_qa en localhost:1433 (SQLEXPRESS aprobado) con el login de rol", () => {
+    expect(
+      validarDestinoIntegracion(url("saas_dev_qa", "saas_dev_qa_runner", "localhost")).host,
+    ).toBe("localhost");
+  });
+
+  it("en localhost sigue exigiendo el login de rol correcto", () => {
     expect(() => validarDestinoIntegracion(url("saas_dev_qa", "qa_runner", "localhost"))).toThrow(
-      /solo se acepta/,
+      /exige el login saas_dev_qa_runner/,
     );
   });
 

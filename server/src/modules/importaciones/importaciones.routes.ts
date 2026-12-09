@@ -14,7 +14,23 @@ import {
   obtenerCosteoSiesaLote,
   obtenerDocumentoSiesa,
 } from "./importaciones-siesa.controller";
+import {
+  obtenerEstadoEtapasLote,
+  obtenerEstadoEtapasOrden,
+} from "./importaciones-estado-etapas.controller";
+import {
+  aplicarDocumentacionCorreo,
+  correoSeguimientoSchema,
+  documentacionCorreoSchema,
+  guardarCorreoSeguimiento,
+  obtenerContextoDocumentacionCorreo,
+  obtenerCorreoSeguimiento,
+  refrescarDatosOrdenCorreo,
+  asociarDocumentoEmbarqueIa,
+  consultarIaImportacion,
+} from "./importaciones-documentacion-correo.controller";
 import { Router } from "express";
+import { crearLimitadorPorUsuario } from "../../middleware/rate-limit-usuario";
 import { exigirParametrosGuid } from "../../lib/params-guid";
 import {
   authenticateJWT,
@@ -38,7 +54,6 @@ import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import {
   crearLoteImportacionSchema,
   crearOrdenCompraIntlSchema,
-  actualizarEstadoLoteSchema,
   actualizarEmbarqueLoteSchema,
   crearContenedorLoteSchema,
   liquidarCosteoImportacionSchema,
@@ -46,12 +61,6 @@ import {
   actualizarExpedienteAduaneroSchema,
   crearVistoBuenoSchema,
   actualizarVistoBuenoSchema,
-  crearActividadImportacionSchema,
-  actualizarActividadImportacionSchema,
-  crearNovedadImportacionSchema,
-  resolverNovedadImportacionSchema,
-  crearPagoImportacionSchema,
-  actualizarEstadoPagoImportacionSchema,
   cerrarOrdenCompraIntlSchema,
   fijarConsecutivoImportacionSchema,
 } from "./importaciones.schemas";
@@ -63,7 +72,6 @@ import {
   listarResponsablesImportacion,
   crearOrdenCompraIntl,
   crearLoteImportacion,
-  actualizarEstadoLote,
   actualizarEmbarqueLote,
   crearContenedorLote,
   eliminarContenedorLote,
@@ -87,12 +95,7 @@ import {
   subirDocumentoOrdenCompraIntl,
   obtenerDocumentoOrdenCompraIntl,
   eliminarDocumentoOrdenCompraIntl,
-  crearActividadImportacion,
-  actualizarActividadImportacion,
-  crearNovedadImportacion,
-  resolverNovedadImportacion,
-  crearPagoImportacion,
-  actualizarEstadoPagoImportacion,
+  obtenerComprobantePagoImportacion,
   cerrarOrdenCompraIntl,
 } from "./importaciones.controller";
 import {
@@ -110,6 +113,9 @@ import {
   crearRequisitoProveedorSchema,
   actualizarRequisitoProveedorSchema,
 } from "./importaciones-requisitos-proveedor.schemas";
+
+// Cada consulta a la IA envía datos de la orden a un servicio externo y cuesta: tope por usuario.
+const limitarConsultasIa = crearLimitadorPorUsuario(10);
 
 const router = Router();
 
@@ -274,6 +280,54 @@ router.get(
   obtenerEstadoSiesaLote,
 );
 router.get(
+  "/:id/correo-seguimiento",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerCorreoSeguimiento,
+);
+router.put(
+  "/:id/correo-seguimiento",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  validarBody(correoSeguimientoSchema),
+  guardarCorreoSeguimiento,
+);
+router.get(
+  "/:id/documentacion-correo",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerContextoDocumentacionCorreo,
+);
+router.post(
+  "/:id/documentacion-correo",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  validarBody(documentacionCorreoSchema),
+  aplicarDocumentacionCorreo,
+);
+router.post(
+  "/:id/documentos-correo/:docId/asociar-embarque",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  asociarDocumentoEmbarqueIa,
+);
+router.post(
+  "/:id/consulta-ia",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  limitarConsultasIa,
+  consultarIaImportacion,
+);
+router.post(
+  "/:id/refrescar-datos",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  refrescarDatosOrdenCorreo,
+);
+router.get(
+  "/:id/estado-etapas",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerEstadoEtapasOrden,
+);
+router.get(
+  "/lotes/:id/estado-etapas",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerEstadoEtapasLote,
+);
+router.get(
   "/lotes/:id/siesa/costeo",
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_LIQUIDAR),
   obtenerCosteoSiesaLote,
@@ -293,12 +347,6 @@ router.delete(
   "/lotes/:id/siesa-vinculo",
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
   desvincularLoteSiesa,
-);
-router.patch(
-  "/lotes/:id/estado",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
-  validarBody(actualizarEstadoLoteSchema),
-  actualizarEstadoLote,
 );
 // Tracking Marítimo V1 — embarque/buque/contenedores del lote. Mismo
 // permiso que el resto de la gestión de tránsito (booking/BL/naviera ya
@@ -428,49 +476,10 @@ router.delete(
   eliminarDocumentoLote,
 );
 
-// Actividades esperadas (motor de seguimiento) — mismo permiso que gestionar
-// tránsito/expediente: es parte de la misma responsabilidad operativa.
-router.post(
-  "/:id/actividades",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
-  validarBody(crearActividadImportacionSchema),
-  crearActividadImportacion,
-);
-router.patch(
-  "/actividades/:id",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
-  validarBody(actualizarActividadImportacionSchema),
-  actualizarActividadImportacion,
-);
-
-// Novedades — mismo permiso, mismo motivo.
-router.post(
-  "/:id/novedades",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
-  validarBody(crearNovedadImportacionSchema),
-  crearNovedadImportacion,
-);
-router.patch(
-  "/novedades/:id/resolver",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
-  validarBody(resolverNovedadImportacionSchema),
-  resolverNovedadImportacion,
-);
-
-// Pagos — reutiliza IMPORTACIONES_LIQUIDAR (misma responsabilidad
-// financiera que ya cubre la liquidación de costeo), no se crea un permiso
-// nuevo.
-router.post(
-  "/:id/pagos",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_LIQUIDAR),
-  validarBody(crearPagoImportacionSchema),
-  crearPagoImportacion,
-);
-router.patch(
-  "/pagos/:id/estado",
-  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_LIQUIDAR),
-  validarBody(actualizarEstadoPagoImportacionSchema),
-  actualizarEstadoPagoImportacion,
+router.get(
+  "/pagos/:id/comprobante",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  obtenerComprobantePagoImportacion,
 );
 
 // Cierre del expediente.

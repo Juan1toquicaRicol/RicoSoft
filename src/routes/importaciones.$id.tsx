@@ -1,18 +1,19 @@
-import {
-  AsignacionesEmbarque,
-  VincularItemSiesa,
-} from "@/components/importaciones/asignaciones-embarque";
+import { ResumenEjecutivoImportacion } from "@/components/importaciones/resumen-importacion-panel";
+import { HistorialImportacion } from "@/components/importaciones/historial-importacion-panel";
+import { AuditoriaImportacion } from "@/components/importaciones/auditoria-importacion-panel";
+import { VincularItemSiesa } from "@/components/importaciones/asignaciones-embarque";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   Anchor,
   ArrowLeft,
+  CheckCircle2,
   Lock,
   MapPin,
-  Package,
   Plus,
   RefreshCw,
   Ship,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -51,7 +52,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HitosLotePanel } from "@/components/importaciones/hitos-lote-panel";
-import { PanelSiesaLote } from "@/components/importaciones/panel-siesa-lote";
 import { OrdenCreadaAviso } from "@/components/importaciones/orden-creada-aviso";
 import { esMarcaOrdenCreada, sinMarcaOrdenCreada } from "@/components/importaciones/orden-creada";
 import {
@@ -63,40 +63,43 @@ import {
   EstadoVacioPestana,
   TabCounterBadge,
 } from "@/components/importaciones/orden-detalle";
+import { ResumenEmbarque } from "@/components/importaciones/resumen-embarque";
 import {
   useOrdenCompraIntl,
   usePollingOrdenCompraIntl,
-  ETIQUETA_RESPONSABLE_TIPO,
   type ActualizarEmbarqueInput,
   type ActualizarExpedienteInput,
   type ActualizarVistoBuenoInput,
   type ContenedorLote,
-  type CrearActividadInput,
   type CrearLoteInput,
-  type CrearNovedadInput,
-  type CrearPagoInput,
   type CrearVistoBuenoInput,
+  type DatosExtraidosDocumento,
   type DocumentoLote,
-  type EtapaImportacion,
   type EventoContenedorTipo,
-  type LiquidarCosteoInput,
   type LoteImportacion,
-  type MetodoProrrateoGastos,
-  type ResponsableTipo,
   type TipoDocumentoExpediente,
   type TipoDocumentoLote,
   type TipoDocumentoOrdenIntl,
-  type TipoNovedad,
   type VistoBuenoAduanero,
-  METODOS_PRORRATEO_GASTOS,
   TIPOS_DOCUMENTO_LOTE,
   TIPOS_DOCUMENTO_ORDEN_INTL,
 } from "@/hooks/use-importaciones";
-import { useCatalogo } from "@/hooks/use-catalogos";
+import { DocumentosCorreoPanel } from "@/components/importaciones/documentos-correo-panel";
+import { ConsultaIaImportacion } from "@/components/importaciones/consulta-ia-panel";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money, formatCantidad, formatCantidadPeso } from "@/lib/data";
+import { facturaDelPago } from "@/components/importaciones/resumen-importacion";
+
+/** Precios de mercancía con centavos (money() redondea a 0 decimales: 0,33 USD se vería "US$ 0"). */
+const dineroConCentavos = (valor: number, moneda: string, minimo = 2, maximo = 4) =>
+  new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: moneda,
+    minimumFractionDigits: minimo,
+    maximumFractionDigits: maximo,
+  }).format(valor);
 import { cn } from "@/lib/utils";
 import { requirePermisoGuard } from "@/lib/route-guards";
 
@@ -128,35 +131,7 @@ const DOC_KEY: Record<TipoDocumentoExpediente, "dim" | "facturaComercial" | "cer
 
 const ESTADOS_VISTO_BUENO = ["Pendiente", "Aprobado", "Rechazado"];
 
-const ETAPAS_IMPORTACION: EtapaImportacion[] = [
-  "Orden",
-  "Documentación",
-  "Embarque",
-  "Tránsito",
-  "Aduana",
-  "Nacionalización",
-  "Pagos",
-  "Recepción",
-  "Cierre",
-];
-const RESPONSABLE_TIPOS: ResponsableTipo[] = [
-  "Interno",
-  "Proveedor",
-  "AgenciaAduana",
-  "Transportador",
-  "Naviera",
-  "Otro",
-];
-const actividadVacia: CrearActividadInput = {
-  nombre: "",
-  etapa: "Documentación",
-  responsableTipo: "Proveedor",
-};
-const novedadVacia: CrearNovedadInput = { tipo: "Otro", descripcion: "" };
-const pagoVacio: CrearPagoInput = { concepto: "", valor: 0, moneda: "COP" };
-
 const ESTADOS_TRANSITO_MANUAL = ["En tránsito", "En puerto", "En inspección"];
-const ESTADOS_LOTE_LIQUIDABLES = ["En puerto", "En inspección", "Liberado pre-compra"];
 
 const loteVacio: CrearLoteInput = {
   blAwb: "",
@@ -167,18 +142,6 @@ const loteVacio: CrearLoteInput = {
   naviera: "",
 };
 
-const liquidacionVacia: LiquidarCosteoInput = {
-  metodoProrrateoGastos: "FOB",
-  trmLiquidacion: 4000,
-  valorCifTotalUsd: 0,
-  arancelTotalCop: 0,
-  ivaTotalCop: 0,
-  ivaDescontableCop: 0,
-  fletesNacionalesCop: 0,
-  agenciamientoCop: 0,
-  otrosCostosCop: 0,
-};
-
 function DetalleOrdenIntl() {
   const { id } = Route.useParams();
   const { user } = useSession();
@@ -187,25 +150,15 @@ function DetalleOrdenIntl() {
 
 function DetalleOrdenIntlContenido({ id }: { id: string }) {
   const {
-    data: motivosNovedad,
-    isLoading: cargandoMotivosNovedad,
-    error: errorMotivosNovedad,
-  } = useCatalogo("MOTIVO_NOVEDAD_IMPORTACION");
-  const etiquetaTipoNovedad = (clave: string) =>
-    motivosNovedad.find((m) => m.clave === clave)?.etiqueta ?? clave;
-  const {
     orden,
     loading,
     error,
     refresh,
     addLote,
-    actualizarEstadoLote,
     actualizarEmbarqueLote,
     agregarContenedor,
     eliminarContenedor,
     sincronizarTracking,
-    recibirPreCompraPlanta,
-    liquidarCosteoImportacion,
     actualizarExpediente,
     subirDocumentoExpediente,
     eliminarDocumentoExpediente,
@@ -217,17 +170,12 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
     subirDocumentoOrden,
     eliminarDocumentoOrden,
     descargarDocumentoOrden,
+    descargarComprobantePago,
     registrarHito,
     eliminarHito,
     subirDocumentoLote,
     eliminarDocumentoLote,
     descargarDocumentoLote,
-    crearActividad,
-    completarActividad,
-    crearNovedad,
-    resolverNovedad,
-    crearPago,
-    marcarPagoPagado,
     cerrarOrden,
   } = useOrdenCompraIntl(id);
   const { user } = useSession();
@@ -239,8 +187,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
     user,
     PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO,
   );
-  const puedeRecibir = hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_RECIBIR);
-  const puedeLiquidar = hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_LIQUIDAR);
 
   // Confirmación tras crear la orden: el formulario de creación redirige aquí con
   // state.ordenCreadaId = id de la orden creada. El aviso solo se muestra si ese
@@ -276,26 +222,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
   const [modalLoteOpen, setModalLoteOpen] = useState(false);
   const [loteForm, setLoteForm] = useState<CrearLoteInput>({ ...loteVacio });
   const [guardandoLote, setGuardandoLote] = useState(false);
-
-  const [loteLiquidando, setLoteLiquidando] = useState<LoteImportacion | null>(null);
-  const [liquidacionForm, setLiquidacionForm] = useState<LiquidarCosteoInput>({
-    ...liquidacionVacia,
-  });
-  const [liquidando, setLiquidando] = useState(false);
-
-  const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
-
-  const [modalActividadOpen, setModalActividadOpen] = useState(false);
-  const [actividadForm, setActividadForm] = useState<CrearActividadInput>({ ...actividadVacia });
-  const [guardandoActividad, setGuardandoActividad] = useState(false);
-
-  const [modalNovedadOpen, setModalNovedadOpen] = useState(false);
-  const [novedadForm, setNovedadForm] = useState<CrearNovedadInput>({ ...novedadVacia });
-  const [guardandoNovedad, setGuardandoNovedad] = useState(false);
-
-  const [modalPagoOpen, setModalPagoOpen] = useState(false);
-  const [pagoForm, setPagoForm] = useState<CrearPagoInput>({ ...pagoVacio });
-  const [guardandoPago, setGuardandoPago] = useState(false);
 
   const [modalCerrarOpen, setModalCerrarOpen] = useState(false);
   const [justificacionCierre, setJustificacionCierre] = useState("");
@@ -339,133 +265,12 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
     }
   };
 
-  const handleAvanzarTransito = async (lote: LoteImportacion, siguienteEstado: string) => {
-    setAccionEnCurso(lote.id);
+  const handleVerComprobante = async (pagoId: string) => {
     try {
-      await actualizarEstadoLote(lote.id, siguienteEstado);
-      toast.success(`Lote ${lote.blAwb} → ${siguienteEstado}.`);
+      const blob = await descargarComprobantePago(pagoId);
+      window.open(URL.createObjectURL(blob), "_blank");
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : "No fue posible actualizar el estado del lote.",
-      );
-    } finally {
-      setAccionEnCurso(null);
-    }
-  };
-
-  const handleRecibirPlanta = async (lote: LoteImportacion) => {
-    setAccionEnCurso(lote.id);
-    try {
-      await recibirPreCompraPlanta(lote.id);
-      toast.success(
-        `Lote ${lote.blAwb} recibido en planta (pre-compra). Costeo provisional generado.`,
-      );
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : "No fue posible registrar el ingreso a planta.",
-      );
-    } finally {
-      setAccionEnCurso(null);
-    }
-  };
-
-  const handleLiquidar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!loteLiquidando) return;
-    setLiquidando(true);
-    try {
-      await liquidarCosteoImportacion(loteLiquidando.id, liquidacionForm);
-      toast.success(`Costeo del lote ${loteLiquidando.blAwb} liquidado.`);
-      setLoteLiquidando(null);
-      setLiquidacionForm({ ...liquidacionVacia });
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible liquidar el costeo.");
-    } finally {
-      setLiquidando(false);
-    }
-  };
-
-  const handleAgregarActividad = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!actividadForm.nombre.trim()) return;
-    setGuardandoActividad(true);
-    try {
-      await crearActividad(actividadForm);
-      toast.success("Actividad registrada.");
-      setModalActividadOpen(false);
-      setActividadForm({ ...actividadVacia });
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible registrar la actividad.");
-    } finally {
-      setGuardandoActividad(false);
-    }
-  };
-
-  const handleCompletarActividad = async (actividadId: string) => {
-    setAccionEnCurso(actividadId);
-    try {
-      await completarActividad(actividadId);
-      toast.success("Actividad completada.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible completar la actividad.");
-    } finally {
-      setAccionEnCurso(null);
-    }
-  };
-
-  const handleAgregarNovedad = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!novedadForm.descripcion.trim()) return;
-    setGuardandoNovedad(true);
-    try {
-      await crearNovedad(novedadForm);
-      toast.success("Novedad registrada.");
-      setModalNovedadOpen(false);
-      setNovedadForm({ ...novedadVacia });
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible registrar la novedad.");
-    } finally {
-      setGuardandoNovedad(false);
-    }
-  };
-
-  const handleResolverNovedad = async (novedadId: string) => {
-    setAccionEnCurso(novedadId);
-    try {
-      await resolverNovedad(novedadId);
-      toast.success("Novedad resuelta.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible resolver la novedad.");
-    } finally {
-      setAccionEnCurso(null);
-    }
-  };
-
-  const handleAgregarPago = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pagoForm.concepto.trim() || pagoForm.valor <= 0) return;
-    setGuardandoPago(true);
-    try {
-      await crearPago(pagoForm);
-      toast.success("Obligación registrada.");
-      setModalPagoOpen(false);
-      setPagoForm({ ...pagoVacio });
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible registrar el pago.");
-    } finally {
-      setGuardandoPago(false);
-    }
-  };
-
-  const handleMarcarPagado = async (pagoId: string) => {
-    setAccionEnCurso(pagoId);
-    try {
-      await marcarPagoPagado(pagoId);
-      toast.success("Pago marcado como pagado.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible actualizar el pago.");
-    } finally {
-      setAccionEnCurso(null);
+      toast.error(err instanceof Error ? err.message : "No fue posible abrir el comprobante.");
     }
   };
 
@@ -521,7 +326,11 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         />
       )}
       {/* 1. Header / centro de control — siempre visible, sin importar la pestaña activa. */}
-      <ImportacionHeader orden={orden} />
+      <ImportacionHeader
+        orden={orden}
+        onCambio={() => refresh({ silencioso: true })}
+        puedeElegirCorreo={puedeGestionarTransito && orden.estado !== "Anulada"}
+      />
 
       {/* 5. Navegación por pestañas — reubica el contenido ya existente sin duplicarlo. */}
       <Tabs value={pestanaActiva} onValueChange={setPestanaActiva} className="mt-4">
@@ -541,22 +350,20 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
             Embarques
             <TabCounterBadge n={orden.lotes.length} />
           </TabsTrigger>
-          <TabsTrigger value="seguimiento" className="text-xs">
-            Seguimiento
-            <TabCounterBadge
-              n={orden.actividades.filter((a) => a.estado !== "Completada").length}
-            />
-          </TabsTrigger>
           <TabsTrigger value="novedades" className="text-xs">
             Novedades
             <TabCounterBadge n={orden.novedades.filter((n) => n.estado !== "Resuelta").length} />
           </TabsTrigger>
           <TabsTrigger value="pagos" className="text-xs">
             Pagos
-            <TabCounterBadge n={orden.pagos.filter((p) => p.estado === "Pendiente").length} />
+            <TabCounterBadge n={orden.pagos.length} />
           </TabsTrigger>
           <TabsTrigger value="auditoria" className="text-xs">
             Auditoría
+          </TabsTrigger>
+          <TabsTrigger value="consulta-ia" className="text-xs">
+            <Sparkles className="mr-1 h-3 w-3" aria-hidden />
+            Consulta de IA
           </TabsTrigger>
         </TabsList>
 
@@ -564,6 +371,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         <TabsContent value="resumen" className="space-y-4">
           <ImportacionResumen orden={orden} />
           <ImportacionProgreso orden={orden} />
+          <ResumenEjecutivoImportacion orden={orden} />
           <ImportacionAccionesPendientes orden={orden} />
 
           {orden.proveedor && orden.proveedor.requisitos.length > 0 && (
@@ -630,9 +438,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                     Descripción
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
-                    Ref. proveedor
-                  </TableHead>
                   <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                     Cantidad (comercial)
                   </TableHead>
@@ -662,9 +467,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                           />
                         )}
                     </TableCell>
-                    <TableCell className="px-4 py-2.5 text-slate-500">
-                      {item.referenciaProveedor ?? "—"}
-                    </TableCell>
                     <TableCell className="px-4 py-2.5 text-right font-mono">
                       {formatCantidad(item.cantidad, item.unidadMedida)}
                     </TableCell>
@@ -672,10 +474,10 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       {item.pesoKg != null ? formatCantidadPeso(item.pesoKg, "KG") : "—"}
                     </TableCell>
                     <TableCell className="num px-4 py-2.5 text-right">
-                      {money(item.valorUnitarioFob, orden.moneda)}
+                      {dineroConCentavos(item.valorUnitarioFob, orden.moneda)}
                     </TableCell>
                     <TableCell className="num px-4 py-2.5 text-right font-bold">
-                      {money(item.cantidad * item.valorUnitarioFob, orden.moneda)}
+                      {dineroConCentavos(item.cantidad * item.valorUnitarioFob, orden.moneda, 2, 2)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -707,6 +509,8 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   ordenId={orden.id}
                   documentos={orden.documentos}
                   canManage={puedeCrear}
+                  puedeAsociarEmbarque={puedeGestionarTransito}
+                  onAsociado={() => refresh({ silencioso: true })}
                   onSubir={subirDocumentoOrden}
                   onEliminar={eliminarDocumentoOrden}
                   onDescargar={descargarDocumentoOrden}
@@ -777,83 +581,11 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       </div>
                     </div>
 
-                    <AsignacionesEmbarque
+                    <ResumenEmbarque
                       lote={lote}
-                      items={orden.items}
-                      puedeEditar={puedeGestionarTransito && orden.estado !== "Anulada"}
-                      puedeRecibir={puedeRecibir}
-                      onGuardado={() => refresh({ silencioso: true })}
+                      documentos={orden.documentos}
+                      pagos={orden.pagos}
                     />
-
-                    <PanelSiesaLote
-                      lote={lote}
-                      items={orden.items}
-                      puedeGestionar={puedeGestionarTransito && orden.estado !== "Anulada"}
-                      puedeRecibir={puedeRecibir}
-                      puedeLiquidar={puedeLiquidar}
-                      onCambio={() => refresh({ silencioso: true })}
-                    />
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {puedeGestionarTransito &&
-                        ESTADOS_TRANSITO_MANUAL.includes(lote.estado) &&
-                        ESTADOS_TRANSITO_MANUAL.filter((e) => e !== lote.estado).map((estado) => (
-                          <Button
-                            key={estado}
-                            size="xs"
-                            variant="outline"
-                            disabled={accionEnCurso === lote.id}
-                            onClick={() => handleAvanzarTransito(lote, estado)}
-                            className="h-7 text-[11px] font-bold"
-                          >
-                            Mover a "{estado}"
-                          </Button>
-                        ))}
-                      {puedeRecibir && ESTADOS_TRANSITO_MANUAL.includes(lote.estado) && (
-                        <Button
-                          size="xs"
-                          variant="destructive"
-                          disabled={accionEnCurso === lote.id}
-                          onClick={() => handleRecibirPlanta(lote)}
-                          className="h-7 text-[11px]"
-                        >
-                          <Package className="h-3 w-3 mr-1" /> Recibir en planta (pre-compra)
-                        </Button>
-                      )}
-                      {puedeLiquidar &&
-                        ESTADOS_LOTE_LIQUIDABLES.includes(lote.estado) &&
-                        (() => {
-                          const vistosPendientes = (lote.expediente?.vistosBuenos ?? []).filter(
-                            (v) => v.estado !== "Aprobado",
-                          ).length;
-                          const listoParaLiquidar =
-                            lote.expediente?.estado === "Levantado" && vistosPendientes === 0;
-                          return (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              onClick={() => {
-                                setLoteLiquidando(lote);
-                                setLiquidacionForm({
-                                  ...liquidacionVacia,
-                                  trmLiquidacion: orden.trmPactada,
-                                });
-                              }}
-                              title={
-                                listoParaLiquidar
-                                  ? undefined
-                                  : 'La liquidación definitiva requiere el levante aduanero (expediente en estado "Levantado") y todos los vistos buenos aprobados. El sistema lo validará al confirmar.'
-                              }
-                              className="h-7 text-[11px] font-bold border-blue-300 text-blue-800 hover:bg-blue-50"
-                            >
-                              Liquidar costeo de importación
-                              {!listoParaLiquidar && (
-                                <AlertTriangle className="h-3 w-3 ml-1.5 text-amber-600" />
-                              )}
-                            </Button>
-                          );
-                        })()}
-                    </div>
 
                     {lote.costeos.length > 0 && (
                       <div className="rounded-md border border-slate-200 overflow-hidden">
@@ -952,191 +684,20 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
           </div>
         </TabsContent>
 
-        {/* SEGUIMIENTO — actividades esperadas del proceso, en lenguaje de negocio. */}
-        <TabsContent value="seguimiento" className="space-y-4">
-          <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
-            <div className="flex items-center justify-between border-b border-slate-200 p-4 bg-slate-50/80">
-              <div>
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                  Seguimiento
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Actividades esperadas del proceso — quién debe hacer qué, y para cuándo.
-                </p>
-              </div>
-              {puedeGestionarTransito && (
-                <Button
-                  size="xs"
-                  onClick={() => setModalActividadOpen(true)}
-                  className="h-7 text-[11px]"
-                >
-                  <Plus className="h-3 w-3 mr-1" /> Agregar actividad
-                </Button>
-              )}
-            </div>
-            <div className="p-4">
-              {orden.actividades.length === 0 ? (
-                <EstadoVacioPestana
-                  titulo="Sin actividades"
-                  descripcion="Todavía no hay actividades esperadas registradas para esta importación."
-                  accion={
-                    puedeGestionarTransito && (
-                      <Button
-                        size="xs"
-                        onClick={() => setModalActividadOpen(true)}
-                        className="h-7 text-[11px]"
-                      >
-                        <Plus className="h-3 w-3 mr-1" /> Agregar actividad
-                      </Button>
-                    )
-                  }
-                />
-              ) : (
-                <div className="space-y-2">
-                  {orden.actividades.map((a) => {
-                    const vencida =
-                      a.fechaLimite &&
-                      new Date(a.fechaLimite).getTime() < Date.now() &&
-                      (a.estado === "Pendiente" || a.estado === "EnCurso");
-                    return (
-                      <div
-                        key={a.id}
-                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                          a.estado === "Completada"
-                            ? "border-slate-200 bg-slate-50"
-                            : vencida
-                              ? "border-amber-300 bg-amber-50"
-                              : "border-slate-200"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p
-                            className={`font-bold ${a.estado === "Completada" ? "text-slate-500 line-through" : "text-slate-800"}`}
-                          >
-                            {a.nombre}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {a.etapa} · {ETIQUETA_RESPONSABLE_TIPO[a.responsableTipo]}
-                            {a.responsableNombre ? ` (${a.responsableNombre})` : ""}
-                            {a.fechaLimite && (
-                              <> · límite {new Date(a.fechaLimite).toLocaleDateString("es-CO")}</>
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <EstadoBadge estado={vencida ? "Vencida" : a.estado} />
-                          {puedeGestionarTransito && a.estado !== "Completada" && (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              disabled={accionEnCurso === a.id}
-                              onClick={() => handleCompletarActividad(a.id)}
-                              className="h-7 text-[11px]"
-                            >
-                              Marcar completada
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* NOVEDADES — reales, no comentarios; automáticas + manuales. */}
+        {/* NOVEDADES — historia automática de la importación (sin registro manual). */}
         <TabsContent value="novedades" className="space-y-4">
           <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
-            <div className="flex items-center justify-between border-b border-slate-200 p-4 bg-slate-50/80">
-              <div>
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                  Novedades
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Retrasos, documentos faltantes, bloqueos y otros problemas — automáticos o
-                  registrados a mano.
-                </p>
-              </div>
-              {puedeGestionarTransito && (
-                <Button
-                  size="xs"
-                  onClick={() => setModalNovedadOpen(true)}
-                  className="h-7 text-[11px]"
-                >
-                  <Plus className="h-3 w-3 mr-1" /> Registrar novedad
-                </Button>
-              )}
+            <div className="border-b border-slate-200 p-4 bg-slate-50/80">
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                Historia de la importación
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Todo lo ocurrido en {orden.numeroOrden}: retrasos, documentos, pagos y novedades,
+                con el responsable y el criterio de cada hecho.
+              </p>
             </div>
             <div className="p-4">
-              {orden.novedades.length === 0 ? (
-                <EstadoVacioPestana
-                  titulo="Sin novedades"
-                  descripcion="No se han detectado ni registrado novedades para esta importación."
-                  accion={
-                    puedeGestionarTransito && (
-                      <Button
-                        size="xs"
-                        onClick={() => setModalNovedadOpen(true)}
-                        className="h-7 text-[11px]"
-                      >
-                        <Plus className="h-3 w-3 mr-1" /> Registrar novedad
-                      </Button>
-                    )
-                  }
-                />
-              ) : (
-                <div className="space-y-2">
-                  {orden.novedades.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`rounded-lg border px-3 py-2 text-xs ${
-                        n.estado === "Resuelta"
-                          ? "border-slate-200 bg-slate-50"
-                          : n.prioridad === "Alta"
-                            ? "border-red-300 bg-red-50"
-                            : "border-amber-200 bg-amber-50"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-bold text-slate-800">
-                          {etiquetaTipoNovedad(n.tipo)}
-                          {n.automatica && (
-                            <span className="ml-1.5 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                              Automática
-                            </span>
-                          )}
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <EstadoBadge estado={n.estado} />
-                          {puedeGestionarTransito && !n.automatica && n.estado !== "Resuelta" && (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              disabled={accionEnCurso === n.id}
-                              onClick={() => handleResolverNovedad(n.id)}
-                              className="h-7 text-[11px]"
-                            >
-                              Resolver
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="mt-1 text-slate-600">{n.descripcion}</p>
-                      {n.automatica && n.estado !== "Resuelta" && (
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Se resuelve sola cuando la condición deja de cumplirse.
-                        </p>
-                      )}
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Origen: {n.origen === "PorDeterminar" ? "Por determinar" : n.origen}
-                        {n.responsable ? ` · ${n.responsable}` : ""} · Prioridad {n.prioridad}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <HistorialImportacion orden={orden} />
             </div>
           </div>
         </TabsContent>
@@ -1150,33 +711,18 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   Anticipos, saldos, impuestos y demás obligaciones asociadas a esta importación.
                 </p>
+                <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                  {orden.pagos.length} pago(s) ·{" "}
+                  {orden.pagos.filter((p) => p.estado === "Pagado").length} pagado(s) ·{" "}
+                  {orden.pagos.filter((p) => p.estado === "Pendiente").length} pendiente(s)
+                </p>
               </div>
-              {puedeLiquidar && (
-                <Button
-                  size="xs"
-                  onClick={() => setModalPagoOpen(true)}
-                  className="h-7 text-[11px]"
-                >
-                  <Plus className="h-3 w-3 mr-1" /> Registrar pago
-                </Button>
-              )}
             </div>
             <div className="p-4">
               {orden.pagos.length === 0 ? (
                 <EstadoVacioPestana
                   titulo="Sin pagos"
                   descripcion="No se han registrado pagos u obligaciones para esta importación."
-                  accion={
-                    puedeLiquidar && (
-                      <Button
-                        size="xs"
-                        onClick={() => setModalPagoOpen(true)}
-                        className="h-7 text-[11px]"
-                      >
-                        <Plus className="h-3 w-3 mr-1" /> Registrar pago
-                      </Button>
-                    )
-                  }
                 />
               ) : (
                 <div className="overflow-x-auto">
@@ -1188,9 +734,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                         </TableHead>
                         <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                           Valor
-                        </TableHead>
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
-                          Vencimiento
                         </TableHead>
                         <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
                           Estado
@@ -1205,28 +748,44 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                         <TableRow key={p.id}>
                           <TableCell className="text-xs font-semibold text-slate-800">
                             {p.concepto}
+                            {(() => {
+                              const f = facturaDelPago(p.concepto, orden.documentos);
+                              return f ? (
+                                <span className="block text-[10px] font-normal text-slate-500">
+                                  Factura recibida por correo el{" "}
+                                  {new Date(f.fechaRecepcion).toLocaleDateString("es-CO", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                    timeZone: "UTC",
+                                  })}
+                                </span>
+                              ) : null;
+                            })()}
                           </TableCell>
                           <TableCell className="num text-right text-xs text-slate-700">
                             {money(p.valor, p.moneda)}
                           </TableCell>
-                          <TableCell className="text-xs text-slate-500">
-                            {p.fechaVencimiento
-                              ? new Date(p.fechaVencimiento).toLocaleDateString("es-CO")
-                              : "—"}
-                          </TableCell>
                           <TableCell>
-                            <EstadoBadge estado={p.estado} />
+                            {p.estado === "Pagado" ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Pagado
+                              </span>
+                            ) : (
+                              <EstadoBadge estado={p.estado} />
+                            )}
                           </TableCell>
                           <TableCell className="text-right">
-                            {puedeLiquidar && p.estado === "Pendiente" && (
+                            {p.comprobante && (
                               <Button
                                 size="xs"
                                 variant="outline"
-                                disabled={accionEnCurso === p.id}
-                                onClick={() => handleMarcarPagado(p.id)}
-                                className="h-7 text-[11px]"
+                                onClick={() => handleVerComprobante(p.id)}
+                                className="mr-1 h-7 text-[11px]"
+                                title={p.comprobante.nombre}
                               >
-                                Marcar pagado
+                                Comprobante
                               </Button>
                             )}
                           </TableCell>
@@ -1240,45 +799,18 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
           </div>
         </TabsContent>
 
-        {/* AUDITORÍA — visualmente secundaria (compacta, texto pequeño). */}
+        {/* AUDITORÍA — línea de tiempo por día; las descargas de documentos van ocultas por defecto. */}
         <TabsContent value="auditoria" className="space-y-4">
-          <div className="panel bg-white border-slate-200 rounded-lg p-5 shadow-2xs">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-4">
-              Trazabilidad y Auditoría
-            </h2>
-            {orden.historial.length === 0 ? (
-              <EstadoVacioPestana
-                titulo="Sin eventos"
-                descripcion="Todavía no hay eventos de auditoría registrados para esta importación."
-              />
-            ) : (
-              <ol className="space-y-4">
-                {orden.historial.map((h, i) => (
-                  <li key={i} className="relative pl-6">
-                    <span className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-slate-400" />
-                    {i < orden.historial.length - 1 && (
-                      <span className="absolute left-[3.5px] top-4 h-[calc(100%+0.5rem)] w-px bg-slate-200" />
-                    )}
-                    <p className="text-[11px] font-semibold text-slate-700">
-                      {h.accion}
-                      {h.etapa && (
-                        <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                          {h.etapa}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[10px] text-slate-500">
-                      {new Date(h.fecha).toLocaleString("es-CO")} · {h.responsable ?? h.actor}
-                      {h.origen === "Manual" && h.responsable ? ` (registrado por ${h.actor})` : ""}
-                    </p>
-                    {h.detalle && (
-                      <p className="mt-1 text-[11px] text-slate-500 italic">{h.detalle}</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+          <AuditoriaImportacion orden={orden} />
+        </TabsContent>
+
+        {/* CONSULTA DE IA — se mantiene montada para no perder la conversación al cambiar de pestaña. */}
+        <TabsContent
+          value="consulta-ia"
+          forceMount
+          className="space-y-4 data-[state=inactive]:hidden"
+        >
+          <ConsultaIaImportacion ordenId={orden.id} />
         </TabsContent>
       </Tabs>
 
@@ -1373,482 +905,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         </DialogContent>
       </Dialog>
 
-      {/* MODAL LIQUIDAR COSTEO */}
-      <Dialog open={!!loteLiquidando} onOpenChange={(open) => !open && setLoteLiquidando(null)}>
-        <DialogContent className="sm:max-w-lg bg-white border-slate-200">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900 font-bold">
-              Liquidar Costeo de Importación
-            </DialogTitle>
-            <DialogDescription className="text-slate-500">
-              Landed cost definitivo (NIC 2), prorrateado por ítem según su participación en el
-              valor FOB. Lote {loteLiquidando?.blAwb}.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleLiquidar} className="space-y-3 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">TRM de Liquidación *</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={liquidacionForm.trmLiquidacion}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      trmLiquidacion: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">
-                  Valor CIF Total (USD) *
-                </Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={liquidacionForm.valorCifTotalUsd}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      valorCifTotalUsd: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">
-                  Arancel Total (COP) *
-                </Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={liquidacionForm.arancelTotalCop}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      arancelTotalCop: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">IVA Total (COP) *</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={liquidacionForm.ivaTotalCop}
-                  onChange={(e) =>
-                    setLiquidacionForm({ ...liquidacionForm, ivaTotalCop: Number(e.target.value) })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">IVA Descontable (COP)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={liquidacionForm.ivaDescontableCop}
-                onChange={(e) =>
-                  setLiquidacionForm({
-                    ...liquidacionForm,
-                    ivaDescontableCop: Number(e.target.value),
-                  })
-                }
-                className="h-9 text-xs border-slate-300"
-              />
-              <p className="text-[10px] text-slate-500">
-                La diferencia (IVA total − descontable) se capitaliza como costo bajo NIC 2.
-              </p>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Fletes Nacionales</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={liquidacionForm.fletesNacionalesCop}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      fletesNacionalesCop: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Agenciamiento</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={liquidacionForm.agenciamientoCop}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      agenciamientoCop: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Otros Costos</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={liquidacionForm.otrosCostosCop}
-                  onChange={(e) =>
-                    setLiquidacionForm({
-                      ...liquidacionForm,
-                      otrosCostosCop: Number(e.target.value),
-                    })
-                  }
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">
-                Prorrateo de fletes, agenciamiento y otros costos
-              </Label>
-              <Select
-                value={liquidacionForm.metodoProrrateoGastos ?? "FOB"}
-                onValueChange={(valor) =>
-                  setLiquidacionForm({
-                    ...liquidacionForm,
-                    metodoProrrateoGastos: valor as MetodoProrrateoGastos,
-                  })
-                }
-              >
-                <SelectTrigger className="h-9 text-xs border-slate-300">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {METODOS_PRORRATEO_GASTOS.map((m) => (
-                    <SelectItem key={m.metodo} value={m.metodo}>
-                      {m.etiqueta}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[10px] text-slate-500">
-                {
-                  METODOS_PRORRATEO_GASTOS.find(
-                    (m) => m.metodo === (liquidacionForm.metodoProrrateoGastos ?? "FOB"),
-                  )?.ayuda
-                }{" "}
-                El valor CIF, el arancel y el IVA siempre se reparten por FOB. Si falta el dato, la
-                liquidación se rechaza: no se reparte con otro método.
-              </p>
-            </div>
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setLoteLiquidando(null)}
-                disabled={liquidando}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm" disabled={liquidando}>
-                {liquidando ? "Liquidando..." : "Liquidar Costeo"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* MODAL AGREGAR ACTIVIDAD */}
-      <Dialog
-        open={modalActividadOpen}
-        onOpenChange={(open) => {
-          setModalActividadOpen(open);
-          if (!open) setActividadForm({ ...actividadVacia });
-        }}
-      >
-        <DialogContent className="sm:max-w-md bg-white border-slate-200">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900 font-bold">
-              Agregar actividad esperada
-            </DialogTitle>
-            <DialogDescription className="text-slate-500">
-              Complementa la plantilla automática para un caso puntual de esta importación.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleAgregarActividad} className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Nombre *</Label>
-              <Input
-                required
-                value={actividadForm.nombre}
-                onChange={(e) => setActividadForm({ ...actividadForm, nombre: e.target.value })}
-                className="h-9 text-xs border-slate-300"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Etapa</Label>
-                <Select
-                  value={actividadForm.etapa}
-                  onValueChange={(v) =>
-                    setActividadForm({ ...actividadForm, etapa: v as EtapaImportacion })
-                  }
-                >
-                  <SelectTrigger className="h-9 text-xs border-slate-300">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-white">
-                    {ETAPAS_IMPORTACION.map((et) => (
-                      <SelectItem key={et} value={et} className="text-xs">
-                        {et}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Responsable</Label>
-                <Select
-                  value={actividadForm.responsableTipo}
-                  onValueChange={(v) =>
-                    setActividadForm({ ...actividadForm, responsableTipo: v as ResponsableTipo })
-                  }
-                >
-                  <SelectTrigger className="h-9 text-xs border-slate-300">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-white">
-                    {RESPONSABLE_TIPOS.map((r) => (
-                      <SelectItem key={r} value={r} className="text-xs">
-                        {ETIQUETA_RESPONSABLE_TIPO[r]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">
-                Nombre del responsable (opcional)
-              </Label>
-              <Input
-                value={actividadForm.responsableNombre ?? ""}
-                onChange={(e) =>
-                  setActividadForm({ ...actividadForm, responsableNombre: e.target.value })
-                }
-                className="h-9 text-xs border-slate-300"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Fecha límite</Label>
-              <Input
-                type="date"
-                value={actividadForm.fechaLimite ?? ""}
-                onChange={(e) =>
-                  setActividadForm({ ...actividadForm, fechaLimite: e.target.value })
-                }
-                className="h-9 text-xs border-slate-300"
-              />
-            </div>
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setModalActividadOpen(false)}
-                disabled={guardandoActividad}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm" disabled={guardandoActividad}>
-                {guardandoActividad ? "Guardando..." : "Agregar"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* MODAL REGISTRAR NOVEDAD */}
-      <Dialog
-        open={modalNovedadOpen}
-        onOpenChange={(open) => {
-          setModalNovedadOpen(open);
-          if (!open) setNovedadForm({ ...novedadVacia });
-        }}
-      >
-        <DialogContent className="sm:max-w-md bg-white border-slate-200">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900 font-bold">Registrar novedad</DialogTitle>
-            <DialogDescription className="text-slate-500">
-              Un problema real del proceso — daño, faltante, inconsistencia, bloqueo, etc.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleAgregarNovedad} className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Tipo</Label>
-              <Select
-                value={novedadForm.tipo}
-                disabled={cargandoMotivosNovedad}
-                onValueChange={(v) => setNovedadForm({ ...novedadForm, tipo: v as TipoNovedad })}
-              >
-                <SelectTrigger className="h-9 text-xs border-slate-300">
-                  <SelectValue placeholder={cargandoMotivosNovedad ? "Cargando..." : undefined} />
-                </SelectTrigger>
-                <SelectContent className="bg-white">
-                  {motivosNovedad.map((m) => (
-                    <SelectItem key={m.id} value={m.clave} className="text-xs">
-                      {m.etiqueta}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errorMotivosNovedad && (
-                <p className="text-[11px] text-red-600">
-                  No se pudieron cargar los motivos de novedad.
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Descripción *</Label>
-              <Textarea
-                required
-                value={novedadForm.descripcion}
-                onChange={(e) => setNovedadForm({ ...novedadForm, descripcion: e.target.value })}
-                rows={3}
-                className="text-xs border-slate-300"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Prioridad</Label>
-              <Select
-                value={novedadForm.prioridad ?? "Media"}
-                onValueChange={(v) =>
-                  setNovedadForm({ ...novedadForm, prioridad: v as "Alta" | "Media" | "Baja" })
-                }
-              >
-                <SelectTrigger className="h-9 text-xs border-slate-300">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-white">
-                  <SelectItem value="Alta" className="text-xs">
-                    Alta
-                  </SelectItem>
-                  <SelectItem value="Media" className="text-xs">
-                    Media
-                  </SelectItem>
-                  <SelectItem value="Baja" className="text-xs">
-                    Baja
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setModalNovedadOpen(false)}
-                disabled={guardandoNovedad}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm" disabled={guardandoNovedad}>
-                {guardandoNovedad ? "Guardando..." : "Registrar"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* MODAL REGISTRAR PAGO */}
-      <Dialog
-        open={modalPagoOpen}
-        onOpenChange={(open) => {
-          setModalPagoOpen(open);
-          if (!open) setPagoForm({ ...pagoVacio });
-        }}
-      >
-        <DialogContent className="sm:max-w-md bg-white border-slate-200">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900 font-bold">
-              Registrar pago / obligación
-            </DialogTitle>
-            <DialogDescription className="text-slate-500">
-              Anticipo, saldo, flete, agencia, impuestos u otra obligación de esta importación.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleAgregarPago} className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Concepto *</Label>
-              <Input
-                required
-                value={pagoForm.concepto}
-                onChange={(e) => setPagoForm({ ...pagoForm, concepto: e.target.value })}
-                className="h-9 text-xs border-slate-300"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Valor *</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={pagoForm.valor}
-                  onChange={(e) => setPagoForm({ ...pagoForm, valor: Number(e.target.value) })}
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-700">Moneda</Label>
-                <Input
-                  value={pagoForm.moneda ?? "COP"}
-                  onChange={(e) => setPagoForm({ ...pagoForm, moneda: e.target.value })}
-                  className="h-9 text-xs border-slate-300"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Fecha de vencimiento</Label>
-              <Input
-                type="date"
-                value={pagoForm.fechaVencimiento ?? ""}
-                onChange={(e) => setPagoForm({ ...pagoForm, fechaVencimiento: e.target.value })}
-                className="h-9 text-xs border-slate-300"
-              />
-            </div>
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setModalPagoOpen(false)}
-                disabled={guardandoPago}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm" disabled={guardandoPago}>
-                {guardandoPago ? "Guardando..." : "Registrar"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
       {/* MODAL CERRAR IMPORTACIÓN */}
       <Dialog
         open={modalCerrarOpen}
@@ -1929,8 +985,14 @@ interface DocumentosInicialesPanelProps {
     tamano: number;
     subidoPorNombre: string | null;
     createdAt: string;
+    origen?: string | null;
+    origenFecha?: string | null;
+    datosExtraidos?: DatosExtraidosDocumento | null;
   }[];
   canManage: boolean;
+  /** Asociar a embarque exige IMPORTACIONES_GESTIONAR_TRANSITO (no el permiso de crear). */
+  puedeAsociarEmbarque: boolean;
+  onAsociado: () => void;
   onSubir: (ordenId: string, tipo: TipoDocumentoOrdenIntl, file: File) => Promise<void>;
   onEliminar: (ordenId: string, documentoId: string) => Promise<void>;
   onDescargar: (ordenId: string, documentoId: string) => Promise<Blob>;
@@ -1940,6 +1002,8 @@ function DocumentosInicialesPanel({
   ordenId,
   documentos,
   canManage,
+  puedeAsociarEmbarque,
+  onAsociado,
   onSubir,
   onEliminar,
   onDescargar,
@@ -1978,70 +1042,90 @@ function DocumentosInicialesPanel({
     }
   };
 
+  const desdeCorreo = documentos.filter((d) => d.origen === "correo");
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
-        const documentosDeEsteTipo = documentos.filter((d) => d.tipo === etiqueta);
-        return (
-          <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-            <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-            <input
-              ref={(el) => {
-                fileInputRefs.current[tipo] = el;
-              }}
-              type="file"
-              accept="application/pdf,image/png,image/jpeg,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleSeleccion(tipo, file);
-                e.target.value = "";
-              }}
-            />
-            {documentosDeEsteTipo.length === 0 ? (
-              <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
-            ) : (
-              <ul className="mt-1.5 space-y-1">
-                {documentosDeEsteTipo.map((d) => (
-                  <li key={d.id} className="flex items-center justify-between gap-1.5">
-                    <button
-                      type="button"
-                      className="truncate text-left text-[11px] text-blue-700 hover:underline"
-                      onClick={() => handleVer(d.id)}
-                      title={d.nombreOriginal}
-                    >
-                      {d.nombreOriginal}
-                    </button>
-                    {canManage && (
-                      <button
-                        type="button"
-                        className="shrink-0 text-slate-400 hover:text-red-600"
-                        onClick={() => handleEliminar(d.id, d.nombreOriginal)}
-                        title="Eliminar"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {canManage && (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                className="mt-1.5 h-7 w-full text-[11px]"
-                disabled={subiendoTipo === tipo}
-                onClick={() => fileInputRefs.current[tipo]?.click()}
-              >
-                <Upload className="h-3 w-3 mr-1" />
-                {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
-              </Button>
-            )}
-          </div>
-        );
-      })}
+    <div className="space-y-4">
+      <DocumentosCorreoPanel
+        ordenId={ordenId}
+        documentos={desdeCorreo}
+        canManage={canManage}
+        puedeAsociarEmbarque={puedeAsociarEmbarque}
+        onAsociado={onAsociado}
+        onVer={handleVer}
+        onEliminar={handleEliminar}
+      />
+      <section className="space-y-3">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+          Subidos manualmente
+        </h4>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
+            const documentosDeEsteTipo = documentos.filter(
+              (d) => d.tipo === etiqueta && d.origen !== "correo",
+            );
+            return (
+              <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
+                <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
+                <input
+                  ref={(el) => {
+                    fileInputRefs.current[tipo] = el;
+                  }}
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleSeleccion(tipo, file);
+                    e.target.value = "";
+                  }}
+                />
+                {documentosDeEsteTipo.length === 0 ? (
+                  <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
+                ) : (
+                  <ul className="mt-1.5 space-y-1">
+                    {documentosDeEsteTipo.map((d) => (
+                      <li key={d.id} className="flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          className="truncate text-left text-[11px] text-blue-700 hover:underline"
+                          onClick={() => handleVer(d.id)}
+                          title={d.nombreOriginal}
+                        >
+                          {d.nombreOriginal}
+                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            className="shrink-0 text-slate-400 hover:text-red-600"
+                            onClick={() => handleEliminar(d.id, d.nombreOriginal)}
+                            title="Eliminar"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {canManage && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="mt-1.5 h-7 w-full text-[11px]"
+                    disabled={subiendoTipo === tipo}
+                    onClick={() => fileInputRefs.current[tipo]?.click()}
+                  >
+                    <Upload className="h-3 w-3 mr-1" />
+                    {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

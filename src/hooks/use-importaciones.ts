@@ -76,7 +76,13 @@ export interface HitoLote {
   nota: string | null;
 }
 
-export type TipoDocumentoLote = "bl-awb" | "certificado-analisis" | "otros";
+export type TipoDocumentoLote =
+  | "bl-awb"
+  | "certificado-analisis"
+  | "certificado-fletes"
+  | "nota-cobro"
+  | "factura-electronica"
+  | "otros";
 
 // Mismo catálogo EXACTO que TIPOS_DOCUMENTO_LOTE en
 // server/src/domain/importaciones/documentos-lote.ts. La obligatoriedad de cada
@@ -84,6 +90,9 @@ export type TipoDocumentoLote = "bl-awb" | "certificado-analisis" | "otros";
 export const TIPOS_DOCUMENTO_LOTE: { tipo: TipoDocumentoLote; etiqueta: string }[] = [
   { tipo: "bl-awb", etiqueta: "B/L o AWB" },
   { tipo: "certificado-analisis", etiqueta: "Certificado de análisis (COA)" },
+  { tipo: "certificado-fletes", etiqueta: "Certificado de fletes" },
+  { tipo: "nota-cobro", etiqueta: "Nota de cobro naviera" },
+  { tipo: "factura-electronica", etiqueta: "Factura electrónica de venta" },
   { tipo: "otros", etiqueta: "Otros" },
 ];
 
@@ -322,6 +331,33 @@ export const TIPOS_DOCUMENTO_ORDEN_INTL: { tipo: TipoDocumentoOrdenIntl; etiquet
   { tipo: "otros", etiqueta: "Otros" },
 ];
 
+/** Datos leídos de un PDF adjuntado desde un correo. */
+export interface DatosExtraidosDocumento {
+  clasificacion: string;
+  legible: boolean;
+  datos: Record<string, string>;
+  /** Dónde se archivó el documento (expediente, embarque, pagos) tras leerlo. */
+  destinos?: string[];
+  /** Propuesta del extractor IA (solo propone; revisar siempre). Ver docs/bandeja-importaciones.md §8. */
+  extraccion_ia?: {
+    estado: "ok" | "error";
+    modelo?: string;
+    intentos?: number;
+    codigo?: string;
+    resultado?: {
+      clasificacion?: string;
+      datos_extraidos?: Record<string, unknown>;
+      evidencia_y_confianza: {
+        confianza?: number;
+        requiere_revision_humana: boolean;
+        motivo_revision: string | null;
+      };
+    };
+    fecha?: string;
+    discrepancias?: { campo: string; reglas: string; ia: string }[];
+  };
+}
+
 export interface DocumentoOrdenCompraIntl {
   id: string;
   tipo: string;
@@ -330,6 +366,10 @@ export interface DocumentoOrdenCompraIntl {
   tamano: number;
   subidoPorNombre: string | null;
   createdAt: string;
+  /** "correo" si se adjuntó automáticamente desde un correo; null si lo subió una persona. */
+  origen?: string | null;
+  origenFecha?: string | null;
+  datosExtraidos?: DatosExtraidosDocumento | null;
 }
 
 export interface RequisitoProveedorImportacion {
@@ -493,36 +533,6 @@ export interface ActualizarVistoBuenoInput {
   numero?: string | null;
   estado?: string;
   fecha?: string | null;
-}
-
-export interface CrearActividadInput {
-  nombre: string;
-  etapa: EtapaImportacion;
-  responsableTipo: ResponsableTipo;
-  responsableNombre?: string;
-  fechaPlanificada?: string;
-  fechaLimite?: string;
-  loteId?: string;
-  dependeDeId?: string;
-}
-
-export interface CrearNovedadInput {
-  tipo: TipoNovedad;
-  descripcion: string;
-  origen?: OrigenNovedad;
-  responsable?: string;
-  prioridad?: PrioridadNovedad;
-  impacto?: string;
-  fechaLimite?: string;
-  accionRequerida?: string;
-}
-
-export interface CrearPagoInput {
-  concepto: string;
-  valor: number;
-  moneda?: string;
-  fechaVencimiento?: string;
-  observaciones?: string;
 }
 
 /**
@@ -965,17 +975,6 @@ export function useOrdenCompraIntl(id: string | undefined) {
     [refresh],
   );
 
-  const actualizarEstadoLote = useCallback(
-    async (loteId: string, estado: string) => {
-      await fetchAuth(`/importaciones/lotes/${loteId}/estado`, {
-        method: "PATCH",
-        body: JSON.stringify({ estado }),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
   const recibirPreCompraPlanta = useCallback(
     async (loteId: string) => {
       await fetchAuth(`/importaciones/lotes/${loteId}/recibir-pre-compra`, { method: "PATCH" });
@@ -1094,6 +1093,10 @@ export function useOrdenCompraIntl(id: string | undefined) {
     return fetchAuthBlob(`/importaciones/${ordenId}/documentos/${documentoId}`);
   }, []);
 
+  const descargarComprobantePago = useCallback(async (pagoId: string) => {
+    return fetchAuthBlob(`/importaciones/pagos/${pagoId}/comprobante`);
+  }, []);
+
   const registrarHito = useCallback(
     async (loteId: string, tipo: TipoHitoLoteManual, fecha: string, nota?: string) => {
       await fetchAuth(`/importaciones/lotes/${loteId}/hitos/${tipo}`, {
@@ -1137,72 +1140,6 @@ export function useOrdenCompraIntl(id: string | undefined) {
     return fetchAuthBlob(`/importaciones/lotes/${loteId}/documentos/${documentoId}`);
   }, []);
 
-  const crearActividad = useCallback(
-    async (data: CrearActividadInput) => {
-      if (!id) return;
-      await fetchAuth(`/importaciones/${id}/actividades`, {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-      await refresh();
-    },
-    [id, refresh],
-  );
-
-  const completarActividad = useCallback(
-    async (actividadId: string, observacion?: string) => {
-      await fetchAuth(`/importaciones/actividades/${actividadId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ estado: "Completada", observacion }),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const crearNovedad = useCallback(
-    async (data: CrearNovedadInput) => {
-      if (!id) return;
-      await fetchAuth(`/importaciones/${id}/novedades`, {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-      await refresh();
-    },
-    [id, refresh],
-  );
-
-  const resolverNovedad = useCallback(
-    async (novedadId: string, comentario?: string) => {
-      await fetchAuth(`/importaciones/novedades/${novedadId}/resolver`, {
-        method: "PATCH",
-        body: JSON.stringify({ comentario }),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const crearPago = useCallback(
-    async (data: CrearPagoInput) => {
-      if (!id) return;
-      await fetchAuth(`/importaciones/${id}/pagos`, { method: "POST", body: JSON.stringify(data) });
-      await refresh();
-    },
-    [id, refresh],
-  );
-
-  const marcarPagoPagado = useCallback(
-    async (pagoId: string) => {
-      await fetchAuth(`/importaciones/pagos/${pagoId}/estado`, {
-        method: "PATCH",
-        body: JSON.stringify({ estado: "Pagado" }),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
   const cerrarOrden = useCallback(
     async (opts?: { forzar?: boolean; justificacion?: string }) => {
       if (!id) return;
@@ -1221,7 +1158,6 @@ export function useOrdenCompraIntl(id: string | undefined) {
     error,
     refresh,
     addLote,
-    actualizarEstadoLote,
     actualizarEmbarqueLote,
     agregarContenedor,
     eliminarContenedor,
@@ -1239,17 +1175,12 @@ export function useOrdenCompraIntl(id: string | undefined) {
     subirDocumentoOrden,
     eliminarDocumentoOrden,
     descargarDocumentoOrden,
+    descargarComprobantePago,
     registrarHito,
     eliminarHito,
     subirDocumentoLote,
     eliminarDocumentoLote,
     descargarDocumentoLote,
-    crearActividad,
-    completarActividad,
-    crearNovedad,
-    resolverNovedad,
-    crearPago,
-    marcarPagoPagado,
     cerrarOrden,
   };
 }

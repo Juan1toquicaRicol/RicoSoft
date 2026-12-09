@@ -18,6 +18,14 @@ export const BASE_CI_EFIMERA = "ricosoft_integration";
 /** Host aprobado del servidor de pruebas PC-RC-SV-PR para saas_dev_qa. */
 export const HOST_QA_APROBADO = "192.168.0.234";
 
+/**
+ * Segundo host aprobado para saas_dev_qa: la instancia SQLEXPRESS de PC-RC-SV
+ * (puerto TCP estático 1433). Aprobado por el responsable del proyecto; solo
+ * aplica a saas_dev_qa, con el mismo puerto, sin instancia y login de rol.
+ */
+export const HOST_QA_LOCAL = "localhost";
+const HOSTS_QA_APROBADOS = [HOST_QA_APROBADO, HOST_QA_LOCAL] as const;
+
 /** Puerto TCP de la instancia predeterminada (MSSQLSERVER) de PC-RC-SV-PR; sin nombre de instancia. */
 export const PUERTO_QA_APROBADO = 1433;
 
@@ -79,9 +87,9 @@ export function validarDestinoIntegracion(
     );
   }
   if (db === BASE_QA_APROBADA) {
-    if (destino.host !== HOST_QA_APROBADO) {
+    if (!(HOSTS_QA_APROBADOS as readonly string[]).includes(destino.host)) {
       throw new Error(
-        `Suite de integración bloqueada: saas_dev_qa solo se acepta en ${HOST_QA_APROBADO}, no en "${destino.host}".`,
+        `Suite de integración bloqueada: saas_dev_qa solo se acepta en ${HOSTS_QA_APROBADOS.join(" o ")}, no en "${destino.host}".`,
       );
     }
     if (destino.port !== PUERTO_QA_APROBADO || destino.instance !== "") {

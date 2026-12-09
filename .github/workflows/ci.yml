@@ -46,6 +46,9 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - name: Typecheck
+        # El tsc del backend supera el heap por defecto (~2 GB) y abortaba por memoria.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npx tsc --noEmit
       - run: npm test
       - run: npm run build

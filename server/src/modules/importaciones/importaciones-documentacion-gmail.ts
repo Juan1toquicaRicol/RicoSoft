@@ -1,0 +1,523 @@
+import { createHash } from "crypto";
+import type { ReferenciasObservaciones } from "./importaciones-observaciones";
+import type { EmailMessage } from "../../integrations/email/email-provider";
+import { GoogleWorkspaceEmailProvider } from "../../integrations/email/google-workspace-email-provider";
+import type {
+  CampoExtraido,
+  DocumentExtractionProvider,
+} from "../../integrations/document-extraction/extraction-provider";
+import {
+  analizarDocumentoImportacion,
+  type AnalisisDocumento,
+} from "../../integrations/document-extraction/analizador-documentos-importacion";
+import { extraerTextoPdf } from "../../integrations/document-extraction/pdf-text";
+import { RegexDocumentExtractionProvider } from "../../integrations/document-extraction/regex-extraction-provider";
+
+/**
+ * Búsqueda GENERAL (sin filtrar por etiqueta) en el buzón elegido en la orden,
+ * para encontrar la documentación con la que se puede hacer tracking.
+ *
+ * Salvaguardas:
+ * - la consulta de Gmail se arma solo con identificadores de la orden (código,
+ *   número, BL, booking, contenedor y proveedor); nunca navega el buzón libremente;
+ * - el llamador solo la invoca para buzones APROBADOS/ACTIVOS por Sistemas;
+ * - solo lectura del buzón. Los adjuntos que pertenecen a la importación se
+ *   DEVUELVEN como candidatos (con su análisis); quien llama decide guardarlos;
+ * - un documento solo aporta datos si CONCUERDA con la orden (ver
+ *   `documentoConcuerda`); los demás se descartan;
+ * - topes de mensajes, adjuntos, tamaño y tiempo.
+ */
+
+export const MAX_MENSAJES_BUSQUEDA = 30;
+const MAX_ADJUNTOS_BUSQUEDA = 30;
+/** Mismo tope que la subida manual de documentos (upload.middleware). */
+const MAX_BYTES_ADJUNTO = 10 * 1024 * 1024;
+const MAX_BYTES_TOTAL_CANDIDATOS = 40 * 1024 * 1024;
+/** Imágenes más pequeñas suelen ser firmas/logos de correo, no documentos. */
+const MIN_BYTES_IMAGEN_DOCUMENTO = 80 * 1024;
+const MIMES_IMAGEN = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** Excel/Word (.xlsx/.docx): se adjuntan sin análisis de contenido; el contenido real se valida al guardar. */
+const mimeOffice = (mimeType: string, nombre: string): string | null =>
+  /\.xlsx$/i.test(nombre) || mimeType === MIME_XLSX
+    ? MIME_XLSX
+    : /\.docx$/i.test(nombre) || mimeType === MIME_DOCX
+      ? MIME_DOCX
+      : null;
+const TIMEOUT_BUSQUEDA_MS = 60_000;
+const DIAS_ANTES_DE_LA_ORDEN = 30;
+const LARGO_MIN_REFERENCIA = 6;
+const LARGO_MAX_EVIDENCIA = 200;
+
+const CAMPOS_UTILES = new Set([
+  "bl",
+  "awb",
+  "contenedor",
+  "naviera",
+  "eta",
+  "etd",
+  "puertoOrigen",
+  "puertoDestino",
+]);
+
+export interface OrdenParaBusqueda {
+  codigo: string | null;
+  numeroOrden: string;
+  fechaOrden: Date;
+  proveedorExtranjero: string;
+  /** Ítems de la orden: sus códigos ayudan a reconocer los documentos de ESTA compra. */
+  items?: ItemParaBusqueda[];
+  /** Referencias (BL, contenedores, factura, "IMP Pnnn") leídas de las observaciones de Siesa. */
+  referencias?: ReferenciasObservaciones;
+}
+
+export interface ItemParaBusqueda {
+  descripcion: string;
+  referencia: string | null;
+  referenciaProveedor: string | null;
+}
+
+export interface LoteParaBusqueda {
+  blAwb: string;
+  contenedor: string | null;
+  booking: string | null;
+}
+
+export interface HallazgoGmail {
+  campo: string;
+  valor: string;
+  evidencia: string | null;
+}
+
+export interface MensajeRevisado {
+  fecha: string;
+  remitente: string;
+  asunto: string;
+  adjuntos: number;
+  concuerda: boolean;
+}
+
+export interface GrupoHallazgos {
+  fecha: string;
+  remitente: string;
+  asunto: string;
+  hallazgos: HallazgoGmail[];
+}
+
+/** Adjunto de un correo que pertenece a la importación y puede guardarse en ella. */
+export interface AdjuntoCandidato {
+  /** Message-ID RFC 5322 del correo de origen. */
+  mensajeId: string;
+  remitente: string;
+  asunto: string;
+  fecha: string;
+  nombre: string;
+  mime: string;
+  contenido: Buffer;
+  sha256: string;
+  /** null en imágenes (no hay texto que leer sin OCR). */
+  analisis: AnalisisDocumento | null;
+}
+
+export interface AdjuntoOmitido {
+  nombre: string;
+  asunto: string;
+  remitente: string;
+  motivo: string;
+}
+
+export interface ResultadoBusquedaGmail {
+  consulta: string;
+  mensajes: MensajeRevisado[];
+  /** Adjuntos que pertenecen a la importación (PDF/imagen), sin duplicar el mismo contenido. */
+  adjuntos: AdjuntoCandidato[];
+  /** Adjuntos de correos relacionados que NO se tomaron, con el motivo. */
+  omitidos: AdjuntoOmitido[];
+  hallazgos: HallazgoGmail[];
+  /** Hallazgos de cada correo que concuerda, para ofrecer un candidato por correo. */
+  grupos: GrupoHallazgos[];
+}
+
+const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** Solo caracteres seguros en una consulta de Gmail (sin operadores ni comillas). */
+const saneaTermino = (v: string) =>
+  v
+    .replace(/[^A-Za-z0-9._\-/ ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function fechaGmail(fecha: Date): string {
+  const y = fecha.getUTCFullYear();
+  const m = String(fecha.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(fecha.getUTCDate()).padStart(2, "0");
+  return `${y}/${m}/${d}`;
+}
+
+const PATRON_CODIGO = /[A-Za-z]+\d+[A-Za-z0-9]*|\d+[A-Za-z]+[A-Za-z0-9]*/g;
+
+/** Códigos que identifican los ítems (referencias y tokens alfanuméricos de la descripción, ej. LLB1918). */
+export function codigosDeItems(items: ItemParaBusqueda[] = []): string[] {
+  const codigos = new Map<string, string>();
+  const agregar = (crudo: string | null | undefined) => {
+    const limpio = crudo ? saneaTermino(crudo) : "";
+    if (normalizar(limpio).length >= 5) codigos.set(normalizar(limpio), limpio);
+  };
+  for (const item of items) {
+    agregar(item.referencia);
+    agregar(item.referenciaProveedor);
+    for (const t of item.descripcion.match(PATRON_CODIGO) ?? []) agregar(t);
+  }
+  return [...codigos.values()];
+}
+
+/** Identificadores de las notas de Siesa útiles para buscar y reconocer correos. */
+function referenciasDeNotas(r?: ReferenciasObservaciones): string[] {
+  return r ? [...r.bls, ...r.contenedores, ...r.facturas, ...r.referenciasImp] : [];
+}
+
+/** Consulta de Gmail acotada a la orden; null si no hay identificadores útiles. */
+export function construirConsultaGmail(
+  orden: OrdenParaBusqueda,
+  lotes: LoteParaBusqueda[],
+): string | null {
+  const crudos = [
+    orden.codigo,
+    orden.numeroOrden,
+    orden.proveedorExtranjero.slice(0, 40),
+    ...codigosDeItems(orden.items),
+    ...lotes.flatMap((l) => [l.blAwb, l.booking, l.contenedor]),
+    ...referenciasDeNotas(orden.referencias),
+  ];
+  const terminos = new Map<string, string>();
+  for (const crudo of crudos) {
+    const limpio = crudo ? saneaTermino(crudo) : "";
+    if (limpio.length < 4) continue;
+    terminos.set(limpio.toLowerCase(), limpio);
+  }
+  if (terminos.size === 0) return null;
+  const desde = new Date(orden.fechaOrden.getTime() - DIAS_ANTES_DE_LA_ORDEN * 86_400_000);
+  const oR = [...terminos.values()].map((t) => `"${t}"`).join(" OR ");
+  return `(${oR}) after:${fechaGmail(desde)}`;
+}
+
+/**
+ * Un documento concuerda con la orden si trae el BL/booking/contenedor de uno de
+ * sus embarques o menciona el código/número de la orden. El proveedor solo sirve
+ * para encontrar correos; por sí solo NO basta para aplicar datos.
+ */
+export function documentoConcuerda(
+  campos: Array<Pick<CampoExtraido, "campo" | "valor">>,
+  texto: string,
+  orden: Pick<OrdenParaBusqueda, "codigo" | "numeroOrden" | "referencias"> & {
+    proveedorExtranjero?: string;
+  },
+  lotes: LoteParaBusqueda[],
+  opciones: { aceptarProveedor?: boolean; codigosItems?: string[] } = {},
+): boolean {
+  const refsLote = lotes
+    .flatMap((l) => [l.blAwb, l.booking, l.contenedor])
+    .map((v) => (v ? normalizar(v) : ""))
+    .filter((v) => v.length >= LARGO_MIN_REFERENCIA);
+  const refsOrden = [orden.codigo, orden.numeroOrden]
+    .map((v) => (v ? normalizar(v) : ""))
+    .filter((v) => v.length >= LARGO_MIN_REFERENCIA);
+
+  // Referencias de las notas de Siesa: BL, contenedores y "IMP Pnnn" (identificadores
+  // propios de esta orden). La factura exige coincidencia exacta de token (es numérica).
+  const notas = orden.referencias;
+  const refsNotas = notas
+    ? [...notas.bls, ...notas.contenedores, ...notas.referenciasImp]
+        .map(normalizar)
+        .filter((v) => v.length >= LARGO_MIN_REFERENCIA)
+    : [];
+  refsLote.push(...refsNotas);
+  const textoMayus = texto.toUpperCase();
+  const facturaPresente = (notas?.facturas ?? []).some((f) =>
+    new RegExp(`(?<![A-Z0-9])${f.replace(/[^A-Z0-9-]/g, "")}(?![A-Z0-9])`).test(textoMayus),
+  );
+  if (facturaPresente) return true;
+
+  const valoresIdentificadores = campos
+    .filter((c) => c.campo === "bl" || c.campo === "awb" || c.campo === "contenedor")
+    .map((c) => normalizar(c.valor));
+  if (valoresIdentificadores.some((v) => refsLote.includes(v))) return true;
+
+  const textoNorm = normalizar(texto);
+  if ([...refsLote, ...refsOrden].some((ref) => textoNorm.includes(ref))) return true;
+
+  // Solo para PROPONER un embarque cuando la orden aún no tiene ninguno (una
+  // persona elige y confirma): el documento debe ser del proveedor Y, si la orden
+  // tiene códigos de ítem, mencionar alguno (el proveedor suele enviar varios
+  // embarques; el producto ayuda a reconocer los de esta compra).
+  if (opciones.aceptarProveedor && orden.proveedorExtranjero) {
+    const palabras = orden.proveedorExtranjero.split(/\s+/).map(normalizar).filter(Boolean);
+    const marca = palabras.find((w) => w.length >= 5) ?? null;
+    const completo = normalizar(orden.proveedorExtranjero);
+    const esDelProveedor =
+      (completo.length >= LARGO_MIN_REFERENCIA && textoNorm.includes(completo)) ||
+      (marca !== null && textoNorm.includes(marca)) ||
+      campos.some((c) => {
+        if (c.campo !== "nombreProveedor") return false;
+        const v = normalizar(c.valor);
+        return v.length >= LARGO_MIN_REFERENCIA && (v.includes(completo) || completo.includes(v));
+      });
+    if (!esDelProveedor) return false;
+    const codigos = (opciones.codigosItems ?? []).map(normalizar).filter((c) => c.length >= 5);
+    return codigos.length === 0 || codigos.some((c) => textoNorm.includes(c));
+  }
+  return false;
+}
+
+/** Identificadores estrictos a partir de texto libre (asunto/cuerpo): evita basura. */
+const CAMPOS_TEXTO_LIBRE = new Set(["bl", "awb", "contenedor", "eta", "etd"]);
+
+function filtrarCampos(campos: CampoExtraido[], textoLibre: boolean): CampoExtraido[] {
+  return campos.filter((c) => {
+    if (!CAMPOS_UTILES.has(c.campo)) return false;
+    if (textoLibre && !CAMPOS_TEXTO_LIBRE.has(c.campo)) return false;
+    // Un BL/AWB real lleva al menos un dígito ("cuenta", "COLOMBIA" no lo son).
+    if ((c.campo === "bl" || c.campo === "awb") && !/\d/.test(c.valor)) return false;
+    return true;
+  });
+}
+
+export interface OpcionesBusquedaGmail {
+  crearProveedor?: (
+    buzon: string,
+  ) => Pick<GoogleWorkspaceEmailProvider, "buscarMensajes" | "getAttachmentContent">;
+  extractor?: DocumentExtractionProvider;
+  /** Texto de un PDF, solo para comprobar concordancia (ej. un código de ítem). */
+  leerTextoPdf?: (contenido: Buffer) => Promise<string>;
+}
+
+const LARGO_MAX_TEXTO_PDF = 30_000;
+const textoDePdf = async (contenido: Buffer) =>
+  (await extraerTextoPdf(contenido)).textoCompleto.slice(0, LARGO_MAX_TEXTO_PDF);
+
+export async function buscarHallazgosEnGmail(
+  buzon: string,
+  orden: OrdenParaBusqueda,
+  lotes: LoteParaBusqueda[],
+  opciones: OpcionesBusquedaGmail = {},
+): Promise<ResultadoBusquedaGmail | null> {
+  const consulta = construirConsultaGmail(orden, lotes);
+  if (!consulta) return null;
+
+  const proveedor = (opciones.crearProveedor ?? ((b) => new GoogleWorkspaceEmailProvider(b)))(
+    buzon,
+  );
+  const extractor = opciones.extractor ?? new RegexDocumentExtractionProvider();
+  const controlador = new AbortController();
+  const temporizador = setTimeout(() => controlador.abort(), TIMEOUT_BUSQUEDA_MS);
+
+  try {
+    const mensajes: EmailMessage[] = await proveedor.buscarMensajes(
+      consulta,
+      MAX_MENSAJES_BUSQUEDA,
+      controlador.signal,
+    );
+    const revisados: MensajeRevisado[] = [];
+    const hallazgos: HallazgoGmail[] = [];
+    let adjuntosLeidos = 0;
+
+    const codigosItems = codigosDeItems(orden.items);
+    const leerTextoPdf = opciones.leerTextoPdf ?? textoDePdf;
+    const grupos: GrupoHallazgos[] = [];
+
+    const adjuntos: AdjuntoCandidato[] = [];
+    const omitidos: AdjuntoOmitido[] = [];
+    const hashesVistos = new Set<string>();
+    let bytesCandidatos = 0;
+
+    for (const msg of mensajes) {
+      const campos: CampoExtraido[] = [];
+      const camposTexto: CampoExtraido[] = [];
+      let textoDocumentos = "";
+      const libre = `${msg.subject}\n${(msg.bodyText ?? "").slice(0, 6000)}`;
+      if (extractor.puedeProcesar("text/plain")) {
+        const r = await extractor.extraer(Buffer.from(libre, "utf-8"), "text/plain");
+        camposTexto.push(...filtrarCampos(r.campos, true));
+        campos.push(...camposTexto);
+      }
+      // Concordancia ESTRICTA del correo (sin aceptar solo al proveedor): decide qué
+      // adjuntos se guardan en la importación.
+      const concuerdaMensaje = documentoConcuerda(
+        camposTexto.map((c) => ({ campo: c.campo, valor: c.valor })),
+        `${msg.from}\n${libre}`,
+        orden,
+        lotes,
+      );
+      const omitir = (nombre: string, motivo: string) => {
+        if (concuerdaMensaje) {
+          omitidos.push({ nombre, asunto: msg.subject, remitente: msg.from, motivo });
+        }
+      };
+      const pendientes: Array<{ adj: EmailMessage["attachments"][number]; esPdf: boolean }> = [];
+
+      for (const adj of msg.attachments) {
+        const nombre = adj.filename || "adjunto";
+        const esPdf = adj.mimeType === "application/pdf" || /\.pdf$/i.test(nombre);
+        const esImagen = MIMES_IMAGEN.has(adj.mimeType);
+        const esOffice = !esPdf && !esImagen && mimeOffice(adj.mimeType, nombre) !== null;
+        if (!esPdf && !esImagen && !esOffice) {
+          omitir(
+            nombre,
+            "Tipo de archivo no permitido en documentos (solo PDF, PNG, JPG, WEBP, Excel y Word).",
+          );
+          continue;
+        }
+        if (esImagen && (adj.size < MIN_BYTES_IMAGEN_DOCUMENTO || /^image\d+\./i.test(nombre))) {
+          continue; // firma/logo del correo: ni se lista
+        }
+        if (adj.size > MAX_BYTES_ADJUNTO) {
+          omitir(nombre, "Supera el tamaño máximo de 10 MB.");
+          continue;
+        }
+        if (adjuntosLeidos >= MAX_ADJUNTOS_BUSQUEDA) {
+          omitir(nombre, "Se alcanzó el tope de adjuntos revisados en una consulta.");
+          continue;
+        }
+        pendientes.push({ adj, esPdf: esPdf && !esImagen });
+      }
+
+      for (const { adj, esPdf } of pendientes) {
+        const nombre = adj.filename || "adjunto";
+        adjuntosLeidos++;
+        let contenido: Buffer;
+        try {
+          contenido = await proveedor.getAttachmentContent(
+            msg.providerMessageId,
+            adj.providerAttachmentId,
+            controlador.signal,
+          );
+        } catch {
+          omitir(nombre, "No fue posible descargarlo del correo.");
+          continue;
+        }
+        let analisis: AnalisisDocumento | null = null;
+        let camposAdj: CampoExtraido[] = [];
+        let textoAdj = "";
+        let pdfValido = true;
+        if (esPdf) {
+          pdfValido = contenido.subarray(0, 5).toString("latin1") === "%PDF-";
+          try {
+            textoAdj = await leerTextoPdf(contenido);
+          } catch {
+            textoAdj = "";
+          }
+          analisis = analizarDocumentoImportacion(textoAdj);
+          try {
+            camposAdj = filtrarCampos(
+              (await extractor.extraer(contenido, "application/pdf")).campos,
+              false,
+            );
+          } catch {
+            camposAdj = [];
+          }
+          for (const h of analisis.hallazgos) {
+            if (!CAMPOS_UTILES.has(h.campo)) continue;
+            if (
+              camposAdj.some(
+                (c) => c.campo === h.campo && normalizar(c.valor) === normalizar(h.valor),
+              )
+            )
+              continue;
+            camposAdj.push({
+              campo: h.campo,
+              valor: h.valor,
+              evidencia: h.evidencia,
+            } as CampoExtraido);
+          }
+          campos.push(...camposAdj);
+          textoDocumentos += `\n${textoAdj}`;
+        }
+        // Un adjunto pertenece a la importación si el correo la menciona o si el propio
+        // documento (nombre/contenido) trae sus identificadores.
+        const concuerdaAdjunto =
+          esPdf &&
+          documentoConcuerda(
+            camposAdj.map((c) => ({ campo: c.campo, valor: c.valor })),
+            `${nombre}\n${textoAdj}`,
+            orden,
+            lotes,
+          );
+        if (!concuerdaMensaje && !concuerdaAdjunto) {
+          // El correo apareció en la búsqueda pero este archivo no menciona la importación.
+          omitidos.push({
+            nombre,
+            asunto: msg.subject,
+            remitente: msg.from,
+            motivo: "No menciona esta importación (puede ser de otra).",
+          });
+          continue;
+        }
+        if (!pdfValido) {
+          omitidos.push({
+            nombre,
+            asunto: msg.subject,
+            remitente: msg.from,
+            motivo: "El archivo no es un PDF válido.",
+          });
+          continue;
+        }
+        // Un PDF sin texto legible igualmente se adjunta (su análisis indica que requiere OCR).
+        const sha256 = createHash("sha256").update(contenido).digest("hex");
+        if (hashesVistos.has(sha256)) continue;
+        if (bytesCandidatos + contenido.length > MAX_BYTES_TOTAL_CANDIDATOS) {
+          omitidos.push({
+            nombre,
+            asunto: msg.subject,
+            remitente: msg.from,
+            motivo: "Se alcanzó el tope de tamaño total por consulta; vuelve a consultar.",
+          });
+          continue;
+        }
+        hashesVistos.add(sha256);
+        bytesCandidatos += contenido.length;
+        adjuntos.push({
+          mensajeId: msg.messageId,
+          remitente: msg.from,
+          asunto: msg.subject,
+          fecha: msg.date.toISOString(),
+          nombre,
+          mime: esPdf ? "application/pdf" : (mimeOffice(adj.mimeType, nombre) ?? adj.mimeType),
+          contenido,
+          sha256,
+          analisis,
+        });
+      }
+
+      const concuerda = documentoConcuerda(
+        campos.map((c) => ({ campo: c.campo, valor: c.valor })),
+        `${msg.from}\n${libre}\n${textoDocumentos}`,
+        orden,
+        lotes,
+        { aceptarProveedor: lotes.length === 0, codigosItems },
+      );
+      revisados.push({
+        fecha: msg.date.toISOString(),
+        remitente: msg.from,
+        asunto: msg.subject,
+        adjuntos: msg.attachments.length,
+        concuerda,
+      });
+      if (!concuerda) continue;
+      const delMensaje: HallazgoGmail[] = campos.map((c) => ({
+        campo: c.campo,
+        valor: c.valor,
+        evidencia: c.evidencia ? c.evidencia.slice(0, LARGO_MAX_EVIDENCIA) : null,
+      }));
+      hallazgos.push(...delMensaje);
+      grupos.push({
+        fecha: msg.date.toISOString(),
+        remitente: msg.from,
+        asunto: msg.subject,
+        hallazgos: delMensaje,
+      });
+    }
+    return { consulta, mensajes: revisados, adjuntos, omitidos, hallazgos, grupos };
+  } finally {
+    clearTimeout(temporizador);
+  }
+}

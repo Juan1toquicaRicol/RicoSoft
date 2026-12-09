@@ -32,7 +32,6 @@ app.use("/api/importaciones/bandeja", bandejaRoutes);
 describe("importaciones: ids de ruta que no son GUID", () => {
   it.each([
     ["get", "/api/importaciones/abc"],
-    ["patch", "/api/importaciones/lotes/abc/estado"],
     ["post", "/api/importaciones/abc/lotes"],
     ["delete", "/api/importaciones/lotes/11111111-1111-4111-8111-111111111111/documentos/x"],
     ["post", "/api/importaciones/bandeja/correos/abc/excepciones/x/resolver"],

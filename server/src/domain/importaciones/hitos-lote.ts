@@ -86,3 +86,26 @@ export function validarHito(
   }
   return null;
 }
+
+/** Estados de tránsito que se derivan de los hitos (nunca a mano). */
+export const ESTADOS_TRANSITO_AUTOMATICO = ["En tránsito", "En puerto", "En inspección"] as const;
+
+/**
+ * Estado de tránsito que corresponde a los hitos reales registrados:
+ * inspección aduanera → "En inspección"; llegada a puerto → "En puerto"; si no,
+ * "En tránsito". Devuelve null si el estado actual no es de tránsito (p. ej.
+ * "Liberado pre-compra"/"Nacionalizado", que tienen sus propios flujos) o si ya
+ * coincide.
+ */
+export function estadoTransitoPorHitos(
+  estadoActual: string,
+  tipos: readonly string[],
+): string | null {
+  if (!(ESTADOS_TRANSITO_AUTOMATICO as readonly string[]).includes(estadoActual)) return null;
+  const nuevo = tipos.includes("INSPECCION_ADUANERA")
+    ? "En inspección"
+    : tipos.includes("LLEGADA_PUERTO")
+      ? "En puerto"
+      : "En tránsito";
+  return nuevo === estadoActual ? null : nuevo;
+}

@@ -97,12 +97,27 @@ pipeline.
 
 ## 8. IA
 
-**No hay IA conectada en V1.** Toda clasificación/extracción es
-determinística (reglas regex). Si en el futuro se conecta un proveedor
-de IA, debe implementar `DocumentExtractionProvider` y respetar las
-restricciones de privacidad ya documentadas en el audit técnico previo
-(no enviar credenciales/datos financieros sin anonimizar, revisar
-retención de datos del proveedor de IA, etc.) antes de habilitarse.
+La clasificación base sigue siendo determinística (reglas regex). Existe un
+**extractor IA opcional con Gemini, apagado por defecto**, que solo PROPONE:
+
+- Activación: `IMPORTACIONES_IA_EXTRACTOR_ENABLED=true` **y** `GEMINI_API_KEY`
+  no vacía en el `.env` del servidor. Sin ambas, no se construye el cliente
+  y el comportamiento es idéntico al de solo reglas.
+- Alcance: solo documentos PDF de correo de órdenes Confirmadas, dentro del
+  tenant de cada orden. Se envía el **PDF completo** a Google.
+- Resultado: se guarda en `datosExtraidos.extraccion_ia` (estado, modelo,
+  confianza, discrepancias frente a las reglas). Nunca escribe hitos, pagos,
+  costos, contenedores ni sobrescribe `clasificacion`/`datos`.
+- Atribución (quién tenía el turno, insumo a tiempo, fechas comprometidas):
+  siempre queda en revisión humana.
+- Discrepancia con reglas (BL, naviera, flete, contenedores) o cualquier
+  propuesta con revisión pendiente: aparece en "Para revisar" del Resumen.
+- Límites: `GEMINI_EXTRACTOR_MODEL` (por defecto `gemini-3.5-flash-lite`),
+  `GEMINI_EXTRACTOR_TIMEOUT_MS`, `IMPORTACIONES_IA_MAX_INTENTOS` (3),
+  `IMPORTACIONES_IA_MAX_DOCUMENTOS_POR_CICLO` (10).
+- Antes de activar en producción: confirmar el plan de la API de Google y sus
+  condiciones de uso de datos, y validar en un entorno de prueba que el modelo
+  y el JSON Schema se aceptan. La clave nunca se expone al frontend.
 
 ## 9. Seguridad y multi-tenant
 

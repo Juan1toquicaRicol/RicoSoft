@@ -31,7 +31,15 @@ console.log(
   `[qa] destino verificado: ${destino.database} @ ${destino.host}:${destino.port} (login ${destino.user})`,
 );
 
-const env = { ...process.env, ...valores, DATABASE_URL: urlRol };
+// Las pruebas QA nunca deben llamar a servicios externos de pago: dotenv carga server/.env
+// (con claves reales) sin pisar variables ya definidas, así que se definen vacías aquí.
+const env = {
+  ...process.env,
+  ...valores,
+  DATABASE_URL: urlRol,
+  IMPORTACIONES_IA_EXTRACTOR_ENABLED: "false",
+  GEMINI_API_KEY: "",
+};
 const prisma = resolve(raiz, "node_modules/prisma/build/index.js");
 const vitest = resolve(raiz, "node_modules/vitest/vitest.mjs");
 const comandos: Record<string, string[]> = {
@@ -50,7 +58,11 @@ const comandos: Record<string, string[]> = {
     "scripts/sincronizar-catalogos-generales.ts",
   ],
 };
-const args = comandos[modo];
+// Argumentos extra (p. ej. rutas de archivos de prueba) solo para el modo test.
+const args =
+  comandos[modo] && modo === "test"
+    ? [...comandos[modo], ...process.argv.slice(3)]
+    : comandos[modo];
 if (!args) {
   console.error("Modo inválido. Usa: deploy | status | test | catalogos");
   process.exit(1);

@@ -13,5 +13,9 @@ export const ETIQUETA_COA = "Certificado de análisis (COA)";
 export const TIPOS_DOCUMENTO_LOTE: Record<string, string> = {
   "bl-awb": ETIQUETA_BL_AWB,
   "certificado-analisis": ETIQUETA_COA,
+  // Soportes logísticos/aduaneros que llegan por correo (se adjuntan solos al embarque por su BL).
+  "certificado-fletes": "Certificado de fletes",
+  "nota-cobro": "Nota de cobro naviera",
+  "factura-electronica": "Factura electrónica de venta",
   otros: "Otros",
 };

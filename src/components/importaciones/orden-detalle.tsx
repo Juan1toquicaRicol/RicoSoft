@@ -5,6 +5,13 @@ import { money, formatCantidadPeso } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { ETIQUETA_RESPONSABLE_TIPO, type OrdenCompraIntl } from "@/hooks/use-importaciones";
 import { useCatalogo } from "@/hooks/use-catalogos";
+import { BotonConsultarEstado } from "@/components/importaciones/panel-estado-etapas";
+import { SelectorCorreoSeguimiento } from "@/components/importaciones/selector-correo-seguimiento";
+import {
+  derivarPendientesOrden,
+  loteLevantado,
+  loteLlegoAPuerto,
+} from "@/components/importaciones/seguimiento-derivado";
 
 function formatearFechaUTC(valor: string | Date): string {
   const fecha = new Date(valor);
@@ -28,7 +35,15 @@ function Dato({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
-export function ImportacionHeader({ orden }: { orden: OrdenCompraIntl }) {
+export function ImportacionHeader({
+  orden,
+  onCambio,
+  puedeElegirCorreo = false,
+}: {
+  orden: OrdenCompraIntl;
+  onCambio?: () => void;
+  puedeElegirCorreo?: boolean;
+}) {
   const atencion = orden.situacionActual.atencion;
   return (
     <div
@@ -56,10 +71,13 @@ export function ImportacionHeader({ orden }: { orden: OrdenCompraIntl }) {
           <div className="h-10 w-px bg-slate-200 hidden sm:block" />
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Estado</p>
-            <div className="mt-0.5">
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <EstadoBadge estado={orden.estado} />
+              <BotonConsultarEstado ordenId={orden.id} lotes={orden.lotes} onCambio={onCambio} />
             </div>
           </div>
+          <div className="h-10 w-px bg-slate-200 hidden sm:block" />
+          <SelectorCorreoSeguimiento ordenId={orden.id} puedeEditar={puedeElegirCorreo} />
         </div>
 
         {(orden.situacionActual.proximaAccion || atencion) && (
@@ -115,6 +133,17 @@ function Bloque({ titulo, children }: { titulo: string; children: React.ReactNod
   );
 }
 
+/** FOB total de la orden en su moneda: suma de cantidad × FOB unitario de los ítems. */
+const fobTotalOrden = (orden: OrdenCompraIntl) =>
+  orden.items.reduce((a, it) => a + it.cantidad * it.valorUnitarioFob, 0);
+
+const dineroFob = (valor: number, moneda: string) =>
+  new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: moneda,
+    minimumFractionDigits: 2,
+  }).format(valor);
+
 function Campo({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
     <div className="min-w-0">
@@ -145,7 +174,12 @@ export function ImportacionResumen({ orden }: { orden: OrdenCompraIntl }) {
 
       <Bloque titulo="Comercial">
         <Campo label="Moneda" value={orden.moneda} />
-        <Campo label="FOB total" value={money(orden.valorEstimadoTotal, orden.moneda)} />
+        <Campo label="FOB total" value={dineroFob(fobTotalOrden(orden), orden.moneda)} />
+        <Campo
+          label="Costo estimado (COP)"
+          value={money(orden.valorEstimadoTotal, "COP")}
+          sub="FOB × TRM + arancel, sin flete ni seguro"
+        />
         <Campo
           label="TRM pactada"
           value={orden.trmPactada.toLocaleString("es-CO")}
@@ -235,11 +269,15 @@ function derivarEtapas(orden: OrdenCompraIntl): EtapaVisual[] {
     "Liberado pre-compra",
     "Nacionalizado",
   ];
+  // El avance también sale de los hitos reales (p. ej. la llegada a puerto leída de un
+  // documento de correo) y del expediente, no solo del estado manual del lote.
   const algunEnTransitoOMas = lotes.some(
-    (l) => estadosTransito.includes(l.estado) || l.estado === "En tránsito",
+    (l) => estadosTransito.includes(l.estado) || l.estado === "En tránsito" || loteLlegoAPuerto(l),
   );
-  const algunPasoTransito = lotes.some((l) => estadosTransito.includes(l.estado));
-  const algunLevantado = lotes.some((l) => l.expediente?.estado === "Levantado");
+  const algunPasoTransito = lotes.some(
+    (l) => estadosTransito.includes(l.estado) || loteLlegoAPuerto(l),
+  );
+  const algunLevantado = lotes.some((l) => loteLevantado(l));
   const algunNacionalizado = lotes.some((l) => l.estado === "Nacionalizado");
   const hayPagos = orden.pagos.length > 0;
   const todosPagosPagados =
@@ -365,7 +403,12 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
 
   const pagosPendientes = orden.pagos.filter((p) => p.estado === "Pendiente").slice(0, 5);
 
+  // Alertas derivadas de los datos reales: ETA vencida, DIM/factura faltantes tras la
+  // llegada, pagos vencidos. Informativas: no cambian ningún estado.
+  const requiereAtencion = derivarPendientesOrden(orden.lotes, orden.pagos, new Date()).slice(0, 6);
+
   const sinNada =
+    requiereAtencion.length === 0 &&
     actividadesPendientes.length === 0 &&
     novedadesAbiertas.length === 0 &&
     pagosPendientes.length === 0;
@@ -382,6 +425,29 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
         </p>
       ) : (
         <div className="space-y-3">
+          {requiereAtencion.length > 0 && (
+            <div>
+              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                Requiere atención
+              </p>
+              <ul className="space-y-1">
+                {requiereAtencion.map((r, i) => (
+                  <li
+                    key={i}
+                    className={cn(
+                      "rounded-md border px-2.5 py-1.5 text-[11px] font-semibold text-slate-800",
+                      r.nivel === "alta"
+                        ? "border-red-300 bg-red-50"
+                        : "border-amber-200 bg-amber-50",
+                    )}
+                  >
+                    {r.texto}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {actividadesPendientes.length > 0 && (
             <div>
               <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Actividades</p>
@@ -466,7 +532,10 @@ export function ImportacionMercanciaResumen({ orden }: { orden: OrdenCompraIntl 
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <p className="text-[10px] uppercase font-bold text-slate-500">FOB total</p>
         <p className="num mt-0.5 text-sm font-bold text-slate-900">
-          {money(orden.valorEstimadoTotal, orden.moneda)}
+          {dineroFob(fobTotalOrden(orden), orden.moneda)}
+        </p>
+        <p className="text-[10px] text-slate-500">
+          Costo estimado: {money(orden.valorEstimadoTotal, "COP")}
         </p>
       </div>
       <div className="rounded-lg border border-slate-200 bg-white p-3">

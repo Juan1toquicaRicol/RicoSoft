@@ -4,6 +4,7 @@ import { notificarPorPermiso } from "../../lib/notificaciones";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { leerDocumentoImportacionSiesa } from "../integraciones-siesa/siesa-importaciones.service";
 import { cargarLote, compararLoteCargado } from "./importaciones-siesa.controller";
+import { autovincularLotesSiesa } from "./importaciones-siesa-autovinculo";
 import { compararCosteoLoteConSiesa } from "./importaciones-siesa-costeo.service";
 
 /**
@@ -28,6 +29,10 @@ export interface ResultadoCicloImportacionesSiesa {
 }
 
 async function revisarTenant(tenantId: string, ciaId: number) {
+  // Primero vincula (solo sin ambigüedad) los embarques que aún no tienen documento IMP.
+  await autovincularLotesSiesa(tenantId, ciaId).catch((e) =>
+    console.error("[importaciones-siesa-sync] autovínculo:", e),
+  );
   const lotes = await prisma.loteImportacion.findMany({
     where: {
       tenantId,
