@@ -3,6 +3,7 @@ import type { OrdenCompraIntl } from "@/hooks/use-importaciones";
 import {
   costoTotalImportacion,
   datosEmbarque,
+  facturaDelPago,
   indicadoresImportacion,
   numeroDeDocumento,
   puntosDeRevision,
@@ -261,5 +262,33 @@ describe("datosEmbarque", () => {
       valor: "AGEM ADUANA",
       detalle: "DO 950126-1115",
     });
+  });
+});
+
+describe("facturaDelPago", () => {
+  const factura = (emisor: string, clasificacion = "Factura electrónica de venta") => ({
+    nombreOriginal: "fv.pdf",
+    origen: "correo",
+    origenFecha: "2026-12-06T10:00:00.000Z",
+    datosExtraidos: { clasificacion, legible: true, datos: { Emisor: emisor } },
+  });
+  it("relaciona el pago a la factura de Naves por nombre y usa la fecha del correo", () => {
+    const docs = [factura("Naves S.A.S")] as unknown as OrdenCompraIntl["documentos"];
+    expect(facturaDelPago("Pago a Naves S.A.", docs)).toEqual({
+      nombre: "fv.pdf",
+      fechaRecepcion: "2026-12-06T10:00:00.000Z",
+    });
+  });
+  it("no adivina: sin coincidencia clara, sin correo o sin ser factura, devuelve null", () => {
+    const docs = [factura("Naves S.A.S")] as unknown as OrdenCompraIntl["documentos"];
+    expect(facturaDelPago("Pago a Agencia Aduanas Ag", docs)).toBeNull();
+    const manual = [
+      { ...factura("Naves S.A.S"), origen: null },
+    ] as unknown as OrdenCompraIntl["documentos"];
+    expect(facturaDelPago("Pago a Naves S.A.", manual)).toBeNull();
+    const noFactura = [
+      factura("Naves S.A.S", "Certificado de fletes"),
+    ] as unknown as OrdenCompraIntl["documentos"];
+    expect(facturaDelPago("Pago a Naves S.A.", noFactura)).toBeNull();
   });
 });

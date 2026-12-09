@@ -86,6 +86,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money, formatCantidad, formatCantidadPeso } from "@/lib/data";
+import { facturaDelPago } from "@/components/importaciones/resumen-importacion";
 
 /** Precios de mercancía con centavos (money() redondea a 0 decimales: 0,33 USD se vería "US$ 0"). */
 const dineroConCentavos = (valor: number, moneda: string, minimo = 2, maximo = 4) =>
@@ -737,6 +738,20 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                         <TableRow key={p.id}>
                           <TableCell className="text-xs font-semibold text-slate-800">
                             {p.concepto}
+                            {(() => {
+                              const f = facturaDelPago(p.concepto, orden.documentos);
+                              return f ? (
+                                <span className="block text-[10px] font-normal text-slate-500">
+                                  Factura recibida por correo el{" "}
+                                  {new Date(f.fechaRecepcion).toLocaleDateString("es-CO", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                    timeZone: "UTC",
+                                  })}
+                                </span>
+                              ) : null;
+                            })()}
                           </TableCell>
                           <TableCell className="num text-right text-xs text-slate-700">
                             {money(p.valor, p.moneda)}

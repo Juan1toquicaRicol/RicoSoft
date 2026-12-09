@@ -373,3 +373,44 @@ export function datosEmbarque(
     { titulo: "Aduana", filas: aduana },
   ].filter((g) => g.filas.length > 0);
 }
+
+const SIN_SIGNIFICADO = new Set([
+  "pago",
+  "pagos",
+  "sociedad",
+  "compania",
+  "limitada",
+  "sas",
+  "ltda",
+]);
+const palabrasNombre = (texto: string): string[] =>
+  texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((p) => p.length >= 4 && !SIN_SIGNIFICADO.has(p));
+
+/**
+ * Factura que corresponde a un pago ("Pago a Naves S.A." ↔ factura de emisor "Naves S.A.S").
+ * Solo usa facturas recibidas por correo: la fecha del correo es la fecha de recepción.
+ * Devuelve null si no hay coincidencia clara; nunca adivina.
+ */
+export function facturaDelPago(
+  concepto: string,
+  documentos: OrdenCompraIntl["documentos"],
+): { nombre: string; fechaRecepcion: string } | null {
+  const beneficiario = palabrasNombre(concepto.replace(/^\s*pago\s+a\s+/i, ""));
+  if (beneficiario.length === 0) return null;
+  for (const d of documentos) {
+    const x = d.datosExtraidos;
+    if (!x || d.origen !== "correo" || !d.origenFecha) continue;
+    if (!x.clasificacion.startsWith("Factura")) continue;
+    const emisor = x.datos["Emisor"] ?? x.datos["Proveedor"] ?? "";
+    const palabrasEmisor = new Set(palabrasNombre(emisor));
+    if (beneficiario.some((p) => palabrasEmisor.has(p))) {
+      return { nombre: d.nombreOriginal, fechaRecepcion: d.origenFecha };
+    }
+  }
+  return null;
+}
