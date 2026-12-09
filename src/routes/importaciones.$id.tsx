@@ -1,5 +1,6 @@
 import { ResumenEjecutivoImportacion } from "@/components/importaciones/resumen-importacion-panel";
 import { HistorialImportacion } from "@/components/importaciones/historial-importacion-panel";
+import { AuditoriaImportacion } from "@/components/importaciones/auditoria-importacion-panel";
 import { VincularItemSiesa } from "@/components/importaciones/asignaciones-embarque";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
@@ -82,6 +83,7 @@ import {
   TIPOS_DOCUMENTO_LOTE,
   TIPOS_DOCUMENTO_ORDEN_INTL,
 } from "@/hooks/use-importaciones";
+import { LecturaIa } from "@/components/importaciones/lectura-ia-panel";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
@@ -789,45 +791,9 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
           </div>
         </TabsContent>
 
-        {/* AUDITORÍA — visualmente secundaria (compacta, texto pequeño). */}
+        {/* AUDITORÍA — línea de tiempo por día; las descargas de documentos van ocultas por defecto. */}
         <TabsContent value="auditoria" className="space-y-4">
-          <div className="panel bg-white border-slate-200 rounded-lg p-5 shadow-2xs">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-4">
-              Trazabilidad y Auditoría
-            </h2>
-            {orden.historial.length === 0 ? (
-              <EstadoVacioPestana
-                titulo="Sin eventos"
-                descripcion="Todavía no hay eventos de auditoría registrados para esta importación."
-              />
-            ) : (
-              <ol className="space-y-4">
-                {orden.historial.map((h, i) => (
-                  <li key={i} className="relative pl-6">
-                    <span className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-slate-400" />
-                    {i < orden.historial.length - 1 && (
-                      <span className="absolute left-[3.5px] top-4 h-[calc(100%+0.5rem)] w-px bg-slate-200" />
-                    )}
-                    <p className="text-[11px] font-semibold text-slate-700">
-                      {h.accion}
-                      {h.etapa && (
-                        <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                          {h.etapa}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[10px] text-slate-500">
-                      {new Date(h.fecha).toLocaleString("es-CO")} · {h.responsable ?? h.actor}
-                      {h.origen === "Manual" && h.responsable ? ` (registrado por ${h.actor})` : ""}
-                    </p>
-                    {h.detalle && (
-                      <p className="mt-1 text-[11px] text-slate-500 italic">{h.detalle}</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+          <AuditoriaImportacion orden={orden} />
         </TabsContent>
       </Tabs>
 
@@ -1108,6 +1074,7 @@ function DocumentosInicialesPanel({
                       .join(" · ")}
                   </p>
                 )}
+                <LecturaIa extraccion={d.datosExtraidos?.extraccion_ia} />
               </li>
             ))}
           </ul>

@@ -344,7 +344,16 @@ export interface DatosExtraidosDocumento {
     modelo?: string;
     intentos?: number;
     codigo?: string;
-    resultado?: { evidencia_y_confianza: { requiere_revision_humana: boolean; motivo_revision: string | null } };
+    resultado?: {
+      clasificacion?: string;
+      datos_extraidos?: Record<string, unknown>;
+      evidencia_y_confianza: {
+        confianza?: number;
+        requiere_revision_humana: boolean;
+        motivo_revision: string | null;
+      };
+    };
+    fecha?: string;
     discrepancias?: { campo: string; reglas: string; ia: string }[];
   };
 }
