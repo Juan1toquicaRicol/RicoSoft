@@ -9,6 +9,7 @@ import {
   type ExtractorIa,
 } from "../../integrations/document-extraction/extractor-ia-schema";
 import { ORIGEN_CORREO } from "./importaciones-adjuntos-correo";
+import { asociarDocumentoAlEmbarque } from "./importaciones-asociacion-ia";
 
 /**
  * Enriquecimiento opcional con IA (solo PROPONE).
@@ -173,6 +174,12 @@ export async function enriquecerDocumentosConIa(
       }
       await guardarBloque(tenantId, ordenId, doc.id, { ...datos, extraccion_ia: bloque });
       resultado.ok += 1;
+      // Asociación automática solo si cumple las reglas estrictas (ver importaciones-asociacion-ia.ts).
+      await asociarDocumentoAlEmbarque(tenantId, ordenId, doc.id, {
+        modo: "automatico",
+        actorId: null,
+        actorNombre: "Sistema",
+      }).catch((error) => console.error("[importaciones-ia] Asociación automática fallida:", doc.id, error instanceof Error ? error.name : "error"));
     } catch (error) {
       resultado.errores += 1;
       const codigo = error instanceof ExtractorIaError ? error.codigo : "api";

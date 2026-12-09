@@ -165,3 +165,20 @@ describe("documento de transporte (BL / AWB)", () => {
     expect(analizarDocumentoImportacion(factura).clasificacion).toBe("Factura comercial");
   });
 });
+
+describe("factura electrónica de la naviera", () => {
+  it("lee el N° BL declarado y no la convierte en BL", () => {
+    const factura = `Naves S.A.S NIT 860532426-7
+CUFE 867bc9c7986c40f70cf8ba0124997bf859c980f9e8799ff7693faa16ab17db89758e622f012e54e1d3f5045ac21d6345
+Factura Electrónica de Venta: N° LB677802
+NOMBRE DEL BUQUE: FECHA DE FACTURA: VENCIMIENTO:
+WAN HAI 372 E031 04/12/2026 04/12/2026
+N° BL:
+100GX21391
+Concepto de cobro: WHL - *CERTIFICACION DE FLETES 45.00
+Total a pagar 53,55`;
+    const a = analizarDocumentoImportacion(factura);
+    expect(a.clasificacion).toBe("Factura electrónica de venta");
+    expect(a.datos.BL).toBe("100GX21391");
+  });
+});

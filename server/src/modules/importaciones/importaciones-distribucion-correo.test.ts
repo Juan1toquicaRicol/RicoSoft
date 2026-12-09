@@ -305,3 +305,11 @@ describe("estado de tránsito automático", () => {
     expect(m.fn.loteUpdate.mock.calls.some((c) => c[0].data.estado === "En puerto" && c[0].where.tenantId === T)).toBe(true);
   });
 });
+
+describe("B/L o AWB → archivo del embarque", () => {
+  it("el BL se archiva en el embarque con su clasificación, sin crear hitos", async () => {
+    await correr(cand("B/L o AWB", { BL: "100GX21391" }));
+    expect(m.fn.ldCreate.mock.calls[0][0].data).toMatchObject({ tenantId: T, loteId: "l-1", tipo: "B/L o AWB" });
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+});

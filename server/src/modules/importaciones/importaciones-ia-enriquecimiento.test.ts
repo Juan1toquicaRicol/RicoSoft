@@ -16,6 +16,9 @@ vi.mock("../../config/prisma", () => ({
   },
 }));
 vi.mock("./importaciones-adjuntos-correo", () => ({ ORIGEN_CORREO: "correo" }));
+vi.mock("./importaciones-asociacion-ia", () => ({
+  asociarDocumentoAlEmbarque: vi.fn(async () => ({ estado: "no_asociable" })),
+}));
 vi.mock("../../middleware/upload.middleware", () => ({ UPLOADS_DIR_ORDENES_COMPRA_INTL: "/no-usado" }));
 
 import { enriquecerDocumentosConIa, ACCION_IA_EXTRACCION_FALLIDA } from "./importaciones-ia-enriquecimiento";

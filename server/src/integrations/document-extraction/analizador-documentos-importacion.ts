@@ -244,6 +244,8 @@ function analizarFacturaElectronica(t: string): AnalisisDocumento {
   poner("Buque", tomar(t, /NOMBRE DEL BUQUE:[\s\S]*?NIT [\d-]+\s+([A-Z][A-Z ]*\d+\s+[A-Z0-9]+)\s+\d{2}\/\d{2}\/\d{4}/));
   poner("Fecha de factura", (() => { const f = tomar(t, /(\d{2}\/\d{2}\/\d{4})\s+\d{2}\/\d{2}\/\d{4}\s+C[OÓ]DIGO CLIENTE/i); return f ? `${f.slice(6)}-${f.slice(3, 5)}-${f.slice(0, 2)}` : null; })());
   poner("Concepto", tomar(t, /\d{6,}\s+(WHL - [^\d]+?)\s+\d+\.\d{2}\s/));
+  // BL que la naviera declara en la factura: sirve para asociarla al embarque; no la convierte en BL.
+  poner("BL", tomar(t, /N\s*°\s*BL:?\s*([A-Z0-9]{8,20})\b/i));
   poner("Total (COP)", tomar(t, /TOTAL\s+([\d.,]+)\s+Son:/i));
   poner("Total a pagar (USD)", tomar(t, /Total a pagar\s+([\d.,]+)/i));
   return { clasificacion: "Factura electrónica de venta", datos, hallazgos: [], legible: true };
