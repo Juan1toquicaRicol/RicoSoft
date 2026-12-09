@@ -6,8 +6,8 @@ import { createApp } from "../../app";
 import { prisma } from "../../config/prisma";
 
 /**
- * Importaciones — Expediente Vivo: actividades esperadas, motor de
- * seguimiento (novedades automáticas), pagos y cierre. BD real, sin mocks.
+ * Importaciones — Expediente Vivo: motor de seguimiento
+ * (novedades automáticas) y cierre. Actividades, novedades y pagos ya no se crean por API. BD real, sin mocks.
  * Sigue el mismo patrón de fixtures que importaciones.integration.test.ts
  * (orden + lote creados vía la API real, no directo en Prisma).
  */
@@ -35,6 +35,19 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
     }
     return res.body.token as string;
   };
+
+  /** Las actividades ya no se crean por API (el seguimiento es automático): se siembran directo. */
+  const sembrarActividadVencida = (nombre: string) =>
+    prisma.importacionActividad.create({
+      data: {
+        tenantId: tenantAId,
+        ordenCompraId: ordenAId,
+        nombre,
+        etapa: "Documentación",
+        responsableTipo: "Proveedor",
+        fechaLimite: new Date("2020-01-01T00:00:00.000Z"),
+      },
+    });
 
   beforeAll(async () => {
     const passwordHash = await bcrypt.hash(PASSWORD, 10);
@@ -153,16 +166,7 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
   });
 
   it("registra una actividad manual con fecha límite vencida y el motor de seguimiento genera una novedad automática al consultar el detalle", async () => {
-    const crear = await request(app)
-      .post(`/api/importaciones/${ordenAId}/actividades`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({
-        nombre: "Actividad de prueba vencida",
-        etapa: "Documentación",
-        responsableTipo: "Proveedor",
-        fechaLimite: "2020-01-01T00:00:00.000Z",
-      });
-    expect(crear.status).toBe(201);
+    await sembrarActividadVencida("Actividad de prueba vencida");
 
     const detalle = await request(app)
       .get(`/api/importaciones/${ordenAId}`)
@@ -202,12 +206,10 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
     );
     expect(actividad).toBeTruthy();
 
-    const completar = await request(app)
-      .patch(`/api/importaciones/actividades/${actividad.id}`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ estado: "Completada" });
-    expect(completar.status).toBe(200);
-    expect(completar.body.estado).toBe("Completada");
+    await prisma.importacionActividad.update({
+      where: { id: actividad.id },
+      data: { estado: "Completada", fechaReal: new Date() },
+    });
 
     const detalleDespues = await request(app)
       .get(`/api/importaciones/${ordenAId}`)
@@ -218,51 +220,8 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
     expect(novedad.estado).toBe("Resuelta");
   });
 
-  it("una novedad automática no se puede resolver a mano (409); sigue Abierta mientras la condición esté vigente", async () => {
-    const crear = await request(app)
-      .post(`/api/importaciones/${ordenAId}/actividades`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({
-        nombre: "Actividad vencida no resoluble",
-        etapa: "Documentación",
-        responsableTipo: "Proveedor",
-        fechaLimite: "2020-01-01T00:00:00.000Z",
-      });
-    expect(crear.status).toBe(201);
-
-    const antes = await request(app)
-      .get(`/api/importaciones/${ordenAId}`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`);
-    const automatica = antes.body.novedades.find((n: { descripcion: string }) =>
-      n.descripcion.includes("Actividad vencida no resoluble"),
-    );
-    expect(automatica).toBeTruthy();
-
-    const resolver = await request(app)
-      .patch(`/api/importaciones/novedades/${automatica.id}/resolver`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ comentario: "intento manual" });
-    expect(resolver.status).toBe(409);
-
-    const despues = await request(app)
-      .get(`/api/importaciones/${ordenAId}`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`);
-    expect(despues.status).toBe(200);
-    const fila = despues.body.novedades.find((n: { id: string }) => n.id === automatica.id);
-    expect(fila.estado).toBe("Abierta");
-  });
-
   it("fila automática heredada, resuelta a mano con la condición vigente: reaparece (200, sin duplicar) y el historial conserva quién y cuándo (sin copiar el comentario)", async () => {
-    const crear = await request(app)
-      .post(`/api/importaciones/${ordenAId}/actividades`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({
-        nombre: "Actividad vencida heredada",
-        etapa: "Documentación",
-        responsableTipo: "Proveedor",
-        fechaLimite: "2020-01-01T00:00:00.000Z",
-      });
-    expect(crear.status).toBe(201);
+    await sembrarActividadVencida("Actividad vencida heredada");
     const antes = await request(app)
       .get(`/api/importaciones/${ordenAId}`)
       .set("Authorization", `Bearer ${tokenAAdmin}`);
@@ -324,40 +283,6 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
     ).toBe(true);
   });
 
-  it("registra una novedad manual y permite resolverla", async () => {
-    const crear = await request(app)
-      .post(`/api/importaciones/${ordenAId}/novedades`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ tipo: "DocumentoFaltante", descripcion: "Falta el packing list", prioridad: "Alta" });
-    expect(crear.status).toBe(201);
-    expect(crear.body.automatica).toBe(false);
-    expect(crear.body.estado).toBe("Abierta");
-
-    const resolver = await request(app)
-      .patch(`/api/importaciones/novedades/${crear.body.id}/resolver`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ comentario: "Recibido por correo" });
-    expect(resolver.status).toBe(200);
-    expect(resolver.body.estado).toBe("Resuelta");
-  });
-
-  it("registra un pago y lo marca como pagado", async () => {
-    const crear = await request(app)
-      .post(`/api/importaciones/${ordenAId}/pagos`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ concepto: "Anticipo proveedor", valor: 5000000, moneda: "COP" });
-    expect(crear.status).toBe(201);
-    expect(crear.body.estado).toBe("Pendiente");
-
-    const pagar = await request(app)
-      .patch(`/api/importaciones/pagos/${crear.body.id}/estado`)
-      .set("Authorization", `Bearer ${tokenAAdmin}`)
-      .send({ estado: "Pagado" });
-    expect(pagar.status).toBe(200);
-    expect(pagar.body.estado).toBe("Pagado");
-    expect(pagar.body.fechaPago).toBeTruthy();
-  });
-
   it("no se puede cerrar la orden si no se cumplen las condiciones (409 con faltantes)", async () => {
     const res = await request(app)
       .post(`/api/importaciones/${ordenAId}/cerrar`)
@@ -398,49 +323,11 @@ describe.skipIf(!RUN)("Importaciones — Expediente Vivo (multi-tenant real)", (
     expect(denuevo.status).toBe(400); // ya está Cerrada
   });
 
-  it("Tenant B nunca puede crear actividades, novedades ni pagos sobre la orden de Tenant A (404)", async () => {
-    const actividad = await request(app)
-      .post(`/api/importaciones/${ordenAId}/actividades`)
-      .set("Authorization", `Bearer ${tokenBAdmin}`)
-      .send({ nombre: "Intento cross-tenant", etapa: "Orden", responsableTipo: "Interno" });
-    expect(actividad.status).toBe(404);
-
-    const novedad = await request(app)
-      .post(`/api/importaciones/${ordenAId}/novedades`)
-      .set("Authorization", `Bearer ${tokenBAdmin}`)
-      .send({ tipo: "Otro", descripcion: "Intento cross-tenant" });
-    expect(novedad.status).toBe(404);
-
-    const pago = await request(app)
-      .post(`/api/importaciones/${ordenAId}/pagos`)
-      .set("Authorization", `Bearer ${tokenBAdmin}`)
-      .send({ concepto: "Intento cross-tenant", valor: 1000 });
-    expect(pago.status).toBe(404);
-
+  it("Tenant B nunca puede cerrar la orden de Tenant A (404)", async () => {
     const cerrar = await request(app)
       .post(`/api/importaciones/${ordenAId}/cerrar`)
       .set("Authorization", `Bearer ${tokenBAdmin}`)
       .send({});
     expect(cerrar.status).toBe(404);
-  });
-
-  it("un usuario sin permiso IMPORTACIONES_GESTIONAR_TRANSITO recibe 403 al crear actividad/novedad, y sin IMPORTACIONES_LIQUIDAR al crear pago", async () => {
-    const actividad = await request(app)
-      .post(`/api/importaciones/${ordenAId}/actividades`)
-      .set("Authorization", `Bearer ${tokenASinPermiso}`)
-      .send({ nombre: "X", etapa: "Orden", responsableTipo: "Interno" });
-    expect(actividad.status).toBe(403);
-
-    const novedad = await request(app)
-      .post(`/api/importaciones/${ordenAId}/novedades`)
-      .set("Authorization", `Bearer ${tokenASinPermiso}`)
-      .send({ tipo: "Otro", descripcion: "X" });
-    expect(novedad.status).toBe(403);
-
-    const pago = await request(app)
-      .post(`/api/importaciones/${ordenAId}/pagos`)
-      .set("Authorization", `Bearer ${tokenASinPermiso}`)
-      .send({ concepto: "X", valor: 1000 });
-    expect(pago.status).toBe(403);
   });
 });

@@ -25,13 +25,16 @@ const m = vi.hoisted(() => ({
   docDeleteMany: vi.fn(),
   ordenFindUnique: vi.fn(),
   transaccion: vi.fn(),
+  txLoteFind: vi.fn(),
+  txHitosFind: vi.fn(),
   mover: vi.fn(),
 }));
 
 vi.mock("../../config/prisma", () => {
   const tx = {
-    loteImportacion: { updateMany: m.loteUpdateMany },
+    loteImportacion: { updateMany: m.loteUpdateMany, findFirst: m.txLoteFind },
     loteImportacionHito: {
+      findMany: m.txHitosFind,
       upsert: m.hitoUpsert,
       deleteMany: m.hitoDeleteMany,
     },
@@ -179,6 +182,8 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   m.ordenFindUnique.mockResolvedValue({ numeroOrden: "IMP-2026-001", responsableId: null });
   m.loteUpdateMany.mockResolvedValue({ count: 1 });
+  m.txLoteFind.mockResolvedValue({ estado: "En tránsito" });
+  m.txHitosFind.mockResolvedValue([]);
   m.costeoCreateMany.mockResolvedValue({ count: 2 });
   m.historialCreate.mockResolvedValue({});
   m.hitoUpsert.mockResolvedValue({});
@@ -379,6 +384,19 @@ describe("registrarHitoLote / eliminarHitoLote", () => {
     expediente: null,
   };
   const dia = (s: string) => `${s}T00:00:00.000Z`;
+
+  it("registrar la llegada a puerto mueve el estado del embarque a En puerto de forma automática", async () => {
+    m.loteFindFirst.mockResolvedValue(LOTE_HITOS);
+    m.txLoteFind.mockResolvedValue({ estado: "En tránsito" });
+    m.txHitosFind.mockResolvedValue([{ tipo: "LLEGADA_PUERTO" }]);
+    m.loteUpdateMany.mockResolvedValue({ count: 1 });
+    const res = respuesta();
+    await registrarHitoLote(peticion({ id: "lote-1", tipo: "LLEGADA_PUERTO" }, { fecha: dia("2026-10-10") }), res as never);
+    expect(res.statusCode).toBe(200);
+    const u = m.loteUpdateMany.mock.calls.at(-1)![0];
+    expect(u).toMatchObject({ where: { id: "lote-1", tenantId: "ten-1", estado: "En tránsito" }, data: { estado: "En puerto" } });
+    expect(m.historialCreate.mock.calls.some((c) => c[0].data.origen === "Sistema")).toBe(true);
+  });
 
   it("registra un hito manual: upsert + historial en UNA transacción, origen Manual, tenant de la sesión", async () => {
     m.loteFindFirst.mockResolvedValue(LOTE_HITOS);
