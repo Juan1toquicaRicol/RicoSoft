@@ -2287,6 +2287,11 @@ model OrdenCompraIntl {
   fechaEstimadaCierre   DateTime?
   fechaCierre           DateTime?
   responsableId         String?                    @db.UniqueIdentifier
+  /// Correo elegido en la orden para buscar su documentación de tracking en los
+  /// correos que la Bandeja ya vinculó a ella. Debe ser el del responsable o un
+  /// buzón registrado del tenant (validado en código). Null = usa el correo del
+  /// responsable. Solo lectura de correos: no crea accesos a buzones.
+  correoSeguimiento     String?                    @db.VarChar(320)
   /// Término/forma de pago pactada con el proveedor extranjero (ej. "Carta
   /// de crédito", "Anticipado", "Crédito 30 días") — texto libre validado en
   /// código contra un catálogo cerrado (ver FORMAS_PAGO_VALIDAS en
@@ -2396,6 +2401,18 @@ model OrdenCompraIntlDocumento {
   ruta            String          @db.VarChar(500)
   subidoPorNombre String?         @db.VarChar(255)
   createdAt       DateTime        @default(now())
+  /// SHA-256 (hex) del contenido; solo lo llenan los documentos adjuntados desde
+  /// correo. Índice único filtrado (ordenCompraId, hashSha256) creado por SQL
+  /// en la migración: evita adjuntar dos veces el mismo archivo a una orden.
+  hashSha256      String?         @db.Char(64)
+  /// "correo" cuando el documento se adjuntó automáticamente desde un correo; null si lo subió una persona.
+  origen          String?         @db.VarChar(20)
+  origenMensajeId String?         @db.VarChar(500)
+  origenRemitente String?         @db.VarChar(320)
+  origenAsunto    String?         @db.VarChar(500)
+  origenFecha     DateTime?
+  /// JSON (etiqueta → valor) con los datos leídos del documento.
+  datosExtraidos  String?         @db.NVarChar(Max)
   tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ordenCompra     OrdenCompraIntl @relation(fields: [ordenCompraId], references: [id], onDelete: Cascade)
 
