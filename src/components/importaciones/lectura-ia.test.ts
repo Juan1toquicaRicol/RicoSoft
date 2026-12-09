@@ -56,6 +56,17 @@ describe("lecturaIaVista", () => {
     expect(v.etiqueta).toBe("IA · error");
     expect(v.tono).toBe("error");
     expect(v.detalle).toContain("código api");
+    expect(v.motivoError).toBe("No se pudo consultar a la IA.");
     expect(v.filas).toEqual([]);
+  });
+
+  it("error: explica la causa según el código y cae en el genérico si es desconocido", () => {
+    const de = (codigo: string) => lecturaIaVista({ estado: "error", modelo: "m", intentos: 1, codigo })!.motivoError;
+    expect(de("cuota")).toContain("limitó");
+    expect(de("sobrecarga")).toContain("saturado");
+    expect(de("tiempo_agotado")).toContain("tardó");
+    expect(de("credenciales")).toContain("clave");
+    expect(de("modelo")).toContain("modelo");
+    expect(de("codigo_futuro")).toBe("No se pudo consultar a la IA.");
   });
 });

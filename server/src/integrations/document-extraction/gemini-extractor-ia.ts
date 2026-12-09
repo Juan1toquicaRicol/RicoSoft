@@ -1,6 +1,8 @@
 import {
+  CODIGOS_ERROR_IA_REINTENTABLES,
   ESQUEMA_JSON_EXTRACCION_IA,
   ExtractorIaError,
+  type CodigoErrorIa,
   ExtraccionIaSchema,
   forzarRevisionAtribucion,
   type ExtraccionIa,
@@ -17,6 +19,8 @@ export interface ClienteGenerativo {
 export interface OpcionesGemini {
   modelo: string;
   timeoutMs: number;
+  /** Espera entre reintentos; inyectable para que las pruebas no esperen de verdad. */
+  esperar?: (ms: number) => Promise<void>;
 }
 
 const INSTRUCCION_SISTEMA = [
@@ -44,30 +48,18 @@ export class GeminiExtractorIa implements ExtractorIa {
   }
 
   async extraer(pdf: Buffer): Promise<ExtraccionIa> {
-    let respuesta: { text?: string };
-    try {
-      respuesta = await this.cliente.models.generateContent({
-        model: this.opciones.modelo,
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { inlineData: { mimeType: "application/pdf", data: pdf.toString("base64") } },
-              { text: "Extrae los datos del documento adjunto según el esquema." },
-            ],
-          },
-        ],
-        config: {
-          systemInstruction: INSTRUCCION_SISTEMA,
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseJsonSchema: ESQUEMA_JSON_EXTRACCION_IA,
-          httpOptions: { timeout: this.opciones.timeoutMs },
-          abortSignal: AbortSignal.timeout(this.opciones.timeoutMs),
-        },
-      });
-    } catch {
-      throw new ExtractorIaError("api");
+    let respuesta: { text?: string } | undefined;
+    for (let intento = 0; respuesta === undefined; intento += 1) {
+      try {
+        respuesta = await this.llamar(pdf);
+      } catch (error) {
+        const codigo = codigoDeErrorApi(error);
+        const espera = ESPERAS_REINTENTO_MS[intento];
+        if (!CODIGOS_ERROR_IA_REINTENTABLES.includes(codigo) || espera === undefined) {
+          throw new ExtractorIaError(codigo);
+        }
+        await (this.opciones.esperar ?? esperarMs)(espera);
+      }
     }
 
     const texto = respuesta?.text?.trim();
@@ -85,4 +77,47 @@ export class GeminiExtractorIa implements ExtractorIa {
 
     return forzarRevisionAtribucion(validado.data);
   }
+
+  private llamar(pdf: Buffer): Promise<{ text?: string }> {
+    return this.cliente.models.generateContent({
+      model: this.opciones.modelo,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: "application/pdf", data: pdf.toString("base64") } },
+            { text: "Extrae los datos del documento adjunto según el esquema." },
+          ],
+        },
+      ],
+      config: {
+        systemInstruction: INSTRUCCION_SISTEMA,
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseJsonSchema: ESQUEMA_JSON_EXTRACCION_IA,
+        httpOptions: { timeout: this.opciones.timeoutMs },
+        abortSignal: AbortSignal.timeout(this.opciones.timeoutMs),
+      },
+    });
+  }
+}
+
+/** Esperas antes de cada reintento por fallo transitorio (2 reintentos como máximo). */
+const ESPERAS_REINTENTO_MS = [2_000, 5_000];
+
+const esperarMs = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+
+/**
+ * Deduce la causa del fallo de la API SIN conservar su mensaje (podría contener datos
+ * sensibles). Solo mira el estado HTTP y el tipo de error.
+ */
+export function codigoDeErrorApi(error: unknown): CodigoErrorIa {
+  const e = error as { status?: unknown; name?: unknown; code?: unknown } | null;
+  const estado = typeof e?.status === "number" ? e.status : null;
+  if (estado === 429) return "cuota";
+  if (estado !== null && estado >= 500) return "sobrecarga";
+  if (estado === 401 || estado === 403) return "credenciales";
+  if (estado === 404) return "modelo";
+  if (e?.name === "AbortError" || e?.name === "TimeoutError" || e?.code === "ETIMEDOUT") return "tiempo_agotado";
+  return "api";
 }

@@ -5,6 +5,12 @@ export type ExtraccionIaDocumento = NonNullable<DatosExtraidosDocumento["extracc
 
 export type TonoLecturaIa = "ok" | "revision" | "error";
 
+export const CLASES_TONO: Record<TonoLecturaIa, string> = {
+  ok: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  revision: "bg-amber-50 text-amber-800 border-amber-300",
+  error: "bg-slate-100 text-slate-600 border-slate-300",
+};
+
 export interface LecturaIaVista {
   etiqueta: string;
   tono: TonoLecturaIa;
@@ -14,6 +20,25 @@ export interface LecturaIaVista {
   filas: { campo: string; valor: string }[];
   discrepancias: { campo: string; reglas: string; ia: string }[];
   motivoRevision: string | null;
+  /** Solo cuando la lectura falló: explicación en lenguaje claro de la causa. */
+  motivoError: string | null;
+}
+
+const MOTIVOS_ERROR: Record<string, string> = {
+  cuota: "Google limitó temporalmente las consultas.",
+  sobrecarga: "El servicio de Google estaba saturado.",
+  tiempo_agotado: "Google tardó demasiado en responder.",
+  credenciales: "La clave de Google fue rechazada; hay que revisar la configuración del servidor.",
+  modelo: "El modelo de IA configurado no existe o no está disponible.",
+  respuesta_vacia: "La IA respondió vacío.",
+  json_invalido: "La IA respondió algo que no se pudo interpretar.",
+  esquema_invalido: "La IA respondió algo que no cumple el formato esperado.",
+  api: "No se pudo consultar a la IA.",
+};
+
+/** Texto claro para un código de error de la IA (los códigos nuevos o desconocidos caen en el genérico). */
+export function motivoErrorIa(codigo: string | undefined): string {
+  return (codigo && MOTIVOS_ERROR[codigo]) || MOTIVOS_ERROR.api;
 }
 
 const ETIQUETAS: Record<string, string> = {
@@ -55,7 +80,9 @@ function valorEnTexto(v: unknown): string | null {
 }
 
 /** Convierte la propuesta de IA en lo que se muestra en pantalla. Devuelve null si no hay propuesta. */
-export function lecturaIaVista(ia: ExtraccionIaDocumento | null | undefined): LecturaIaVista | null {
+export function lecturaIaVista(
+  ia: ExtraccionIaDocumento | null | undefined,
+): LecturaIaVista | null {
   if (!ia) return null;
   const fecha = ia.fecha ? new Date(ia.fecha).toLocaleDateString("es-CO") : null;
   const detalleBase = [ia.modelo, fecha, ia.intentos ? `${ia.intentos} intento(s)` : null]
@@ -70,6 +97,7 @@ export function lecturaIaVista(ia: ExtraccionIaDocumento | null | undefined): Le
       filas: [],
       discrepancias: [],
       motivoRevision: null,
+      motivoError: motivoErrorIa(ia.codigo),
     };
   }
 
@@ -87,5 +115,6 @@ export function lecturaIaVista(ia: ExtraccionIaDocumento | null | undefined): Le
     filas,
     discrepancias,
     motivoRevision: ev?.motivo_revision ?? null,
+    motivoError: null,
   };
 }

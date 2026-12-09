@@ -82,9 +82,17 @@ export interface ExtractorIa {
 
 export type CodigoErrorIa =
   | "api"
+  | "cuota"
+  | "sobrecarga"
+  | "tiempo_agotado"
+  | "credenciales"
+  | "modelo"
   | "respuesta_vacia"
   | "json_invalido"
   | "esquema_invalido";
+
+/** Fallos que suelen resolverse solos: se reintentan dentro de la misma consulta. */
+export const CODIGOS_ERROR_IA_REINTENTABLES: readonly CodigoErrorIa[] = ["cuota", "sobrecarga"];
 
 /** Error con mensaje genérico: nunca incluye la clave ni el contenido del documento. */
 export class ExtractorIaError extends Error {
@@ -96,6 +104,11 @@ export class ExtractorIaError extends Error {
 
 export const MENSAJES_ERROR_IA: Record<CodigoErrorIa, string> = {
   api: "La API de extracción no respondió correctamente.",
+  cuota: "La API de extracción limitó temporalmente las consultas (cuota).",
+  sobrecarga: "La API de extracción estaba saturada.",
+  tiempo_agotado: "La API de extracción tardó demasiado en responder.",
+  credenciales: "La API de extracción rechazó las credenciales configuradas.",
+  modelo: "El modelo de extracción configurado no existe o no está disponible.",
   respuesta_vacia: "La API de extracción devolvió una respuesta vacía.",
   json_invalido: "La respuesta de la API no es JSON válido.",
   esquema_invalido: "La respuesta no cumple el esquema de extracción.",

@@ -93,4 +93,64 @@ describe("GeminiExtractorIa", () => {
     expect((error as ExtractorIaError).codigo).toBe("api");
     expect((error as Error).message).not.toContain(CLAVE);
   });
+
+  describe("causa del fallo de la API", () => {
+    const fallo = (extra: Record<string, unknown>) =>
+      Object.assign(new Error(`detalle con ${CLAVE}`), extra);
+    const sinEspera = vi.fn(async () => undefined);
+    const crear = (cliente: ClienteGenerativo) =>
+      new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000, esperar: sinEspera });
+
+    it.each([
+      [{ status: 429 }, "cuota"],
+      [{ status: 503 }, "sobrecarga"],
+      [{ status: 401 }, "credenciales"],
+      [{ status: 403 }, "credenciales"],
+      [{ status: 404 }, "modelo"],
+      [{ name: "TimeoutError" }, "tiempo_agotado"],
+      [{ name: "AbortError" }, "tiempo_agotado"],
+      [{ status: 400 }, "api"],
+    ])("%j => %s", async (extra, codigo) => {
+      sinEspera.mockClear();
+      const { cliente } = clienteQueResponde(async () => {
+        throw fallo(extra);
+      });
+      const error = (await crear(cliente).extraer(pdf).catch((e: unknown) => e)) as ExtractorIaError;
+      expect(error.codigo).toBe(codigo);
+      expect(error.message).not.toContain(CLAVE);
+    });
+
+    it("un 429 transitorio se reintenta y termina bien sin gastar el intento del documento", async () => {
+      sinEspera.mockClear();
+      let llamadas = 0;
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        llamadas += 1;
+        if (llamadas < 3) throw fallo({ status: 429 });
+        return { text: JSON.stringify(extraccionValida()) };
+      });
+      const r = await crear(cliente).extraer(pdf);
+      expect(r.datos_extraidos.bl).toBe("MAEU123456");
+      expect(generateContent).toHaveBeenCalledTimes(3);
+      expect(sinEspera.mock.calls.map((c) => c[0])).toEqual([2000, 5000]);
+    });
+
+    it("si la cuota sigue fallando, se rinde tras 3 llamadas con código cuota", async () => {
+      sinEspera.mockClear();
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        throw fallo({ status: 429 });
+      });
+      await expect(crear(cliente).extraer(pdf)).rejects.toMatchObject({ codigo: "cuota" });
+      expect(generateContent).toHaveBeenCalledTimes(3);
+    });
+
+    it("un error que no es transitorio (clave rechazada) no se reintenta", async () => {
+      sinEspera.mockClear();
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        throw fallo({ status: 403 });
+      });
+      await expect(crear(cliente).extraer(pdf)).rejects.toMatchObject({ codigo: "credenciales" });
+      expect(generateContent).toHaveBeenCalledTimes(1);
+      expect(sinEspera).not.toHaveBeenCalled();
+    });
+  });
 });
