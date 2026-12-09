@@ -2,6 +2,8 @@ import { extraerReferenciasObservaciones, type ReferenciasObservaciones } from "
 import { prisma } from "../../config/prisma";
 import { fechaEnTexto } from "../../integrations/estado-importacion/html-filas";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
+import { crearExtractorIa, leerConfigExtractorIa } from "../../integrations/document-extraction/ia-config";
+import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
 import { adjuntarDocumentosDeCorreo, type ResultadoAdjuntos } from "./importaciones-adjuntos-correo";
 import {
   distribuirDocumentosDeCorreo,
@@ -985,6 +987,10 @@ export interface ResultadoRevisionCorreos {
 
 export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCorreos> {
   const resultado: ResultadoRevisionCorreos = { ordenes: 0, conCambios: 0, omitidas: 0, errores: 0 };
+  // Extractor IA opcional: apagado por defecto (null => solo reglas, sin cambios de comportamiento).
+  const configIa = leerConfigExtractorIa();
+  const extractorIa = crearExtractorIa(configIa);
+  const presupuestoIa = { restantes: configIa.maxDocumentosPorCiclo };
   const ordenes = await prisma.ordenCompraIntl.findMany({
     where: { eliminado: false, estado: "Confirmada" },
     select: { id: true, tenantId: true },
@@ -1006,6 +1012,13 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
       if (!r.ok) {
         resultado.omitidas += 1;
         continue;
+      }
+      if (extractorIa && presupuestoIa.restantes > 0) {
+        await enriquecerDocumentosConIa(o.tenantId, o.id, {
+          extractor: extractorIa,
+          maxIntentos: configIa.maxIntentos,
+          presupuesto: presupuestoIa,
+        });
       }
       if (
         r.documentos.adjuntados.length > 0 ||
