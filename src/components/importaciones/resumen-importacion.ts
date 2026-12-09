@@ -169,6 +169,21 @@ export function puntosDeRevision(orden: OrdenCompraIntl): string[] {
       );
     }
   }
+  for (const d of orden.documentos) {
+    const ia = d.datosExtraidos?.extraccion_ia;
+    if (!ia || ia.estado !== "ok") continue;
+    for (const dif of ia.discrepancias ?? []) {
+      puntos.push(
+        `${d.nombreOriginal}: la IA y las reglas no coinciden en ${dif.campo} (reglas: ${dif.reglas}; IA: ${dif.ia}).`,
+      );
+    }
+    const revision = ia.resultado?.evidencia_y_confianza;
+    if (revision?.requiere_revision_humana && !(ia.discrepancias?.length)) {
+      puntos.push(
+        `${d.nombreOriginal}: la IA pide revisión humana${revision.motivo_revision ? `: ${revision.motivo_revision}` : "."}`,
+      );
+    }
+  }
   return puntos;
 }
 

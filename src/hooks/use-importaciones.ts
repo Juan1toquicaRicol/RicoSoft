@@ -338,6 +338,15 @@ export interface DatosExtraidosDocumento {
   datos: Record<string, string>;
   /** Dónde se archivó el documento (expediente, embarque, pagos) tras leerlo. */
   destinos?: string[];
+  /** Propuesta del extractor IA (solo propone; revisar siempre). Ver docs/bandeja-importaciones.md §8. */
+  extraccion_ia?: {
+    estado: "ok" | "error";
+    modelo?: string;
+    intentos?: number;
+    codigo?: string;
+    resultado?: { evidencia_y_confianza: { requiere_revision_humana: boolean; motivo_revision: string | null } };
+    discrepancias?: { campo: string; reglas: string; ia: string }[];
+  };
 }
 
 export interface DocumentoOrdenCompraIntl {

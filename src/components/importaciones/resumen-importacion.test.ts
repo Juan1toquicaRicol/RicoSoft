@@ -118,6 +118,49 @@ describe("puntosDeRevision", () => {
     expect(p[3]).toMatch(/FOB/);
     expect(p[4]).toMatch(/aduana/);
   });
+  it("muestra discrepancias y revisiones pedidas por la IA como puntos de revisión", () => {
+    const conIa = {
+      ...base,
+      documentos: [
+        {
+          nombreOriginal: "bl.pdf",
+          datosExtraidos: {
+            clasificacion: "Certificado de fletes",
+            legible: true,
+            datos: {},
+            extraccion_ia: {
+              estado: "ok",
+              discrepancias: [{ campo: "bl", reglas: "MAEU123456", ia: "MSCU999999" }],
+              resultado: { evidencia_y_confianza: { requiere_revision_humana: true, motivo_revision: null } },
+            },
+          },
+        },
+        {
+          nombreOriginal: "dim.pdf",
+          datosExtraidos: {
+            clasificacion: "Otros",
+            legible: true,
+            datos: {},
+            extraccion_ia: {
+              estado: "ok",
+              discrepancias: [],
+              resultado: {
+                evidencia_y_confianza: { requiere_revision_humana: true, motivo_revision: "Señales de atribución sin confirmar (fecha_comprometida)." },
+              },
+            },
+          },
+        },
+        {
+          nombreOriginal: "fallo.pdf",
+          datosExtraidos: { clasificacion: "Otros", legible: true, datos: {}, extraccion_ia: { estado: "error", intentos: 1, codigo: "api" } },
+        },
+      ],
+    };
+    const p = puntosDeRevision(conIa as unknown as OrdenCompraIntl);
+    expect(p.some((x) => x.startsWith("bl.pdf: la IA y las reglas no coinciden en bl"))).toBe(true);
+    expect(p.some((x) => x.startsWith("dim.pdf: la IA pide revisión humana: Señales de atribución"))).toBe(true);
+    expect(p.some((x) => x.includes("fallo.pdf"))).toBe(false);
+  });
   it("no marca nada si todo concuerda o no hay documentos leídos", () => {
     expect(puntosDeRevision({ ...base, documentos: [] } as unknown as OrdenCompraIntl)).toEqual([]);
     const igual = {
