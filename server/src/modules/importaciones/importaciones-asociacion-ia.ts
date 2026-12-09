@@ -91,7 +91,14 @@ export async function asociarDocumentoAlEmbarque(
 ): Promise<ResultadoAsociacion> {
   const doc = await prisma.ordenCompraIntlDocumento.findFirst({
     where: { id: documentoId, tenantId, ordenCompraId: ordenId, origen: ORIGEN_CORREO },
-    select: { id: true, ruta: true, mime: true, tamano: true, nombreOriginal: true, datosExtraidos: true },
+    select: {
+      id: true,
+      ruta: true,
+      mime: true,
+      tamano: true,
+      nombreOriginal: true,
+      datosExtraidos: true,
+    },
   });
   if (!doc) return { estado: "no_asociable" };
 
@@ -105,7 +112,10 @@ export async function asociarDocumentoAlEmbarque(
 
   const ia = (datos?.extraccion_ia ?? null) as ConstanciaIa | null;
   if (!ia || ia.estado !== "ok") return { estado: "sin_lectura_ia" };
-  const blIa = typeof ia.resultado?.datos_extraidos?.bl === "string" ? ia.resultado.datos_extraidos.bl.trim() : "";
+  const blIa =
+    typeof ia.resultado?.datos_extraidos?.bl === "string"
+      ? ia.resultado.datos_extraidos.bl.trim()
+      : "";
   if (!blIa) return { estado: "sin_lectura_ia" };
 
   const reglas = (datos?.datos ?? {}) as Record<string, unknown>;
@@ -129,17 +139,30 @@ export async function asociarDocumentoAlEmbarque(
   if (opciones.modo === "automatico") {
     const revision = ia.resultado?.evidencia_y_confianza?.requiere_revision_humana === true;
     if (revision || (ia.discrepancias ?? []).length > 0) {
-      return { estado: "requiere_confirmacion", motivo: "La IA pide revisión o hay discrepancias.", bl: blIa };
+      return {
+        estado: "requiere_confirmacion",
+        motivo: "La IA pide revisión o hay discrepancias.",
+        bl: blIa,
+      };
     }
   }
 
   const repetido = await prisma.loteImportacionDocumento.findFirst({
-    where: { tenantId, loteId: lote.id, tipo: tipoLote, nombreOriginal: doc.nombreOriginal, tamano: doc.tamano },
+    where: {
+      tenantId,
+      loteId: lote.id,
+      tipo: tipoLote,
+      nombreOriginal: doc.nombreOriginal,
+      tamano: doc.tamano,
+    },
     select: { id: true },
   });
   if (repetido) return { estado: "ya_estaba", bl: blIa, loteId: lote.id };
 
-  const origen = rutaContenida(opciones.directorioOrdenes ?? UPLOADS_DIR_ORDENES_COMPRA_INTL, doc.ruta);
+  const origen = rutaContenida(
+    opciones.directorioOrdenes ?? UPLOADS_DIR_ORDENES_COMPRA_INTL,
+    doc.ruta,
+  );
   if (!origen) return { estado: "no_asociable" };
   const contenido = await fs.promises.readFile(origen);
 
@@ -150,7 +173,8 @@ export async function asociarDocumentoAlEmbarque(
   await fs.promises.mkdir(carpetaLote, { recursive: true });
   await fs.promises.writeFile(destino, contenido, { flag: "wx" });
 
-  const etiquetaModo = opciones.modo === "automatico" ? "automáticamente por IA" : "confirmado por una persona";
+  const etiquetaModo =
+    opciones.modo === "automatico" ? "automáticamente por IA" : "confirmado por una persona";
   try {
     await prisma.$transaction([
       prisma.loteImportacionDocumento.create({
@@ -183,7 +207,12 @@ export async function asociarDocumentoAlEmbarque(
           entidadTipo: "OrdenCompraIntl",
           entidadId: ordenId,
           detalle: `Documento de correo asociado al embarque BL ${lote.blAwb} (${opciones.modo}).`,
-          datosNuevos: JSON.stringify({ documentoId: doc.id, loteId: lote.id, modo: opciones.modo, tipo: tipoLote }),
+          datosNuevos: JSON.stringify({
+            documentoId: doc.id,
+            loteId: lote.id,
+            modo: opciones.modo,
+            tipo: tipoLote,
+          }),
         },
       }),
     ]);

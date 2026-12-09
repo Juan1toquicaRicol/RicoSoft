@@ -43,8 +43,16 @@ function zip(archivos: Record<string, string>): Buffer {
 }
 
 const cabeceras = [
-  "ETAPA", "ADUANA_DESADUANAMIENTO", "DORET", "NUM_DOCTRANS", "PEDIDO", "PROVEEDOR",
-  "ETA", "FECHA_ETD", "ULTIMAS_ACTIVIDADES", "OBS_ANALISIS",
+  "ETAPA",
+  "ADUANA_DESADUANAMIENTO",
+  "DORET",
+  "NUM_DOCTRANS",
+  "PEDIDO",
+  "PROVEEDOR",
+  "ETA",
+  "FECHA_ETD",
+  "ULTIMAS_ACTIVIDADES",
+  "OBS_ANALISIS",
 ];
 function xlsx(filas: string[][]): Buffer {
   const compartidas: string[] = [];
@@ -73,9 +81,16 @@ function xlsx(filas: string[][]): Buffer {
 }
 
 const fila = (o: Partial<Record<string, string>> = {}) => [
-  o.etapa ?? "1. Sin LLegar", "BUENAVENTURA", "02339270-1", o.bl ?? "ONEYNKGG25383800",
-  "IMP 1646-1", o.proveedor ?? "Tricon Dry Chemicals, LLC", o.eta ?? "46364.49", "",
-  o.act ?? "COMENTARIO DE SEGUIMIENTO, CLIENTE ENVIA FACTURA MANEJO, 04/12/2026 04:30 pm\nLLEGADA, MOTONAVE & CO 27/11/2026, 27/11/2026 08:37 am",
+  o.etapa ?? "1. Sin LLegar",
+  "BUENAVENTURA",
+  "02339270-1",
+  o.bl ?? "ONEYNKGG25383800",
+  "IMP 1646-1",
+  o.proveedor ?? "Tricon Dry Chemicals, LLC",
+  o.eta ?? "46364.49",
+  "",
+  o.act ??
+    "COMENTARIO DE SEGUIMIENTO, CLIENTE ENVIA FACTURA MANEJO, 04/12/2026 04:30 pm\nLLEGADA, MOTONAVE & CO 27/11/2026, 27/11/2026 08:37 am",
   "",
 ];
 
@@ -94,7 +109,10 @@ describe("xlsx-minimo", () => {
         `<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1" t="s"><x:v>1</x:v></x:c></x:row><x:row r="2"><x:c r="A2" t="s"><x:v>2</x:v></x:c><x:c r="B2" t="s"><x:v>3</x:v></x:c></x:row></x:sheetData></x:worksheet>`,
       ),
     });
-    expect(leerPrimeraHojaXlsx(buf)).toEqual([["ETAPA", "NUM_DOCTRANS"], ["1. Sin LLegar", "ABC12345"]]);
+    expect(leerPrimeraHojaXlsx(buf)).toEqual([
+      ["ETAPA", "NUM_DOCTRANS"],
+      ["1. Sin LLegar", "ABC12345"],
+    ]);
     expect(parsearReporteAgecoldex(buf)[0].blAwb).toBe("ABC12345");
   });
   it("rechaza archivos que no son XLSX", () => {
@@ -124,7 +142,14 @@ describe("reporte Agecoldex", () => {
     expect(filas[0].actividades).toHaveLength(2);
   });
   it("formato sin NUM_DOCTRANS no se interpreta", () => {
-    expect(parsearReporteAgecoldex(zip({ "xl/worksheets/sheet1.xml": "<worksheet><sheetData><row><c r=\"A1\" t=\"inlineStr\"><is><t>X</t></is></c></row></sheetData></worksheet>" }))).toEqual([]);
+    expect(
+      parsearReporteAgecoldex(
+        zip({
+          "xl/worksheets/sheet1.xml":
+            '<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>X</t></is></c></row></sheetData></worksheet>',
+        }),
+      ),
+    ).toEqual([]);
   });
   it("cruza por BL exacto (normalizado) y no por aproximación", () => {
     expect(filaPorBl(filas, "oney-nkgg 25383800")?.pedido).toBe("IMP 1646-1");
@@ -133,7 +158,9 @@ describe("reporte Agecoldex", () => {
   });
   it("propone por proveedor solo filas sin BL conocido", () => {
     expect(filasPorProveedor(filas, "TRICON DRY CHEMICALS LLC", [])).toHaveLength(1);
-    expect(filasPorProveedor(filas, "TRICON DRY CHEMICALS LLC", ["ONEYNKGG25383800"])).toHaveLength(0);
+    expect(filasPorProveedor(filas, "TRICON DRY CHEMICALS LLC", ["ONEYNKGG25383800"])).toHaveLength(
+      0,
+    );
     expect(filasPorProveedor(filas, "Otro Proveedor SA", [])).toHaveLength(0);
   });
   it("arma eventos con fecha de la bitácora", () => {

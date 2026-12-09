@@ -77,7 +77,9 @@ const desescapar = (s: string) =>
 
 const textoDe = (xml: string) =>
   desescapar(
-    [...xml.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map((m) => m[1]).join(""),
+    [...xml.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)]
+      .map((m) => m[1])
+      .join(""),
   );
 
 function columnaAIndice(ref: string): number {
@@ -104,7 +106,9 @@ export function leerPrimeraHojaXlsx(buf: Buffer): string[][] {
   }
 
   const filas: string[][] = [];
-  for (const fila of extraer(buf, hoja).matchAll(/<(?:\w+:)?row\b[^>]*>([\s\S]*?)<\/(?:\w+:)?row>/g)) {
+  for (const fila of extraer(buf, hoja).matchAll(
+    /<(?:\w+:)?row\b[^>]*>([\s\S]*?)<\/(?:\w+:)?row>/g,
+  )) {
     const celdas: string[] = [];
     for (const c of fila[1].matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
       const atributos = c[1];

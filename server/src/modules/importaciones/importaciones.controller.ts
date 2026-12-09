@@ -3060,7 +3060,12 @@ export const obtenerComprobantePagoImportacion = async (
     if (!rutaAbsoluta.startsWith(UPLOADS_DIR_PAGOS_IMPORTACION) || !fs.existsSync(rutaAbsoluta)) {
       return res.status(404).json({ message: "El archivo ya no está disponible en el servidor." });
     }
-    await registrarDescargaDocumento(req, pago.ordenCompraId, `Comprobante de pago (${pago.concepto})`, pago.id);
+    await registrarDescargaDocumento(
+      req,
+      pago.ordenCompraId,
+      `Comprobante de pago (${pago.concepto})`,
+      pago.id,
+    );
     res.setHeader("Content-Type", pago.comprobanteMime || "application/octet-stream");
     res.setHeader(
       "Content-Disposition",

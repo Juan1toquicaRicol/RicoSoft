@@ -1,5 +1,8 @@
 import { prisma } from "../../config/prisma";
-import { crearExtractorIa, leerConfigExtractorIa } from "../../integrations/document-extraction/ia-config";
+import {
+  crearExtractorIa,
+  leerConfigExtractorIa,
+} from "../../integrations/document-extraction/ia-config";
 import type { ExtractorIa } from "../../integrations/document-extraction/extractor-ia-schema";
 import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
 
@@ -12,7 +15,8 @@ import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
  * Cada parte falla por separado: un error aquí nunca invalida la respuesta principal.
  */
 
-export type EstadoParteRefresco = "ok" | "apagada" | "sin_permiso" | "sin_embarques" | "bloqueada" | "error";
+export type EstadoParteRefresco =
+  "ok" | "apagada" | "sin_permiso" | "sin_embarques" | "bloqueada" | "error";
 
 export interface ResultadoRefrescoOrden {
   ia: { estado: EstadoParteRefresco; procesados: number; ok: number; errores: number };
@@ -52,7 +56,8 @@ export async function refrescarDatosOrden(
   } else {
     try {
       const config = leerConfigExtractorIa();
-      const extractor = opciones.extractor === undefined ? crearExtractorIa(config) : opciones.extractor;
+      const extractor =
+        opciones.extractor === undefined ? crearExtractorIa(config) : opciones.extractor;
       if (extractor) {
         const r = await enriquecerDocumentosConIa(tenantId, ordenId, {
           extractor,
@@ -63,7 +68,11 @@ export async function refrescarDatosOrden(
       }
     } catch (error) {
       resultado.ia.estado = "error";
-      console.error("[importaciones-refresco] IA:", ordenId, error instanceof Error ? error.name : "error");
+      console.error(
+        "[importaciones-refresco] IA:",
+        ordenId,
+        error instanceof Error ? error.name : "error",
+      );
     }
   }
 
@@ -76,14 +85,19 @@ export async function refrescarDatosOrden(
     const job = await import("./embarques-tracking.job");
     const sincronizar = opciones.sincronizarLote ?? job.sincronizarUnLote;
     const esBloqueo =
-      opciones.trackingBloqueado ?? ((e: unknown) => e instanceof job.TrackingSimuladoNoPermitidoError);
+      opciones.trackingBloqueado ??
+      ((e: unknown) => e instanceof job.TrackingSimuladoNoPermitidoError);
 
     const lotes = await prisma.loteImportacion.findMany({
       where: {
         tenantId,
         ordenCompraId: ordenId,
         estado: { in: job.ESTADOS_LOTE_EN_CAMINO },
-        OR: [{ buqueImo: { not: null } }, { buqueMmsi: { not: null } }, { contenedores: { some: {} } }],
+        OR: [
+          { buqueImo: { not: null } },
+          { buqueMmsi: { not: null } },
+          { contenedores: { some: {} } },
+        ],
       },
       select: { id: true, fechaLlegadaEstimada: true },
       take: 20,
@@ -98,7 +112,10 @@ export async function refrescarDatosOrden(
           where: { id: lote.id, tenantId },
           select: { fechaLlegadaEstimada: true },
         });
-        if (despues && despues.fechaLlegadaEstimada?.getTime() !== lote.fechaLlegadaEstimada?.getTime()) {
+        if (
+          despues &&
+          despues.fechaLlegadaEstimada?.getTime() !== lote.fechaLlegadaEstimada?.getTime()
+        ) {
           resultado.tracking.cambiosEta += 1;
         }
       } catch (error) {
@@ -107,12 +124,20 @@ export async function refrescarDatosOrden(
           break;
         }
         resultado.tracking.errores += 1;
-        console.error("[importaciones-refresco] Tracking:", lote.id, error instanceof Error ? error.name : "error");
+        console.error(
+          "[importaciones-refresco] Tracking:",
+          lote.id,
+          error instanceof Error ? error.name : "error",
+        );
       }
     }
   } catch (error) {
     resultado.tracking.estado = "error";
-    console.error("[importaciones-refresco] Tracking:", ordenId, error instanceof Error ? error.name : "error");
+    console.error(
+      "[importaciones-refresco] Tracking:",
+      ordenId,
+      error instanceof Error ? error.name : "error",
+    );
   }
   return resultado;
 }

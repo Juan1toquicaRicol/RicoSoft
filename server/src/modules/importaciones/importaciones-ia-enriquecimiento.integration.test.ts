@@ -7,7 +7,10 @@ import path from "path";
 import { randomUUID } from "crypto";
 import { createApp } from "../../app";
 import { prisma } from "../../config/prisma";
-import { enriquecerDocumentosConIa, ACCION_IA_EXTRACCION_FALLIDA } from "./importaciones-ia-enriquecimiento";
+import {
+  enriquecerDocumentosConIa,
+  ACCION_IA_EXTRACCION_FALLIDA,
+} from "./importaciones-ia-enriquecimiento";
 import {
   ExtractorIaError,
   type ExtraccionIa,
@@ -55,7 +58,11 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
       pendientes: null,
       costos: null,
     },
-    evidencia_y_confianza: { confianza: 0.9, requiere_revision_humana: false, motivo_revision: null },
+    evidencia_y_confianza: {
+      confianza: 0.9,
+      requiere_revision_humana: false,
+      motivo_revision: null,
+    },
   };
   const extractorOk: ExtractorIa = { modelo: "falso", extraer: async () => extraccion };
   const extractorFalla: ExtractorIa = {
@@ -144,7 +151,10 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
     });
     tenantAId = a.id;
     tenantBId = b.id;
-    for (const [t, tag] of [[tenantAId, "a"], [tenantBId, "b"]] as const) {
+    for (const [t, tag] of [
+      [tenantAId, "a"],
+      [tenantBId, "b"],
+    ] as const) {
       await prisma.user.create({
         data: {
           tenantId: t,
@@ -206,28 +216,39 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
   });
 
   describe("POST /importaciones/:id/documentos-correo/:docId/asociar-embarque", () => {
-    const ruta = () => `/api/importaciones/${ordenAId}/documentos-correo/${docAId}/asociar-embarque`;
+    const ruta = () =>
+      `/api/importaciones/${ordenAId}/documentos-correo/${docAId}/asociar-embarque`;
 
     it("exige autenticación", async () => {
       expect((await request(app).post(ruta())).status).toBe(401);
     });
 
     it("no permite operar sobre la orden de otro tenant (IDOR)", async () => {
-      const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenB}`).send({ tipo: "otros" });
+      const r = await request(app)
+        .post(ruta())
+        .set("Authorization", `Bearer ${tokenB}`)
+        .send({ tipo: "otros" });
       expect(r.status).toBe(404);
     });
 
     it("rechaza un tipo que no está en el catálogo de documentos del embarque", async () => {
-      const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenA}`).send({ tipo: "inventado" });
+      const r = await request(app)
+        .post(ruta())
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ tipo: "inventado" });
       expect(r.status).toBe(400);
     });
 
     it("sin lectura IA del documento no asocia ni escribe nada", async () => {
       const antes = await leer(docAId);
-      const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenA}`).send({ tipo: "otros" });
+      const r = await request(app)
+        .post(ruta())
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ tipo: "otros" });
       // 200 con estado informativo, o 403 si el usuario de prueba no tiene permiso de tránsito.
       expect([200, 403]).toContain(r.status);
-      if (r.status === 200) expect(["sin_lectura_ia", "sin_embarque", "no_asociable"]).toContain(r.body.estado);
+      if (r.status === 200)
+        expect(["sin_lectura_ia", "sin_embarque", "no_asociable"]).toContain(r.body.estado);
       expect(await leer(docAId)).toEqual(antes);
     });
   });
@@ -241,13 +262,19 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
     });
 
     it("no permite consultar la orden de otro tenant (IDOR)", async () => {
-      const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenB}`).send(pregunta);
+      const r = await request(app)
+        .post(ruta())
+        .set("Authorization", `Bearer ${tokenB}`)
+        .send(pregunta);
       expect(r.status).toBe(404);
     });
 
     it("rechaza una pregunta vacía, demasiado corta o demasiado larga", async () => {
       for (const p of ["", "ab", "x".repeat(1001)]) {
-        const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenA}`).send({ pregunta: p });
+        const r = await request(app)
+          .post(ruta())
+          .set("Authorization", `Bearer ${tokenA}`)
+          .send({ pregunta: p });
         expect(r.status).toBe(400);
       }
     });
@@ -261,11 +288,20 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
     });
 
     it("con la IA apagada en el servidor responde 503 y no audita ninguna consulta", async () => {
-      const antes = await prisma.auditoria.count({ where: { accion: "IMPORTACION_CONSULTA_IA", entidadId: ordenAId } });
-      const r = await request(app).post(ruta()).set("Authorization", `Bearer ${tokenA}`).send(pregunta);
+      const antes = await prisma.auditoria.count({
+        where: { accion: "IMPORTACION_CONSULTA_IA", entidadId: ordenAId },
+      });
+      const r = await request(app)
+        .post(ruta())
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send(pregunta);
       expect(r.status).toBe(503);
       expect(r.body.message).toContain("no está habilitada");
-      expect(await prisma.auditoria.count({ where: { accion: "IMPORTACION_CONSULTA_IA", entidadId: ordenAId } })).toBe(antes);
+      expect(
+        await prisma.auditoria.count({
+          where: { accion: "IMPORTACION_CONSULTA_IA", entidadId: ordenAId },
+        }),
+      ).toBe(antes);
     });
   });
 

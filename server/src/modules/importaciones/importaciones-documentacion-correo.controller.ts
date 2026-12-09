@@ -104,12 +104,14 @@ export const refrescarDatosOrdenCorreo = async (req: AuthenticatedRequest, res: 
     select: { id: true, estado: true },
   });
   if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
-  if (orden.estado === "Anulada") return res.status(409).json({ message: "La orden está anulada." });
+  if (orden.estado === "Anulada")
+    return res.status(409).json({ message: "La orden está anulada." });
   try {
     const actualizaciones = await refrescarDatosOrden(tenantId, orden.id, {
       puedeIa: Boolean(isSuperadmin) || permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_CREAR),
       puedeTracking:
-        Boolean(isSuperadmin) || permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+        Boolean(isSuperadmin) ||
+        permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
     });
     return res.json(actualizaciones);
   } catch (error) {
@@ -132,14 +134,17 @@ export const asociarDocumentoEmbarqueIa = async (req: AuthenticatedRequest, res:
   const { tenantId, id: usuarioId, nombre } = req.user!;
   const cuerpo = asociarEmbarqueSchema.safeParse(req.body ?? {});
   if (!cuerpo.success) {
-    return res.status(400).json({ message: `Tipo de documento inválido. Usa: ${Object.keys(TIPOS_DOCUMENTO_LOTE).join(", ")}.` });
+    return res.status(400).json({
+      message: `Tipo de documento inválido. Usa: ${Object.keys(TIPOS_DOCUMENTO_LOTE).join(", ")}.`,
+    });
   }
   const orden = await prisma.ordenCompraIntl.findFirst({
     where: { id: req.params.id, tenantId, eliminado: false },
     select: { id: true, estado: true },
   });
   if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
-  if (orden.estado === "Anulada") return res.status(409).json({ message: "La orden está anulada." });
+  if (orden.estado === "Anulada")
+    return res.status(409).json({ message: "La orden está anulada." });
   try {
     const resultado = await asociarDocumentoAlEmbarque(tenantId, orden.id, req.params.docId, {
       modo: "manual",
@@ -178,7 +183,11 @@ export const guardarCorreoSeguimiento = async (req: AuthenticatedRequest, res: R
 };
 
 export const consultaIaSchema = z.object({
-  pregunta: z.string().trim().min(3, "Escribe una pregunta.").max(1000, "La pregunta es demasiado larga (máximo 1000 caracteres)."),
+  pregunta: z
+    .string()
+    .trim()
+    .min(3, "Escribe una pregunta.")
+    .max(1000, "La pregunta es demasiado larga (máximo 1000 caracteres)."),
   /** Turnos previos de la charla (solo texto del usuario y respuestas de la IA ya mostradas). */
   historial: z
     .array(z.object({ rol: z.enum(["usuario", "ia"]), texto: z.string().max(6000) }))
@@ -203,14 +212,21 @@ export const consultarIaImportacion = async (req: AuthenticatedRequest, res: Res
       case "sin_orden":
         return res.status(404).json({ message: "Orden no encontrada." });
       case "apagada":
-        return res.status(503).json({ message: "La consulta con IA no está habilitada en este servidor." });
+        return res
+          .status(503)
+          .json({ message: "La consulta con IA no está habilitada en este servidor." });
       case "error":
-        return res.status(502).json({ message: mensajeErrorConsultaIa(r.codigo), codigo: r.codigo });
+        return res
+          .status(502)
+          .json({ message: mensajeErrorConsultaIa(r.codigo), codigo: r.codigo });
       default:
         return res.json({ respuesta: r.respuesta, modelo: r.modelo });
     }
   } catch (error) {
-    console.error("Error en la consulta con IA de la importación:", error instanceof Error ? error.name : "error");
+    console.error(
+      "Error en la consulta con IA de la importación:",
+      error instanceof Error ? error.name : "error",
+    );
     return res.status(500).json({ message: "No se pudo procesar la consulta." });
   }
 };

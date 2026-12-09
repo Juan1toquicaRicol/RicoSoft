@@ -488,13 +488,23 @@ describe("búsqueda general en el buzón elegido", () => {
         analisis: null,
       },
     ],
-    omitidos: [{ nombre: "plan.xlsx", asunto: "BL", remitente: "a@b.test", motivo: "Tipo no permitido" }],
+    omitidos: [
+      { nombre: "plan.xlsx", asunto: "BL", remitente: "a@b.test", motivo: "Tipo no permitido" },
+    ],
   };
 
   it("con permiso de adjuntar guarda los documentos con el tenant y el actor de la sesión", async () => {
     m.buzonFindFirst.mockResolvedValue({ direccion: "resp@ricol.com.co" });
     const guardar = vi.fn().mockResolvedValue({
-      adjuntados: [{ id: "d1", nombre: "cert.pdf", clasificacion: "Imagen de correo", datos: {}, legible: false }],
+      adjuntados: [
+        {
+          id: "d1",
+          nombre: "cert.pdf",
+          clasificacion: "Imagen de correo",
+          datos: {},
+          legible: false,
+        },
+      ],
       yaExistian: [],
       omitidos: [],
     });
@@ -504,9 +514,15 @@ describe("búsqueda general en el buzón elegido", () => {
       guardarAdjuntos: guardar,
     });
     expect(guardar).toHaveBeenCalledWith(
-      expect.objectContaining({ tenantId: "tenant-a", ordenId: "o1", actorId: "u1", actorNombre: "Juan" }),
+      expect.objectContaining({
+        tenantId: "tenant-a",
+        ordenId: "o1",
+        actorId: "u1",
+        actorNombre: "Juan",
+      }),
     );
-    const docs = (r as { documentos: { adjuntados: unknown[]; omitidos: { nombre: string }[] } }).documentos;
+    const docs = (r as { documentos: { adjuntados: unknown[]; omitidos: { nombre: string }[] } })
+      .documentos;
     expect(docs.adjuntados).toHaveLength(1);
     expect(docs.omitidos.map((o) => o.nombre)).toEqual(["plan.xlsx"]);
   });
@@ -533,7 +549,10 @@ describe("búsqueda general en el buzón elegido", () => {
       }),
     );
     expect(r).toMatchObject({ estadosActualizados: true });
-    expect((r as { documentos: { distribucion: { movimientos: unknown[] } } }).documentos.distribucion.movimientos).toHaveLength(1);
+    expect(
+      (r as { documentos: { distribucion: { movimientos: unknown[] } } }).documentos.distribucion
+        .movimientos,
+    ).toHaveLength(1);
   });
 
   it("sin permiso de adjuntar no guarda nada y lo informa como omitido", async () => {
@@ -545,7 +564,8 @@ describe("búsqueda general en el buzón elegido", () => {
       guardarAdjuntos: guardar,
     });
     expect(guardar).not.toHaveBeenCalled();
-    const docs = (r as { documentos: { adjuntados: unknown[]; omitidos: { motivo: string }[] } }).documentos;
+    const docs = (r as { documentos: { adjuntados: unknown[]; omitidos: { motivo: string }[] } })
+      .documentos;
     expect(docs.adjuntados).toHaveLength(0);
     expect(docs.omitidos.some((o) => /permiso/.test(o.motivo))).toBe(true);
   });
@@ -618,7 +638,10 @@ describe("proponerEmbarque · varios contenedores y puertos con país", () => {
   });
 
   it("puertos realmente distintos siguen siendo conflicto", () => {
-    const p = proponerEmbarque([h("puertoDestino", "Buenaventura"), h("puertoDestino", "Cartagena")]);
+    const p = proponerEmbarque([
+      h("puertoDestino", "Buenaventura"),
+      h("puertoDestino", "Cartagena"),
+    ]);
     expect(p.datos.puertoDestino).toBeNull();
     expect(p.conflictos.map((c) => c.campo)).toContain("puertoDestino");
   });
@@ -764,12 +787,20 @@ describe("revisarCorreosImportaciones (job)", () => {
       { id: "o3", tenantId: "t3" },
     ]);
     m.ordenFindFirst
-      .mockResolvedValueOnce({ id: "o1", estado: "Confirmada", correoSeguimiento: null, responsableUsuario: null })
+      .mockResolvedValueOnce({
+        id: "o1",
+        estado: "Confirmada",
+        correoSeguimiento: null,
+        responsableUsuario: null,
+      })
       .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("boom"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const r = await revisarCorreosImportaciones();
-    expect(m.ordenFindMany.mock.calls[0][0].where).toMatchObject({ eliminado: false, estado: "Confirmada" });
+    expect(m.ordenFindMany.mock.calls[0][0].where).toMatchObject({
+      eliminado: false,
+      estado: "Confirmada",
+    });
     expect(r).toEqual({ ordenes: 3, conCambios: 0, omitidas: 2, errores: 1 });
     // Cada orden se consulta con SU tenant, nunca con otro.
     expect(m.ordenFindFirst.mock.calls.map((c) => c[0].where.tenantId)).toEqual(["t1", "t2", "t3"]);

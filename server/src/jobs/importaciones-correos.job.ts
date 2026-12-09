@@ -33,7 +33,9 @@ export function iniciarSchedulerCorreosImportaciones(): ScheduledTask | null {
     { noOverlap: true, name: "importaciones-correos" },
   );
   registrarScheduler("importaciones-correos", config.expresionCron, tareaProgramada);
-  console.log(`[importaciones-correos] Scheduler iniciado (expresión cron: "${config.expresionCron}").`);
+  console.log(
+    `[importaciones-correos] Scheduler iniciado (expresión cron: "${config.expresionCron}").`,
+  );
   return tareaProgramada;
 }
 

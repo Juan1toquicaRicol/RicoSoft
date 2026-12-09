@@ -19,10 +19,19 @@ vi.mock("./importaciones-adjuntos-correo", () => ({ ORIGEN_CORREO: "correo" }));
 vi.mock("./importaciones-asociacion-ia", () => ({
   asociarDocumentoAlEmbarque: vi.fn(async () => ({ estado: "no_asociable" })),
 }));
-vi.mock("../../middleware/upload.middleware", () => ({ UPLOADS_DIR_ORDENES_COMPRA_INTL: "/no-usado" }));
+vi.mock("../../middleware/upload.middleware", () => ({
+  UPLOADS_DIR_ORDENES_COMPRA_INTL: "/no-usado",
+}));
 
-import { enriquecerDocumentosConIa, ACCION_IA_EXTRACCION_FALLIDA } from "./importaciones-ia-enriquecimiento";
-import { ExtractorIaError, type ExtraccionIa, type ExtractorIa } from "../../integrations/document-extraction/extractor-ia-schema";
+import {
+  enriquecerDocumentosConIa,
+  ACCION_IA_EXTRACCION_FALLIDA,
+} from "./importaciones-ia-enriquecimiento";
+import {
+  ExtractorIaError,
+  type ExtraccionIa,
+  type ExtractorIa,
+} from "../../integrations/document-extraction/extractor-ia-schema";
 
 const TENANT = "tenant-a";
 const ORDEN = "orden-1";
@@ -63,7 +72,8 @@ function documento(id: string, datos: unknown, ruta = `${id}.pdf`) {
   return {
     id,
     ruta,
-    datosExtraidos: datos === undefined ? null : typeof datos === "string" ? datos : JSON.stringify(datos),
+    datosExtraidos:
+      datos === undefined ? null : typeof datos === "string" ? datos : JSON.stringify(datos),
   };
 }
 
@@ -75,7 +85,8 @@ const opciones = (extractor: ExtractorIa, presupuesto = 10, maxIntentos = 3) => 
 });
 
 /** Devuelve el JSON que se escribió para un documento. */
-const escrito = (indice: number) => JSON.parse(m.updateMany.mock.calls[indice][0].data.datosExtraidos);
+const escrito = (indice: number) =>
+  JSON.parse(m.updateMany.mock.calls[indice][0].data.datosExtraidos);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -87,28 +98,57 @@ beforeEach(() => {
 describe("enriquecerDocumentosConIa", () => {
   it("consulta solo documentos de correo PDF del tenant y la orden", async () => {
     m.findMany.mockResolvedValue([]);
-    await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractorFalso(async () => extraccion())));
+    await enriquecerDocumentosConIa(
+      TENANT,
+      ORDEN,
+      opciones(extractorFalso(async () => extraccion())),
+    );
     const where = m.findMany.mock.calls[0][0].where;
-    expect(where).toMatchObject({ tenantId: TENANT, ordenCompraId: ORDEN, origen: "correo", mime: "application/pdf" });
+    expect(where).toMatchObject({
+      tenantId: TENANT,
+      ordenCompraId: ORDEN,
+      origen: "correo",
+      mime: "application/pdf",
+    });
   });
 
   it("escribe solo extraccion_ia y conserva clasificacion, datos y destinos", async () => {
     m.findMany.mockResolvedValue([
-      documento("d1", { clasificacion: "Certificado de fletes", legible: true, datos: { BL: "MAEU123456" }, destinos: [{ x: 1 }] }),
+      documento("d1", {
+        clasificacion: "Certificado de fletes",
+        legible: true,
+        datos: { BL: "MAEU123456" },
+        destinos: [{ x: 1 }],
+      }),
     ]);
-    const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractorFalso(async () => extraccion())));
+    const r = await enriquecerDocumentosConIa(
+      TENANT,
+      ORDEN,
+      opciones(extractorFalso(async () => extraccion())),
+    );
 
     expect(r).toMatchObject({ procesados: 1, ok: 1, errores: 0 });
     const datos = escrito(0);
     expect(datos.clasificacion).toBe("Certificado de fletes");
     expect(datos.datos).toEqual({ BL: "MAEU123456" });
     expect(datos.destinos).toEqual([{ x: 1 }]);
-    expect(datos.extraccion_ia).toMatchObject({ estado: "ok", origen: "ia", modelo: "modelo-prueba", intentos: 1 });
-    expect(m.updateMany.mock.calls[0][0].where).toEqual({ id: "d1", tenantId: TENANT, ordenCompraId: ORDEN });
+    expect(datos.extraccion_ia).toMatchObject({
+      estado: "ok",
+      origen: "ia",
+      modelo: "modelo-prueba",
+      intentos: 1,
+    });
+    expect(m.updateMany.mock.calls[0][0].where).toEqual({
+      id: "d1",
+      tenantId: TENANT,
+      ordenCompraId: ORDEN,
+    });
   });
 
   it("omite documentos ya enriquecidos con éxito", async () => {
-    m.findMany.mockResolvedValue([documento("d1", { datos: {}, extraccion_ia: { estado: "ok", intentos: 1 } })]);
+    m.findMany.mockResolvedValue([
+      documento("d1", { datos: {}, extraccion_ia: { estado: "ok", intentos: 1 } }),
+    ]);
     const extractor = extractorFalso(async () => extraccion());
     const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor));
     expect(extractor.extraer).not.toHaveBeenCalled();
@@ -116,7 +156,9 @@ describe("enriquecerDocumentosConIa", () => {
   });
 
   it("no reintenta más allá del máximo de intentos", async () => {
-    m.findMany.mockResolvedValue([documento("d1", { datos: {}, extraccion_ia: { estado: "error", intentos: 3 } })]);
+    m.findMany.mockResolvedValue([
+      documento("d1", { datos: {}, extraccion_ia: { estado: "error", intentos: 3 } }),
+    ]);
     const extractor = extractorFalso(async () => extraccion());
     await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor, 10, 3));
     expect(extractor.extraer).not.toHaveBeenCalled();
@@ -145,7 +187,9 @@ describe("enriquecerDocumentosConIa", () => {
   });
 
   it("al agotar intentos registra auditoría sin usuario", async () => {
-    m.findMany.mockResolvedValue([documento("d1", { datos: {}, extraccion_ia: { estado: "error", intentos: 2 } })]);
+    m.findMany.mockResolvedValue([
+      documento("d1", { datos: {}, extraccion_ia: { estado: "error", intentos: 2 } }),
+    ]);
     const extractor = extractorFalso(async () => {
       throw new ExtractorIaError("respuesta_vacia");
     });
@@ -153,7 +197,12 @@ describe("enriquecerDocumentosConIa", () => {
 
     expect(m.auditoriaCreate).toHaveBeenCalledTimes(1);
     const data = m.auditoriaCreate.mock.calls[0][0].data;
-    expect(data).toMatchObject({ tenantId: TENANT, usuarioId: null, accion: ACCION_IA_EXTRACCION_FALLIDA, entidadId: ORDEN });
+    expect(data).toMatchObject({
+      tenantId: TENANT,
+      usuarioId: null,
+      accion: ACCION_IA_EXTRACCION_FALLIDA,
+      entidadId: ORDEN,
+    });
     expect(data.datosNuevos).not.toMatch(/MAEU|%PDF/);
   });
 
@@ -166,13 +215,19 @@ describe("enriquecerDocumentosConIa", () => {
 
     const datos = escrito(0);
     expect(datos.datos).toEqual({ BL: "MAEU123456" });
-    expect(datos.extraccion_ia.discrepancias).toEqual([{ campo: "bl", reglas: "MAEU123456", ia: "MSCU999999" }]);
+    expect(datos.extraccion_ia.discrepancias).toEqual([
+      { campo: "bl", reglas: "MAEU123456", ia: "MSCU999999" },
+    ]);
     expect(datos.extraccion_ia.resultado.evidencia_y_confianza.requiere_revision_humana).toBe(true);
   });
 
   it("no escribe si el JSON existente está dañado", async () => {
     m.findMany.mockResolvedValue([documento("d1", "{no-json")]);
-    const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractorFalso(async () => extraccion())));
+    const r = await enriquecerDocumentosConIa(
+      TENANT,
+      ORDEN,
+      opciones(extractorFalso(async () => extraccion())),
+    );
     expect(r.omitidos).toBe(1);
     expect(m.updateMany).not.toHaveBeenCalled();
   });

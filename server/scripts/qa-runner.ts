@@ -59,7 +59,10 @@ const comandos: Record<string, string[]> = {
   ],
 };
 // Argumentos extra (p. ej. rutas de archivos de prueba) solo para el modo test.
-const args = comandos[modo] && modo === "test" ? [...comandos[modo], ...process.argv.slice(3)] : comandos[modo];
+const args =
+  comandos[modo] && modo === "test"
+    ? [...comandos[modo], ...process.argv.slice(3)]
+    : comandos[modo];
 if (!args) {
   console.error("Modo inválido. Usa: deploy | status | test | catalogos");
   process.exit(1);

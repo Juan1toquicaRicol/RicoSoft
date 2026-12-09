@@ -23,15 +23,22 @@ import {
     proveedorCorreo: correo,
   });
   if (aplicar)
-    console.log(`APLICADO: ${r.notificaciones} notificación(es) en la app; correos simulados: ${correo.enviados.map((c) => c.para).join(", ") || "ninguno"}`);
+    console.log(
+      `APLICADO: ${r.notificaciones} notificación(es) en la app; correos simulados: ${correo.enviados.map((c) => c.para).join(", ") || "ninguno"}`,
+    );
   const usuarios = await prisma.user.findMany({
     where: { id: { in: [...new Set(r.alertas.flatMap((a) => a.destinatarios))] } },
     select: { id: true, nombre: true, email: true },
   });
   const nombre = (id: string) => usuarios.find((u) => u.id === id)?.email ?? id;
-  console.log(`Fecha simulada: ${hoy.toISOString().slice(0, 10)} · lotes en camino evaluados: ${r.lotesEvaluados}`);
-  if (r.alertas.length === 0) console.log("Sin alertas para esa fecha (o la empresa no tiene destinatarios configurados).");
+  console.log(
+    `Fecha simulada: ${hoy.toISOString().slice(0, 10)} · lotes en camino evaluados: ${r.lotesEvaluados}`,
+  );
+  if (r.alertas.length === 0)
+    console.log("Sin alertas para esa fecha (o la empresa no tiene destinatarios configurados).");
   for (const a of r.alertas)
-    console.log(`- lote ${a.loteId} · ${a.tipo} → ${a.destinatarios.map(nombre).join(", ")} (nuevas para: ${a.nuevaParaUsuarios.map(nombre).join(", ") || "nadie, ya avisado"})`);
+    console.log(
+      `- lote ${a.loteId} · ${a.tipo} → ${a.destinatarios.map(nombre).join(", ")} (nuevas para: ${a.nuevaParaUsuarios.map(nombre).join(", ") || "nadie, ya avisado"})`,
+    );
   process.exit(0);
 })();

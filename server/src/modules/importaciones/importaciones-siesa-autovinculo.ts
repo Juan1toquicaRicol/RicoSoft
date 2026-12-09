@@ -43,11 +43,19 @@ export async function autovincularLotesSiesa(tenantId: string, ciaId: number): P
       numeroOrden: true,
       items: { select: { itemRowId: true, siesaCiaId: true, cantidad: true } },
       lotes: {
-        select: { id: true, blAwb: true, fechaEmbarque: true, createdAt: true, siesaImportDoctoRowId: true },
+        select: {
+          id: true,
+          blAwb: true,
+          fechaEmbarque: true,
+          createdAt: true,
+          siesaImportDoctoRowId: true,
+        },
       },
     },
   });
-  const sinVinculo = ordenes.filter((o) => o.lotes.filter((l) => l.siesaImportDoctoRowId === null).length === 1);
+  const sinVinculo = ordenes.filter(
+    (o) => o.lotes.filter((l) => l.siesaImportDoctoRowId === null).length === 1,
+  );
   if (sinVinculo.length === 0) return 0;
 
   const ocupados = new Set(
@@ -64,8 +72,12 @@ export async function autovincularLotesSiesa(tenantId: string, ciaId: number): P
     const lote = o.lotes.find((l) => l.siesaImportDoctoRowId === null)!;
     const vinculados_ = o.items.filter((i) => i.itemRowId && i.siesaCiaId === ciaId);
     if (vinculados_.length === 0) continue;
-    const desde = new Date((lote.fechaEmbarque ?? lote.createdAt).getTime() - DIAS_HACIA_ATRAS * DIA_MS);
-    const docs = (await listarDocumentosImportacionSiesa(ciaId, { desde })).filter((d) => !ocupados.has(d.rowId));
+    const desde = new Date(
+      (lote.fechaEmbarque ?? lote.createdAt).getTime() - DIAS_HACIA_ATRAS * DIA_MS,
+    );
+    const docs = (await listarDocumentosImportacionSiesa(ciaId, { desde })).filter(
+      (d) => !ocupados.has(d.rowId),
+    );
     const elegido = elegirDocumentoUnico(
       vinculados_.map((i) => i.itemRowId as number),
       new Map(vinculados_.map((i) => [i.itemRowId as number, Number(i.cantidad)])),
@@ -105,7 +117,12 @@ export async function autovincularLotesSiesa(tenantId: string, ciaId: number): P
       });
     } catch (error) {
       // P2002: otro embarque tomó el documento al mismo tiempo → no es un error.
-      if (!(typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002")) throw error;
+      if (!(
+        typeof error === "object" &&
+        error !== null &&
+        (error as { code?: string }).code === "P2002"
+      ))
+        throw error;
     }
   }
   return vinculados;

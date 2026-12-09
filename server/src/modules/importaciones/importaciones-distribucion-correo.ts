@@ -82,7 +82,11 @@ const EXTENSION: Record<string, string> = {
 };
 
 /** Escribe el contenido bajo `<carpeta>/<id>/` con nombre propio y devuelve la ruta relativa. */
-function guardarCopia(carpeta: string, id: string, c: AdjuntoCandidato): { ruta: string; abs: string } {
+function guardarCopia(
+  carpeta: string,
+  id: string,
+  c: AdjuntoCandidato,
+): { ruta: string; abs: string } {
   const nombre = `${Date.now()}-${crypto.randomUUID()}${EXTENSION[c.mime] ?? ".pdf"}`;
   const dir = path.join(carpeta, id);
   fs.mkdirSync(dir, { recursive: true });
@@ -170,7 +174,11 @@ export async function distribuirDocumentosDeCorreo(params: {
   ).map((l) => ({ ...l }));
 
   const registros = await prisma.ordenCompraIntlDocumento.findMany({
-    where: { tenantId, ordenCompraId: ordenId, hashSha256: { in: analizables.map((c) => c.sha256) } },
+    where: {
+      tenantId,
+      ordenCompraId: ordenId,
+      hashSha256: { in: analizables.map((c) => c.sha256) },
+    },
     select: { id: true, hashSha256: true, datosExtraidos: true },
   });
   const porHash = new Map(registros.map((r) => [r.hashSha256, r]));
@@ -178,7 +186,8 @@ export async function distribuirDocumentosDeCorreo(params: {
   for (const c of analizables) {
     const registro = porHash.get(c.sha256);
     if (!registro) continue;
-    let marca: { clasificacion?: string; legible?: boolean; datos?: unknown; destinos?: string[] } = {};
+    let marca: { clasificacion?: string; legible?: boolean; datos?: unknown; destinos?: string[] } =
+      {};
     try {
       marca = registro.datosExtraidos ? JSON.parse(registro.datosExtraidos) : {};
     } catch {
@@ -190,7 +199,8 @@ export async function distribuirDocumentosDeCorreo(params: {
     const a = c.analisis!;
     const lote = loteDelDocumento(a, lotes);
     const destinos: string[] = [];
-    const sinDestino = (motivo: string) => resultado.pendientes.push({ documento: c.nombre, motivo });
+    const sinDestino = (motivo: string) =>
+      resultado.pendientes.push({ documento: c.nombre, motivo });
 
     try {
       switch (a.clasificacion) {
@@ -204,7 +214,15 @@ export async function distribuirDocumentosDeCorreo(params: {
             sinDestino("No se pudo determinar el embarque (BL) al que pertenece.");
             break;
           }
-          const d = await archivarEnExpediente({ tenantId, ordenId, actorNombre, actorId, lote, c, a });
+          const d = await archivarEnExpediente({
+            tenantId,
+            ordenId,
+            actorNombre,
+            actorId,
+            lote,
+            c,
+            a,
+          });
           if (d) destinos.push(d);
           else sinDestino("El expediente ya tenía ese documento cargado; no se reemplazó.");
           break;
@@ -241,7 +259,15 @@ export async function distribuirDocumentosDeCorreo(params: {
 
       // Fechas y hitos reales leídos del documento (con permiso de tránsito).
       if (capacidades.transito && lote) {
-        const cambios = await aplicarEstados({ tenantId, ordenId, actorNombre, actorId, lote, a, nombre: c.nombre });
+        const cambios = await aplicarEstados({
+          tenantId,
+          ordenId,
+          actorNombre,
+          actorId,
+          lote,
+          a,
+          nombre: c.nombre,
+        });
         resultado.estados.push(...cambios);
         if (cambios.length > 0) destinos.push(`Estados: ${cambios.length} actualización(es)`);
       }
@@ -276,7 +302,13 @@ async function archivarEnExpediente(p: {
   const { tenantId, ordenId, actorNombre, actorId, lote, c, a } = p;
   const esDim = a.clasificacion === "Declaración de importación";
   const campos = esDim
-    ? { nombre: "dimNombre", ruta: "dimRuta", mime: "dimMime", tamano: "dimTamano", etiqueta: "DIM" }
+    ? {
+        nombre: "dimNombre",
+        ruta: "dimRuta",
+        mime: "dimMime",
+        tamano: "dimTamano",
+        etiqueta: "DIM",
+      }
     : {
         nombre: "facturaComercialNombre",
         ruta: "facturaComercialRuta",
@@ -529,7 +561,10 @@ async function aplicarEstados(p: {
     candidatosHito.push({ tipo: "LLEGADA_PUERTO", fecha: aFecha(dato(a, "Arribo real")) });
   }
   if (a.clasificacion === "Factura comercial") {
-    candidatosHito.push({ tipo: "EMBARQUE_REAL", fecha: aFecha(dato(a, "Embarque a bordo (ETD)")) });
+    candidatosHito.push({
+      tipo: "EMBARQUE_REAL",
+      fecha: aFecha(dato(a, "Embarque a bordo (ETD)")),
+    });
   }
   for (const h of candidatosHito) {
     if (!h.fecha) continue;
@@ -572,19 +607,31 @@ async function aplicarEstados(p: {
         }),
       ]);
       lote.hitos.push({ tipo: h.tipo, fecha: h.fecha });
-      const nuevoEstado = await sincronizarEstadoTransito(prisma, { tenantId, loteId: lote.id, ordenCompraId: ordenId, blAwb: lote.blAwb });
+      const nuevoEstado = await sincronizarEstadoTransito(prisma, {
+        tenantId,
+        loteId: lote.id,
+        ordenCompraId: ordenId,
+        blAwb: lote.blAwb,
+      });
       if (nuevoEstado) cambios.push(`Estado del embarque: ${nuevoEstado} (BL ${lote.blAwb})`);
       cambios.push(`${ETIQUETA_HITO[h.tipo]}: ${fechaCorta(h.fecha)} (BL ${lote.blAwb})`);
     } catch (error) {
       // Otro proceso lo registró al mismo tiempo (índice único lote+tipo): no es un error.
-      if (!(typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002")) throw error;
+      if (!(
+        typeof error === "object" &&
+        error !== null &&
+        (error as { code?: string }).code === "P2002"
+      ))
+        throw error;
     }
   }
 
   // Fechas oficiales del embarque: SOLO si están vacías.
   const datos: { fechaLlegadaEstimada?: Date; fechaEmbarque?: Date } = {};
-  const eta = a.clasificacion === "Certificado de fletes" ? aFecha(dato(a, "Arribo estimado")) : null;
-  const etd = a.clasificacion === "Factura comercial" ? aFecha(dato(a, "Embarque a bordo (ETD)")) : null;
+  const eta =
+    a.clasificacion === "Certificado de fletes" ? aFecha(dato(a, "Arribo estimado")) : null;
+  const etd =
+    a.clasificacion === "Factura comercial" ? aFecha(dato(a, "Embarque a bordo (ETD)")) : null;
   if (eta && !lote.fechaLlegadaEstimada) datos.fechaLlegadaEstimada = eta;
   if (etd && !lote.fechaEmbarque) datos.fechaEmbarque = etd;
   if (Object.keys(datos).length > 0) {
@@ -632,7 +679,9 @@ async function aplicarEstados(p: {
       });
     }
   }
-  cambios.push(...(await aplicarDatosEmbarque({ tenantId, ordenId, actorNombre, actorId, lote, a, nombre })));
+  cambios.push(
+    ...(await aplicarDatosEmbarque({ tenantId, ordenId, actorNombre, actorId, lote, a, nombre })),
+  );
   return cambios;
 }
 
@@ -700,9 +749,17 @@ async function aplicarDatosEmbarque(p: {
     const t = v?.replace(/\s+/g, " ").trim();
     return t ? t.slice(0, max) : null;
   };
-  const candidatos: Array<{ campo: "contenedor" | "naviera" | "buqueNombre"; etiqueta: string; valor: string | null }> = [
+  const candidatos: Array<{
+    campo: "contenedor" | "naviera" | "buqueNombre";
+    etiqueta: string;
+    valor: string | null;
+  }> = [
     { campo: "contenedor", etiqueta: "Contenedor", valor: [...existentes][0] ?? null },
-    { campo: "naviera", etiqueta: "Naviera", valor: texto(dato(a, "Naviera") ?? dato(a, "Línea"), 255) },
+    {
+      campo: "naviera",
+      etiqueta: "Naviera",
+      valor: texto(dato(a, "Naviera") ?? dato(a, "Línea"), 255),
+    },
     { campo: "buqueNombre", etiqueta: "Buque", valor: texto(dato(a, "Buque"), 255) },
   ];
   for (const c of candidatos) {

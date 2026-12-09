@@ -37,7 +37,7 @@ export function fechaUtc(v: unknown): Date | null {
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)));
   return Number.isNaN(d.getTime()) ? null : d;
-};
+}
 
 export class VesselFinderMaritimeTrackingProvider implements MaritimeTrackingProvider {
   readonly nombre = "vesselfinder";
@@ -60,8 +60,12 @@ export class VesselFinderMaritimeTrackingProvider implements MaritimeTrackingPro
     const temporizador = setTimeout(() => controlador.abort(), TIMEOUT_MS);
     let cuerpo: unknown;
     try {
-      const r = await this.fetcher(url, { signal: controlador.signal, headers: { Accept: "application/json" } });
-      if (!r.ok) throw new MaritimeTrackingProviderError(`VesselFinder respondió con estado ${r.status}.`);
+      const r = await this.fetcher(url, {
+        signal: controlador.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!r.ok)
+        throw new MaritimeTrackingProviderError(`VesselFinder respondió con estado ${r.status}.`);
       cuerpo = await r.json();
     } catch (error) {
       if (error instanceof MaritimeTrackingProviderError) throw error;
@@ -70,9 +74,15 @@ export class VesselFinderMaritimeTrackingProvider implements MaritimeTrackingPro
       clearTimeout(temporizador);
     }
 
-    if (cuerpo && !Array.isArray(cuerpo) && typeof (cuerpo as { error?: unknown }).error === "string") {
+    if (
+      cuerpo &&
+      !Array.isArray(cuerpo) &&
+      typeof (cuerpo as { error?: unknown }).error === "string"
+    ) {
       // Sin la clave: el mensaje del proveedor no la contiene, pero se acota por seguridad.
-      throw new MaritimeTrackingProviderError(`VesselFinder: ${(cuerpo as { error: string }).error.slice(0, 200)}`);
+      throw new MaritimeTrackingProviderError(
+        `VesselFinder: ${(cuerpo as { error: string }).error.slice(0, 200)}`,
+      );
     }
     if (!Array.isArray(cuerpo) || cuerpo.length === 0) return null;
     const ais = (cuerpo[0] as { AIS?: Record<string, unknown> }).AIS;

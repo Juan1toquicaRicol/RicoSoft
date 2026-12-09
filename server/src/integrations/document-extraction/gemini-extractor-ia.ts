@@ -118,6 +118,7 @@ export function codigoDeErrorApi(error: unknown): CodigoErrorIa {
   if (estado !== null && estado >= 500) return "sobrecarga";
   if (estado === 401 || estado === 403) return "credenciales";
   if (estado === 404) return "modelo";
-  if (e?.name === "AbortError" || e?.name === "TimeoutError" || e?.code === "ETIMEDOUT") return "tiempo_agotado";
+  if (e?.name === "AbortError" || e?.name === "TimeoutError" || e?.code === "ETIMEDOUT")
+    return "tiempo_agotado";
   return "api";
 }

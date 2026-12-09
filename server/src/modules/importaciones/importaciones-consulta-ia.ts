@@ -8,7 +8,10 @@ import {
   crearConsultorIa,
   leerConfigExtractorIa,
 } from "../../integrations/document-extraction/ia-config";
-import { construirContextoConsultaIa, type DatosConsultaIa } from "./importaciones-consulta-ia-contexto";
+import {
+  construirContextoConsultaIa,
+  type DatosConsultaIa,
+} from "./importaciones-consulta-ia-contexto";
 
 export const ACCION_CONSULTA_IA = "IMPORTACION_CONSULTA_IA";
 
@@ -32,15 +35,24 @@ type DatosExtraidosCrudos = {
     estado?: unknown;
     resultado?: {
       datos_extraidos?: { bl?: unknown };
-      evidencia_y_confianza?: { confianza?: unknown; requiere_revision_humana?: unknown; motivo_revision?: unknown };
+      evidencia_y_confianza?: {
+        confianza?: unknown;
+        requiere_revision_humana?: unknown;
+        motivo_revision?: unknown;
+      };
     };
     discrepancias?: { campo?: unknown; reglas?: unknown; ia?: unknown }[];
   };
 };
 
-function resumirDocumento(
-  d: { nombreOriginal: string; tipo: string; origen: string | null; origenFecha: Date | null; createdAt: Date; datosExtraidos: string | null },
-): DatosConsultaIa["documentos"][number] {
+function resumirDocumento(d: {
+  nombreOriginal: string;
+  tipo: string;
+  origen: string | null;
+  origenFecha: Date | null;
+  createdAt: Date;
+  datosExtraidos: string | null;
+}): DatosConsultaIa["documentos"][number] {
   const x = leerJson(d.datosExtraidos) as DatosExtraidosCrudos;
   const datos: Record<string, string> = {};
   if (x.datos && typeof x.datos === "object") {
@@ -57,11 +69,16 @@ function resumirDocumento(
     fecha: d.origenFecha ?? d.createdAt,
     clasificacion: typeof x.clasificacion === "string" ? x.clasificacion : null,
     datos,
-    destinos: Array.isArray(x.destinos) ? x.destinos.filter((t): t is string => typeof t === "string") : [],
+    destinos: Array.isArray(x.destinos)
+      ? x.destinos.filter((t): t is string => typeof t === "string")
+      : [],
     ia: ia
       ? {
           estado: typeof ia.estado === "string" ? ia.estado : "desconocido",
-          bl: typeof ia.resultado?.datos_extraidos?.bl === "string" ? ia.resultado.datos_extraidos.bl : null,
+          bl:
+            typeof ia.resultado?.datos_extraidos?.bl === "string"
+              ? ia.resultado.datos_extraidos.bl
+              : null,
           confianza: typeof ev?.confianza === "number" ? ev.confianza : null,
           requiereRevision: ev?.requiere_revision_humana === true,
           motivoRevision: typeof ev?.motivo_revision === "string" ? ev.motivo_revision : null,
@@ -106,7 +123,13 @@ export async function cargarDatosConsultaIa(
       responsableUsuario: { select: { nombre: true } },
       items: {
         take: 100,
-        select: { descripcion: true, referencia: true, unidadMedida: true, cantidad: true, valorUnitarioFob: true },
+        select: {
+          descripcion: true,
+          referencia: true,
+          unidadMedida: true,
+          cantidad: true,
+          valorUnitarioFob: true,
+        },
       },
       lotes: {
         take: 20,
@@ -125,8 +148,14 @@ export async function cargarDatosConsultaIa(
           etaTrackingActual: true,
           estadoTracking: true,
           contenedores: { select: { numero: true, ultimoEvento: true, ultimoEventoFecha: true } },
-          hitos: { select: { tipo: true, fecha: true, origen: true, nota: true }, orderBy: { fecha: "asc" } },
-          documentos: { select: { tipo: true, nombreOriginal: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+          hitos: {
+            select: { tipo: true, fecha: true, origen: true, nota: true },
+            orderBy: { fecha: "asc" },
+          },
+          documentos: {
+            select: { tipo: true, nombreOriginal: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          },
         },
       },
       actividades: {
@@ -185,7 +214,15 @@ export async function cargarDatosConsultaIa(
       historial: {
         take: 400,
         orderBy: { createdAt: "desc" },
-        select: { createdAt: true, actor: true, accion: true, detalle: true, etapa: true, origen: true, responsable: true },
+        select: {
+          createdAt: true,
+          actor: true,
+          accion: true,
+          detalle: true,
+          etapa: true,
+          origen: true,
+          responsable: true,
+        },
       },
     },
   });
@@ -256,7 +293,9 @@ export async function cargarDatosConsultaIa(
       origen: h.origen,
       responsable: h.responsable,
     })),
-    auditoria: [...auditoria].reverse().map((a) => ({ fecha: a.createdAt, accion: a.accion, detalle: a.detalle })),
+    auditoria: [...auditoria]
+      .reverse()
+      .map((a) => ({ fecha: a.createdAt, accion: a.accion, detalle: a.detalle })),
   };
 }
 
@@ -269,7 +308,8 @@ export type ResultadoConsultaIa =
 const MENSAJES_ERROR: Record<string, string> = {
   cuota: "Google limitó temporalmente las consultas. Intenta de nuevo en un minuto.",
   sobrecarga: "El servicio de Google está saturado en este momento. Intenta de nuevo.",
-  tiempo_agotado: "Google tardó demasiado en responder. Vuelve a intentarlo o haz una pregunta más corta.",
+  tiempo_agotado:
+    "Google tardó demasiado en responder. Vuelve a intentarlo o haz una pregunta más corta.",
   credenciales: "La clave de Google fue rechazada. Avisa a un administrador.",
   modelo: "El modelo de IA configurado no está disponible. Avisa a un administrador.",
   respuesta_vacia: "La IA no devolvió respuesta (pudo haberla bloqueado). Reformula la pregunta.",
@@ -297,7 +337,9 @@ export async function consultarConIa(
   if (!datos) return { estado: "sin_orden" };
 
   const consultor =
-    opciones.consultor === undefined ? crearConsultorIa(leerConfigExtractorIa()) : opciones.consultor;
+    opciones.consultor === undefined
+      ? crearConsultorIa(leerConfigExtractorIa())
+      : opciones.consultor;
   if (!consultor) return { estado: "apagada" };
 
   let respuesta: string;
@@ -324,10 +366,18 @@ export async function consultarConIa(
         entidadTipo: "OrdenCompraIntl",
         entidadId: ordenId,
         detalle: `Consulta a la IA sobre la importación ${datos.orden.numeroOrden}.`,
-        datosNuevos: JSON.stringify({ modelo: consultor.modelo, caracteresPregunta: entrada.pregunta.length }),
+        datosNuevos: JSON.stringify({
+          modelo: consultor.modelo,
+          caracteresPregunta: entrada.pregunta.length,
+        }),
       },
     })
-    .catch(() => console.error("[importaciones-ia] No se pudo registrar la auditoría de la consulta:", ordenId));
+    .catch(() =>
+      console.error(
+        "[importaciones-ia] No se pudo registrar la auditoría de la consulta:",
+        ordenId,
+      ),
+    );
 
   return { estado: "ok", respuesta, modelo: consultor.modelo };
 }

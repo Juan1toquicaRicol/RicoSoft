@@ -15,7 +15,11 @@ vi.mock("../../config/prisma", () => ({
   },
 }));
 
-import { ACCION_CONSULTA_IA, consultarConIa, mensajeErrorConsultaIa } from "./importaciones-consulta-ia";
+import {
+  ACCION_CONSULTA_IA,
+  consultarConIa,
+  mensajeErrorConsultaIa,
+} from "./importaciones-consulta-ia";
 
 const TENANT = "tenant-a";
 const ORDEN = "orden-1";
@@ -42,7 +46,17 @@ const filaOrden = () => ({
   lotes: [],
   actividades: [],
   novedades: [],
-  pagos: [{ concepto: "Pago", valor: "53.55", moneda: "USD", estado: "Pagado", fechaVencimiento: null, fechaPago: null, observaciones: null }],
+  pagos: [
+    {
+      concepto: "Pago",
+      valor: "53.55",
+      moneda: "USD",
+      estado: "Pagado",
+      fechaVencimiento: null,
+      fechaPago: null,
+      observaciones: null,
+    },
+  ],
   documentos: [
     {
       nombreOriginal: "a.pdf",
@@ -54,23 +68,56 @@ const filaOrden = () => ({
         clasificacion: "Certificado de fletes",
         datos: { BL: "100GX21391" },
         destinos: ["Embarque"],
-        extraccion_ia: { estado: "ok", resultado: { datos_extraidos: { bl: "100GX21391" }, evidencia_y_confianza: { confianza: 0.9, requiere_revision_humana: false, motivo_revision: null } }, discrepancias: [] },
+        extraccion_ia: {
+          estado: "ok",
+          resultado: {
+            datos_extraidos: { bl: "100GX21391" },
+            evidencia_y_confianza: {
+              confianza: 0.9,
+              requiere_revision_humana: false,
+              motivo_revision: null,
+            },
+          },
+          discrepancias: [],
+        },
       }),
     },
   ],
   historial: [
-    { createdAt: new Date("2026-12-02"), actor: "Sistema", accion: "Segundo", detalle: null, etapa: null, origen: "Sistema", responsable: null },
-    { createdAt: new Date("2026-12-01"), actor: "Ana", accion: "Primero", detalle: null, etapa: null, origen: "Manual", responsable: null },
+    {
+      createdAt: new Date("2026-12-02"),
+      actor: "Sistema",
+      accion: "Segundo",
+      detalle: null,
+      etapa: null,
+      origen: "Sistema",
+      responsable: null,
+    },
+    {
+      createdAt: new Date("2026-12-01"),
+      actor: "Ana",
+      accion: "Primero",
+      detalle: null,
+      etapa: null,
+      origen: "Manual",
+      responsable: null,
+    },
   ],
 });
 
-const consultorOk = (texto = "Respuesta de prueba"): ConsultorIa & { responder: ReturnType<typeof vi.fn> } => ({
+const consultorOk = (
+  texto = "Respuesta de prueba",
+): ConsultorIa & { responder: ReturnType<typeof vi.fn> } => ({
   modelo: "falso",
   responder: vi.fn(async () => texto),
 });
 
 const entrada = { pregunta: "¿Qué pasó con el BL?", historial: [] };
-const opts = (consultor: ConsultorIa | null) => ({ actorId: "u1", consultor, ahora: new Date("2026-12-10T12:00:00Z") });
+const opts = (consultor: ConsultorIa | null) => ({
+  actorId: "u1",
+  consultor,
+  ahora: new Date("2026-12-10T12:00:00Z"),
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,8 +142,16 @@ describe("consultarConIa", () => {
 
   it("aísla por tenant: la orden y la auditoría se consultan con el tenant autenticado", async () => {
     await consultarConIa(TENANT, ORDEN, entrada, opts(consultorOk()));
-    expect(m.ordenFind.mock.calls[0][0].where).toMatchObject({ id: ORDEN, tenantId: TENANT, eliminado: false });
-    expect(m.audFind.mock.calls[0][0].where).toMatchObject({ tenantId: TENANT, entidadTipo: "OrdenCompraIntl", entidadId: ORDEN });
+    expect(m.ordenFind.mock.calls[0][0].where).toMatchObject({
+      id: ORDEN,
+      tenantId: TENANT,
+      eliminado: false,
+    });
+    expect(m.audFind.mock.calls[0][0].where).toMatchObject({
+      tenantId: TENANT,
+      entidadTipo: "OrdenCompraIntl",
+      entidadId: ORDEN,
+    });
   });
 
   it("no pide a la base de datos rutas de archivos ni evidencias", async () => {
@@ -108,7 +163,9 @@ describe("consultarConIa", () => {
   it("orden de otro tenant o inexistente: sin_orden, no llama a la IA y no audita", async () => {
     m.ordenFind.mockResolvedValue(null);
     const c = consultorOk();
-    expect(await consultarConIa("tenant-b", ORDEN, entrada, opts(c))).toEqual({ estado: "sin_orden" });
+    expect(await consultarConIa("tenant-b", ORDEN, entrada, opts(c))).toEqual({
+      estado: "sin_orden",
+    });
     expect(c.responder).not.toHaveBeenCalled();
     expect(m.audCreate).not.toHaveBeenCalled();
   });
@@ -121,18 +178,34 @@ describe("consultarConIa", () => {
   it("falla del proveedor: devuelve el código, sin auditar como enviado", async () => {
     const c = consultorOk();
     c.responder.mockRejectedValue(new ExtractorIaError("cuota"));
-    expect(await consultarConIa(TENANT, ORDEN, entrada, opts(c))).toEqual({ estado: "error", codigo: "cuota" });
+    expect(await consultarConIa(TENANT, ORDEN, entrada, opts(c))).toEqual({
+      estado: "error",
+      codigo: "cuota",
+    });
     expect(m.audCreate).not.toHaveBeenCalled();
   });
 
   it("audita quién consultó, pero NO guarda la pregunta ni la respuesta", async () => {
     const pregunta = "dato secreto de la pregunta";
-    await consultarConIa(TENANT, ORDEN, { pregunta, historial: [] }, opts(consultorOk("respuesta secreta")));
+    await consultarConIa(
+      TENANT,
+      ORDEN,
+      { pregunta, historial: [] },
+      opts(consultorOk("respuesta secreta")),
+    );
     const data = m.audCreate.mock.calls[0][0].data;
-    expect(data).toMatchObject({ tenantId: TENANT, usuarioId: "u1", accion: ACCION_CONSULTA_IA, entidadId: ORDEN });
+    expect(data).toMatchObject({
+      tenantId: TENANT,
+      usuarioId: "u1",
+      accion: ACCION_CONSULTA_IA,
+      entidadId: ORDEN,
+    });
     expect(JSON.stringify(data)).not.toContain("dato secreto");
     expect(JSON.stringify(data)).not.toContain("respuesta secreta");
-    expect(JSON.parse(data.datosNuevos)).toEqual({ modelo: "falso", caracteresPregunta: pregunta.length });
+    expect(JSON.parse(data.datosNuevos)).toEqual({
+      modelo: "falso",
+      caracteresPregunta: pregunta.length,
+    });
   });
 
   it("si falla la auditoría, la persona igual recibe su respuesta", async () => {
@@ -145,6 +218,8 @@ describe("mensajeErrorConsultaIa", () => {
   it("da un texto claro por causa y uno genérico si es desconocida, sin detalle técnico", () => {
     expect(mensajeErrorConsultaIa("cuota")).toContain("limitó");
     expect(mensajeErrorConsultaIa("credenciales")).toContain("administrador");
-    expect(mensajeErrorConsultaIa("lo-que-sea")).toBe("No se pudo consultar a la IA. Intenta de nuevo.");
+    expect(mensajeErrorConsultaIa("lo-que-sea")).toBe(
+      "No se pudo consultar a la IA. Intenta de nuevo.",
+    );
   });
 });

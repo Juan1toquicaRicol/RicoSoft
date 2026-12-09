@@ -81,7 +81,10 @@ export function filasPorProveedor(
 /** Eventos legibles de una fila (misma forma que los de las demás fuentes). */
 export function eventosDeFila(fila: FilaAgecoldex): Array<{ fecha: string | null; texto: string }> {
   const eventos: Array<{ fecha: string | null; texto: string }> = [
-    { fecha: null, texto: `Etapa Agecoldex: ${fila.etapa}${fila.aduana ? ` · ${fila.aduana}` : ""}` },
+    {
+      fecha: null,
+      texto: `Etapa Agecoldex: ${fila.etapa}${fila.aduana ? ` · ${fila.aduana}` : ""}`,
+    },
   ];
   if (fila.eta) eventos.push({ fecha: fila.eta, texto: "ETA informada por Agecoldex" });
   if (fila.etd) eventos.push({ fecha: fila.etd, texto: "ETD informada por Agecoldex" });

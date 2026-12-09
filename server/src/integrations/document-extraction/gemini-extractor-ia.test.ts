@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { GeminiExtractorIa, type ClienteGenerativo } from "./gemini-extractor-ia";
 import { ExtractorIaError, type ExtraccionIa } from "./extractor-ia-schema";
 
+type PeticionPrueba = {
+  model: string;
+  contents: { role: string; parts: { text?: string; inlineData?: { data: string } }[] }[];
+  config: Record<string, unknown> & { systemInstruction: string; abortSignal: unknown };
+};
+
 const CLAVE = "CLAVE-SECRETA-NO-DEBE-APARECER";
 
 const extraccionValida = (): ExtraccionIa => ({
@@ -44,7 +50,7 @@ describe("GeminiExtractorIa", () => {
     const r = await extractor.extraer(pdf);
 
     expect(r.datos_extraidos.bl).toBe("MAEU123456");
-    const params = generateContent.mock.calls[0][0] as any;
+    const params = generateContent.mock.calls[0][0] as unknown as PeticionPrueba;
     expect(params.model).toBe("modelo-prueba");
     expect(params.contents[0].parts[0].inlineData.data).toBe(pdf.toString("base64"));
     expect(params.config.temperature).toBe(0);
@@ -63,21 +69,29 @@ describe("GeminiExtractorIa", () => {
 
   it("JSON inválido => error json_invalido", async () => {
     const { cliente } = clienteQueResponde(async () => ({ text: "{no es json" }));
-    await expect(new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf)).rejects.toMatchObject({
+    await expect(
+      new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf),
+    ).rejects.toMatchObject({
       codigo: "json_invalido",
     });
   });
 
   it("JSON que no cumple el esquema => error esquema_invalido", async () => {
-    const { cliente } = clienteQueResponde(async () => ({ text: JSON.stringify({ clasificacion: "x" }) }));
-    await expect(new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf)).rejects.toMatchObject({
+    const { cliente } = clienteQueResponde(async () => ({
+      text: JSON.stringify({ clasificacion: "x" }),
+    }));
+    await expect(
+      new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf),
+    ).rejects.toMatchObject({
       codigo: "esquema_invalido",
     });
   });
 
   it("respuesta vacía => error respuesta_vacia", async () => {
     const { cliente } = clienteQueResponde(async () => ({ text: "   " }));
-    await expect(new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf)).rejects.toMatchObject({
+    await expect(
+      new GeminiExtractorIa(cliente, { modelo: "m", timeoutMs: 5000 }).extraer(pdf),
+    ).rejects.toMatchObject({
       codigo: "respuesta_vacia",
     });
   });
@@ -115,7 +129,9 @@ describe("GeminiExtractorIa", () => {
       const { cliente } = clienteQueResponde(async () => {
         throw fallo(extra);
       });
-      const error = (await crear(cliente).extraer(pdf).catch((e: unknown) => e)) as ExtractorIaError;
+      const error = (await crear(cliente)
+        .extraer(pdf)
+        .catch((e: unknown) => e)) as ExtractorIaError;
       expect(error.codigo).toBe(codigo);
       expect(error.message).not.toContain(CLAVE);
     });

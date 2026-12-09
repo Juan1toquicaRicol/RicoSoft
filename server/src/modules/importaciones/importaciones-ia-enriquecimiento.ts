@@ -57,11 +57,16 @@ type DatosCorreo = {
 };
 
 const normalizarTexto = (v: unknown): string =>
-  String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  String(v ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 
 const normalizarNumero = (v: unknown): string => String(v ?? "").replace(/[^0-9]/g, "");
 
-function bloqueDesdeReglas(datos: Record<string, unknown>, ia: ExtraccionIa): { campo: string; reglas: string; ia: string }[] {
+function bloqueDesdeReglas(
+  datos: Record<string, unknown>,
+  ia: ExtraccionIa,
+): { campo: string; reglas: string; ia: string }[] {
   const d = ia.datos_extraidos;
   const reglasBL = datos["Documento de transporte (BL)"] ?? datos["BL"];
   const reglasFlete = datos["Fletes (USD)"] ?? datos["Flete (USD)"] ?? datos["Flete total (USD)"];
@@ -72,17 +77,34 @@ function bloqueDesdeReglas(datos: Record<string, unknown>, ia: ExtraccionIa): { 
   if (typeof reglasBL === "string" && d.bl && normalizarTexto(reglasBL) !== normalizarTexto(d.bl)) {
     diferencias.push({ campo: "bl", reglas: reglasBL, ia: d.bl });
   }
-  if (typeof reglasNaviera === "string" && d.naviera && normalizarTexto(reglasNaviera) !== normalizarTexto(d.naviera)) {
+  if (
+    typeof reglasNaviera === "string" &&
+    d.naviera &&
+    normalizarTexto(reglasNaviera) !== normalizarTexto(d.naviera)
+  ) {
     diferencias.push({ campo: "naviera", reglas: reglasNaviera, ia: d.naviera });
   }
-  if (typeof reglasFlete === "string" && d.fletes && normalizarNumero(reglasFlete) !== normalizarNumero(d.fletes)) {
+  if (
+    typeof reglasFlete === "string" &&
+    d.fletes &&
+    normalizarNumero(reglasFlete) !== normalizarNumero(d.fletes)
+  ) {
     diferencias.push({ campo: "fletes", reglas: reglasFlete, ia: d.fletes });
   }
   if (typeof reglasContenedores === "string" && d.contenedores && d.contenedores.length > 0) {
-    const enReglas = reglasContenedores.split(",").map(normalizarTexto).filter(Boolean).sort().join("|");
+    const enReglas = reglasContenedores
+      .split(",")
+      .map(normalizarTexto)
+      .filter(Boolean)
+      .sort()
+      .join("|");
     const enIa = d.contenedores.map(normalizarTexto).filter(Boolean).sort().join("|");
     if (enReglas !== enIa) {
-      diferencias.push({ campo: "contenedores", reglas: reglasContenedores, ia: d.contenedores.join(", ") });
+      diferencias.push({
+        campo: "contenedores",
+        reglas: reglasContenedores,
+        ia: d.contenedores.join(", "),
+      });
     }
   }
   return diferencias;
@@ -166,7 +188,10 @@ export async function enriquecerDocumentosConIa(
           evidencia_y_confianza: {
             ...ia.evidencia_y_confianza,
             requiere_revision_humana: true,
-            motivo_revision: [ia.evidencia_y_confianza.motivo_revision, "La IA y las reglas no coinciden en algún dato."]
+            motivo_revision: [
+              ia.evidencia_y_confianza.motivo_revision,
+              "La IA y las reglas no coinciden en algún dato.",
+            ]
               .filter(Boolean)
               .join(" "),
           },
@@ -179,7 +204,13 @@ export async function enriquecerDocumentosConIa(
         modo: "automatico",
         actorId: null,
         actorNombre: "Sistema",
-      }).catch((error) => console.error("[importaciones-ia] Asociación automática fallida:", doc.id, error instanceof Error ? error.name : "error"));
+      }).catch((error) =>
+        console.error(
+          "[importaciones-ia] Asociación automática fallida:",
+          doc.id,
+          error instanceof Error ? error.name : "error",
+        ),
+      );
     } catch (error) {
       resultado.errores += 1;
       const codigo = error instanceof ExtractorIaError ? error.codigo : "api";
@@ -193,7 +224,9 @@ export async function enriquecerDocumentosConIa(
         intentos,
         codigo,
       };
-      await guardarBloque(tenantId, ordenId, doc.id, { ...datos, extraccion_ia: bloque }).catch(() => undefined);
+      await guardarBloque(tenantId, ordenId, doc.id, { ...datos, extraccion_ia: bloque }).catch(
+        () => undefined,
+      );
       if (agotado) {
         await prisma.auditoria
           .create({
@@ -216,7 +249,12 @@ export async function enriquecerDocumentosConIa(
 }
 
 /** Escribe solo el bloque `extraccion_ia`, verificando tenant y orden en la condición. */
-async function guardarBloque(tenantId: string, ordenId: string, documentoId: string, datos: DatosCorreo) {
+async function guardarBloque(
+  tenantId: string,
+  ordenId: string,
+  documentoId: string,
+  datos: DatosCorreo,
+) {
   await prisma.ordenCompraIntlDocumento.updateMany({
     where: { id: documentoId, tenantId, ordenCompraId: ordenId },
     data: { datosExtraidos: JSON.stringify(datos) },

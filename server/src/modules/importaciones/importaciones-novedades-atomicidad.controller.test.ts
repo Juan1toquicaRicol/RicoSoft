@@ -74,11 +74,8 @@ vi.mock("../catalogos/catalogos.controller", () => ({
   obtenerClavesActivasCatalogo: m.catalogo,
 }));
 
-const {
-  obtenerOrdenCompraIntl,
-  crearLoteImportacion,
-  actualizarEmbarqueLote,
-} = await import("./importaciones.controller");
+const { obtenerOrdenCompraIntl, crearLoteImportacion, actualizarEmbarqueLote } =
+  await import("./importaciones.controller");
 
 function respuesta() {
   const res = {

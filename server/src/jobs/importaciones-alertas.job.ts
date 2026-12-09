@@ -33,7 +33,9 @@ export function iniciarSchedulerAlertasImportaciones(): ScheduledTask | null {
     { noOverlap: true, name: "importaciones-alertas" },
   );
   registrarScheduler("importaciones-alertas", config.expresionCron, tareaProgramada);
-  console.log(`[importaciones-alertas] Scheduler iniciado (expresión cron: "${config.expresionCron}").`);
+  console.log(
+    `[importaciones-alertas] Scheduler iniciado (expresión cron: "${config.expresionCron}").`,
+  );
   return tareaProgramada;
 }
 

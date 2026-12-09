@@ -34,7 +34,11 @@ beforeEach(() => {
 
 describe("refrescarDatosOrden", () => {
   it("sin permisos no hace nada y lo informa", async () => {
-    const r = await refrescarDatosOrden("t1", "o1", { puedeIa: false, puedeTracking: false, extractor });
+    const r = await refrescarDatosOrden("t1", "o1", {
+      puedeIa: false,
+      puedeTracking: false,
+      extractor,
+    });
     expect(r.ia.estado).toBe("sin_permiso");
     expect(r.tracking.estado).toBe("sin_permiso");
     expect(m.enriquecer).not.toHaveBeenCalled();
@@ -65,7 +69,11 @@ describe("refrescarDatosOrden", () => {
     const r = await refrescarDatosOrden("t1", "o1", { ...todos, extractor: null });
 
     const where = m.findMany.mock.calls[0][0].where;
-    expect(where).toMatchObject({ tenantId: "t1", ordenCompraId: "o1", estado: { in: ["En tránsito", "En puerto", "En inspección"] } });
+    expect(where).toMatchObject({
+      tenantId: "t1",
+      ordenCompraId: "o1",
+      estado: { in: ["En tránsito", "En puerto", "En inspección"] },
+    });
     expect(m.sincronizar).toHaveBeenCalledTimes(2);
     expect(r.tracking).toEqual({ estado: "ok", sincronizados: 2, errores: 0, cambiosEta: 1 });
   });
@@ -81,13 +89,18 @@ describe("refrescarDatosOrden", () => {
       { id: "l1", fechaLlegadaEstimada: null },
       { id: "l2", fechaLlegadaEstimada: null },
     ]);
-    m.sincronizar.mockRejectedValueOnce(new Error("proveedor caído")).mockResolvedValueOnce(undefined);
+    m.sincronizar
+      .mockRejectedValueOnce(new Error("proveedor caído"))
+      .mockResolvedValueOnce(undefined);
     const r = await refrescarDatosOrden("t1", "o1", { ...todos, extractor: null });
     expect(r.tracking).toMatchObject({ sincronizados: 1, errores: 1 });
   });
 
   it("proveedor simulado bloqueado: se detiene y lo informa", async () => {
-    m.findMany.mockResolvedValue([{ id: "l1", fechaLlegadaEstimada: null }, { id: "l2", fechaLlegadaEstimada: null }]);
+    m.findMany.mockResolvedValue([
+      { id: "l1", fechaLlegadaEstimada: null },
+      { id: "l2", fechaLlegadaEstimada: null },
+    ]);
     const bloqueo = new Error("simulado");
     m.sincronizar.mockRejectedValue(bloqueo);
     const r = await refrescarDatosOrden("t1", "o1", {

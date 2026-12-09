@@ -391,10 +391,16 @@ describe("registrarHitoLote / eliminarHitoLote", () => {
     m.txHitosFind.mockResolvedValue([{ tipo: "LLEGADA_PUERTO" }]);
     m.loteUpdateMany.mockResolvedValue({ count: 1 });
     const res = respuesta();
-    await registrarHitoLote(peticion({ id: "lote-1", tipo: "LLEGADA_PUERTO" }, { fecha: dia("2026-10-10") }), res as never);
+    await registrarHitoLote(
+      peticion({ id: "lote-1", tipo: "LLEGADA_PUERTO" }, { fecha: dia("2026-10-10") }),
+      res as never,
+    );
     expect(res.statusCode).toBe(200);
     const u = m.loteUpdateMany.mock.calls.at(-1)![0];
-    expect(u).toMatchObject({ where: { id: "lote-1", tenantId: "ten-1", estado: "En tránsito" }, data: { estado: "En puerto" } });
+    expect(u).toMatchObject({
+      where: { id: "lote-1", tenantId: "ten-1", estado: "En tránsito" },
+      data: { estado: "En puerto" },
+    });
     expect(m.historialCreate.mock.calls.some((c) => c[0].data.origen === "Sistema")).toBe(true);
   });
 

@@ -168,14 +168,20 @@ export function construirContextoConsultaIa(
         ...(l.contenedores.length > 0
           ? [
               `  Contenedores: ${l.contenedores
-                .map((c) => `${c.numero}${c.ultimoEvento ? ` (${c.ultimoEvento} ${dia(c.ultimoEventoFecha)})` : ""}`)
+                .map(
+                  (c) =>
+                    `${c.numero}${c.ultimoEvento ? ` (${c.ultimoEvento} ${dia(c.ultimoEventoFecha)})` : ""}`,
+                )
                 .join(", ")}`,
             ]
           : []),
         ...(l.hitos.length > 0
           ? [
               `  Hitos: ${l.hitos
-                .map((h) => `${h.tipo} ${dia(h.fecha)} (${h.origen}${h.nota ? `: ${corto(h.nota, 120)}` : ""})`)
+                .map(
+                  (h) =>
+                    `${h.tipo} ${dia(h.fecha)} (${h.origen}${h.nota ? `: ${corto(h.nota, 120)}` : ""})`,
+                )
                 .join("; ")}`,
             ]
           : ["  Hitos: ninguno registrado"]),
@@ -221,7 +227,9 @@ export function construirContextoConsultaIa(
         return [
           `- «${corto(x.nombreOriginal, 100)}» (${x.origen === "correo" ? "llegó por correo" : "subido a mano"} ${dia(x.fecha)}) · tipo: ${x.clasificacion ?? x.tipo}`,
           ...(datos ? [`  Datos leídos: ${datos}`] : []),
-          ...(x.destinos.length > 0 ? [`  Quedó en: ${x.destinos.map((t) => corto(t, 160)).join(" | ")}`] : []),
+          ...(x.destinos.length > 0
+            ? [`  Quedó en: ${x.destinos.map((t) => corto(t, 160)).join(" | ")}`]
+            : []),
           `  ${ia}`,
         ];
       }),
@@ -251,12 +259,24 @@ export function construirContextoConsultaIa(
   };
 
   const presupuestoAuditoria = Math.floor(restante * 0.2);
-  const lineasHistorial = tomarRecientes(d.historial, lineaHistorial, restante - presupuestoAuditoria);
+  const lineasHistorial = tomarRecientes(
+    d.historial,
+    lineaHistorial,
+    restante - presupuestoAuditoria,
+  );
   restante -= lineasHistorial.join("\n").length;
-  const lineasAuditoria = tomarRecientes(d.auditoria, lineaAuditoria, Math.max(presupuestoAuditoria, restante));
+  const lineasAuditoria = tomarRecientes(
+    d.auditoria,
+    lineaAuditoria,
+    Math.max(presupuestoAuditoria, restante),
+  );
 
   const nota = (mostradas: number, total: number) =>
-    mostradas < total ? [`(Se muestran los ${mostradas} más recientes de ${total}; los anteriores se omitieron por tamaño.)`] : [];
+    mostradas < total
+      ? [
+          `(Se muestran los ${mostradas} más recientes de ${total}; los anteriores se omitieron por tamaño.)`,
+        ]
+      : [];
 
   return [
     base,

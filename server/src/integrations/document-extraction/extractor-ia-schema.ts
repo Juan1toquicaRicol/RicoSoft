@@ -11,7 +11,13 @@ import { z } from "zod";
  */
 export const VERSION_ESQUEMA_IA = 1;
 
-export const CLASIFICACIONES_IA = ["hito_logistico", "costo", "documento", "incidencia", "otro"] as const;
+export const CLASIFICACIONES_IA = [
+  "hito_logistico",
+  "costo",
+  "documento",
+  "incidencia",
+  "otro",
+] as const;
 
 /** Campos de atribución de fallo: la IA puede proponerlos, pero siempre van a revisión humana. */
 export const CAMPOS_ATRIBUCION = [
@@ -161,7 +167,11 @@ export const ESQUEMA_JSON_EXTRACCION_IA = objeto({
       anyOf: [
         {
           type: "array",
-          items: objeto({ concepto: { type: "string" }, valor: { type: "string" }, moneda: anyOfTexto }),
+          items: objeto({
+            concepto: { type: "string" },
+            valor: { type: "string" },
+            moneda: anyOfTexto,
+          }),
         },
         { type: "null" },
       ],

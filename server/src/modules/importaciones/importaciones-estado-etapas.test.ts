@@ -186,7 +186,10 @@ describe("consultarEstadoEtapasOrden", () => {
 
   it("consulta todos los embarques de la orden dentro del tenant", async () => {
     const { consultarEstadoEtapasOrden } = await import("./importaciones-estado-etapas");
-    m.ordenFindFirst.mockResolvedValue({ id: "orden-1", proveedorExtranjero: "Tricon Dry Chemicals LLC" });
+    m.ordenFindFirst.mockResolvedValue({
+      id: "orden-1",
+      proveedorExtranjero: "Tricon Dry Chemicals LLC",
+    });
     m.loteFindMany.mockResolvedValue([
       { id: "l1", blAwb: "BL-0001", contenedor: null },
       { id: "l2", blAwb: "BL-0002", contenedor: "C1" },
@@ -197,14 +200,28 @@ describe("consultarEstadoEtapasOrden", () => {
       leer,
       cargarAgecoldex: async () => [
         {
-          etapa: "1. Sin LLegar", aduana: "BUENAVENTURA", doret: "1", blAwb: "BL-0002", pedido: "IMP 1",
-          proveedor: "Tricon Dry Chemicals, LLC", eta: "2026-12-08", etd: null,
-          actividades: [], observaciones: "",
+          etapa: "1. Sin LLegar",
+          aduana: "BUENAVENTURA",
+          doret: "1",
+          blAwb: "BL-0002",
+          pedido: "IMP 1",
+          proveedor: "Tricon Dry Chemicals, LLC",
+          eta: "2026-12-08",
+          etd: null,
+          actividades: [],
+          observaciones: "",
         },
         {
-          etapa: "1. Sin LLegar", aduana: "BUENAVENTURA", doret: "2", blAwb: "BL-0009", pedido: "IMP 2",
-          proveedor: "Tricon Dry Chemicals, LLC", eta: null, etd: null,
-          actividades: [], observaciones: "",
+          etapa: "1. Sin LLegar",
+          aduana: "BUENAVENTURA",
+          doret: "2",
+          blAwb: "BL-0009",
+          pedido: "IMP 2",
+          proveedor: "Tricon Dry Chemicals, LLC",
+          eta: null,
+          etd: null,
+          actividades: [],
+          observaciones: "",
         },
       ],
     });

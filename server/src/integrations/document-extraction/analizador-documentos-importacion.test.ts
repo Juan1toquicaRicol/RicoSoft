@@ -86,7 +86,11 @@ describe("analizarDocumentoImportacion", () => {
     const contenedores = r.hallazgos.filter((h) => h.campo === "contenedor").map((h) => h.valor);
     expect(contenedores).toEqual(["ABCU1234567", "ABCU7654321"]);
     expect(r.hallazgos.some((h) => h.campo === "puertoOrigen")).toBe(false);
-    expect(r.hallazgos).toEqual(expect.arrayContaining([expect.objectContaining({ campo: "puertoDestino", valor: "Buenaventura" })]));
+    expect(r.hallazgos).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ campo: "puertoDestino", valor: "Buenaventura" }),
+      ]),
+    );
   });
 
   it("reconoce la factura electrónica aunque el PDF separe las tildes", () => {
@@ -156,7 +160,9 @@ describe("documento de transporte (BL / AWB)", () => {
   });
 
   it("no clasifica como BL un texto con el título pero sin número válido", () => {
-    const a = analizarDocumentoImportacion("BILL OF LADING\nEste documento no tiene número todavía.");
+    const a = analizarDocumentoImportacion(
+      "BILL OF LADING\nEste documento no tiene número todavía.",
+    );
     expect(a.clasificacion).not.toBe("B/L o AWB");
   });
 

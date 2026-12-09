@@ -112,7 +112,9 @@ export async function ejecutarCicloAlertasImportaciones(
 ): Promise<ResultadoCicloAlertas> {
   const hoy = opciones.hoy ?? new Date();
   const proveedor =
-    opciones.proveedorCorreo !== undefined ? opciones.proveedorCorreo : obtenerProveedorCorreoSaliente();
+    opciones.proveedorCorreo !== undefined
+      ? opciones.proveedorCorreo
+      : obtenerProveedorCorreoSaliente();
   const resultado: ResultadoCicloAlertas = {
     lotesEvaluados: 0,
     alertas: [],

@@ -8,7 +8,9 @@ describe("leerConfigExtractorIa", () => {
   });
 
   it("sin clave queda apagado aunque la bandera esté en true", () => {
-    const c = leerConfigExtractorIa({ IMPORTACIONES_IA_EXTRACTOR_ENABLED: "true" } as NodeJS.ProcessEnv);
+    const c = leerConfigExtractorIa({
+      IMPORTACIONES_IA_EXTRACTOR_ENABLED: "true",
+    } as NodeJS.ProcessEnv);
     expect(c.habilitado).toBe(false);
   });
 

@@ -155,8 +155,7 @@ const REMITENTE_AGECOLDEX = () =>
   (process.env.IMPORTACIONES_ESTADO_AGECOLDEX_REMITENTE?.trim() || "agecoldex.com").toLowerCase();
 const ESTADOS_BUZON_LECTURA = ["APROBADO", "ACTIVO"];
 
-const dominioDe = (from: string) =>
-  (/@([^>\s]+)>?\s*$/.exec(from.trim())?.[1] ?? "").toLowerCase();
+const dominioDe = (from: string) => (/@([^>\s]+)>?\s*$/.exec(from.trim())?.[1] ?? "").toLowerCase();
 
 export type CargarReporteAgecoldex = (
   tenantId: string,
@@ -176,7 +175,8 @@ export const cargarReporteAgecoldexDesdeGmail: CargarReporteAgecoldex = async (
     where: { id: ordenId, tenantId, eliminado: false },
     select: { correoSeguimiento: true, responsableUsuario: { select: { email: true } } },
   });
-  const correo = (orden?.correoSeguimiento?.trim() || orden?.responsableUsuario?.email?.trim()) ?? "";
+  const correo =
+    (orden?.correoSeguimiento?.trim() || orden?.responsableUsuario?.email?.trim()) ?? "";
   if (!correo) return null;
   const buzon = await prisma.buzonImportaciones.findFirst({
     where: { tenantId, direccion: correo, estado: { in: ESTADOS_BUZON_LECTURA } },
@@ -193,7 +193,9 @@ export const cargarReporteAgecoldexDesdeGmail: CargarReporteAgecoldex = async (
   const reciente = mensajes
     .filter((m) => dominioDe(m.from) === remitente || dominioDe(m.from).endsWith(`.${remitente}`))
     .sort((a, b) => b.date.getTime() - a.date.getTime())[0];
-  const adjunto = reciente?.attachments.find((a) => a.filename.toLowerCase().endsWith(".xlsx") && a.size <= 5_000_000);
+  const adjunto = reciente?.attachments.find(
+    (a) => a.filename.toLowerCase().endsWith(".xlsx") && a.size <= 5_000_000,
+  );
   if (!reciente || !adjunto) return null;
   const contenido = await proveedor.getAttachmentContent(
     reciente.providerMessageId,
@@ -202,10 +204,7 @@ export const cargarReporteAgecoldexDesdeGmail: CargarReporteAgecoldex = async (
   return parsearReporteAgecoldex(contenido);
 };
 
-function fuenteAgecoldex(
-  filas: FilaAgecoldex[] | null,
-  blAwb: string,
-): ResultadoFuenteEstado {
+function fuenteAgecoldex(filas: FilaAgecoldex[] | null, blAwb: string): ResultadoFuenteEstado {
   const base = { clave: "agecoldex" as const, nombre: "Agecoldex (reporte por correo)" };
   if (!filas)
     return {
@@ -283,5 +282,9 @@ export async function consultarEstadoEtapasOrden(
         eta: f.eta,
       }))
     : [];
-  return { consultadoEn: new Date().toISOString(), lotes: resultados, agecoldexCandidatas: candidatas };
+  return {
+    consultadoEn: new Date().toISOString(),
+    lotes: resultados,
+    agecoldexCandidatas: candidatas,
+  };
 }

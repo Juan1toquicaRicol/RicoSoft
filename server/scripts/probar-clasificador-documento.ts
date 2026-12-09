@@ -13,7 +13,9 @@ import { analizarDocumentoImportacion } from "../src/integrations/document-extra
 (async () => {
   const ruta = process.argv[2];
   if (!ruta) {
-    console.error("Indica la ruta de un PDF. Ejemplo: npx tsx scripts/probar-clasificador-documento.ts C:\\docs\\bl.pdf");
+    console.error(
+      "Indica la ruta de un PDF. Ejemplo: npx tsx scripts/probar-clasificador-documento.ts C:\\docs\\bl.pdf",
+    );
     process.exit(1);
   }
   const archivo = path.resolve(ruta);
@@ -36,7 +38,9 @@ import { analizarDocumentoImportacion } from "../src/integrations/document-extra
     );
   }
   if (analisis.clasificacion === "Documento ilegible (OCR)") {
-    console.log("\nNota: el PDF no tiene texto legible (escaneado). El sistema no lo puede leer sin OCR.");
+    console.log(
+      "\nNota: el PDF no tiene texto legible (escaneado). El sistema no lo puede leer sin OCR.",
+    );
   }
 })().catch((error) => {
   console.error("Error al analizar el PDF:", error instanceof Error ? error.message : error);

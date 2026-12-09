@@ -20,7 +20,10 @@ export async function sincronizarEstadoTransito(
     where: { loteId: p.loteId, tenantId: p.tenantId },
     select: { tipo: true },
   });
-  const nuevo = estadoTransitoPorHitos(lote.estado, hitos.map((h) => h.tipo));
+  const nuevo = estadoTransitoPorHitos(
+    lote.estado,
+    hitos.map((h) => h.tipo),
+  );
   if (!nuevo) return null;
   const r = await db.loteImportacion.updateMany({
     where: { id: p.loteId, tenantId: p.tenantId, estado: lote.estado },

@@ -33,7 +33,8 @@ describe("uso de las notas en la búsqueda y la concordancia", () => {
   };
   it("la consulta de Gmail incluye BL, factura, contenedores y referencia IMP", () => {
     const q = construirConsultaGmail(orden, [])!;
-    for (const t of ["100GX21391", "2261021", "FYCU7123098", "WHSU0367625", "IMP P452"]) expect(q).toContain(`"${t}"`);
+    for (const t of ["100GX21391", "2261021", "FYCU7123098", "WHSU0367625", "IMP P452"])
+      expect(q).toContain(`"${t}"`);
     expect(q).not.toContain("WHSU289674");
   });
   it("un correo con el BL de las notas concuerda aunque la orden no tenga embarques", () => {
@@ -46,14 +47,19 @@ describe("uso de las notas en la búsqueda y la concordancia", () => {
     expect(documentoConcuerda([], "Pedido 12261021 de otro cliente", orden, [])).toBe(false);
   });
   it("un correo ajeno no concuerda", () => {
-    expect(documentoConcuerda([], "Cotización de otro proveedor, BL ABCD1234567", orden, [])).toBe(false);
+    expect(documentoConcuerda([], "Cotización de otro proveedor, BL ABCD1234567", orden, [])).toBe(
+      false,
+    );
   });
 });
 
 describe("completarPropuestaConNotas", () => {
   const refs = extraerReferenciasObservaciones(NOTA);
   it("con la propuesta del mismo BL completa el contenedor sin pisar lo de los correos", () => {
-    const base = proponerEmbarque([{ campo: "bl", valor: "100GX21391", evidencia: "asunto" }, { campo: "naviera", valor: "WAN HAI", evidencia: null }]);
+    const base = proponerEmbarque([
+      { campo: "bl", valor: "100GX21391", evidencia: "asunto" },
+      { campo: "naviera", valor: "WAN HAI", evidencia: null },
+    ]);
     const p = completarPropuestaConNotas(base, refs);
     expect(p.datos.blAwb).toBe("100GX21391");
     expect(p.datos.naviera).toBe("WAN HAI");
@@ -62,7 +68,10 @@ describe("completarPropuestaConNotas", () => {
     expect(p.faltantes).toEqual(["puertoOrigen", "puertoDestino"]);
   });
   it("no pisa un contenedor ya encontrado en los correos", () => {
-    const base = proponerEmbarque([{ campo: "bl", valor: "100GX21391", evidencia: null }, { campo: "contenedor", valor: "TGHU1234567", evidencia: null }]);
+    const base = proponerEmbarque([
+      { campo: "bl", valor: "100GX21391", evidencia: null },
+      { campo: "contenedor", valor: "TGHU1234567", evidencia: null },
+    ]);
     expect(completarPropuestaConNotas(base, refs).datos.contenedor).toBe("TGHU1234567");
   });
   it("sin correos, las notas con un único BL permiten proponer BL y contenedor", () => {

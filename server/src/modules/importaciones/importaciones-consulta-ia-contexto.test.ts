@@ -28,7 +28,15 @@ function datos(over: Partial<DatosConsultaIa> = {}): DatosConsultaIa {
       responsable: "Ana",
       observaciones: null,
     },
-    items: [{ descripcion: "Resina", referencia: "R1", unidadMedida: "KG", cantidad: 82500, valorUnitarioFob: 0.34 }],
+    items: [
+      {
+        descripcion: "Resina",
+        referencia: "R1",
+        unidadMedida: "KG",
+        cantidad: 82500,
+        valorUnitarioFob: 0.34,
+      },
+    ],
     lotes: [
       {
         blAwb: "100GX21391",
@@ -45,14 +53,35 @@ function datos(over: Partial<DatosConsultaIa> = {}): DatosConsultaIa {
         etaTrackingActual: null,
         estadoTracking: "PENDIENTE",
         contenedores: [{ numero: "FYCU7123098", ultimoEvento: null, ultimoEventoFecha: null }],
-        hitos: [{ tipo: "LLEGADA_PUERTO", fecha: f("2026-12-06"), origen: "Documento de correo", nota: null }],
-        documentos: [{ tipo: "Certificado de fletes", nombreOriginal: "100GX21391.pdf", createdAt: f("2026-12-09") }],
+        hitos: [
+          {
+            tipo: "LLEGADA_PUERTO",
+            fecha: f("2026-12-06"),
+            origen: "Documento de correo",
+            nota: null,
+          },
+        ],
+        documentos: [
+          {
+            tipo: "Certificado de fletes",
+            nombreOriginal: "100GX21391.pdf",
+            createdAt: f("2026-12-09"),
+          },
+        ],
       },
     ],
     actividades: [],
     novedades: [],
     pagos: [
-      { concepto: "Pago a Naves", valor: 53.55, moneda: "USD", estado: "Pagado", fechaVencimiento: null, fechaPago: f("2026-12-04"), observaciones: null },
+      {
+        concepto: "Pago a Naves",
+        valor: 53.55,
+        moneda: "USD",
+        estado: "Pagado",
+        fechaVencimiento: null,
+        fechaPago: f("2026-12-04"),
+        observaciones: null,
+      },
     ],
     documentos: [
       {
@@ -63,13 +92,34 @@ function datos(over: Partial<DatosConsultaIa> = {}): DatosConsultaIa {
         clasificacion: "Documento ilegible (OCR)",
         datos: {},
         destinos: [],
-        ia: { estado: "ok", bl: "100GX21391", confianza: 0.95, requiereRevision: false, motivoRevision: null, discrepancias: [] },
+        ia: {
+          estado: "ok",
+          bl: "100GX21391",
+          confianza: 0.95,
+          requiereRevision: false,
+          motivoRevision: null,
+          discrepancias: [],
+        },
       },
     ],
     historial: [
-      { fecha: f("2026-12-06T15:00:00Z"), actor: "Sistema", accion: "Hito registrado", detalle: "Llegada a puerto", etapa: "Tránsito", origen: "Sistema", responsable: null },
+      {
+        fecha: f("2026-12-06T15:00:00Z"),
+        actor: "Sistema",
+        accion: "Hito registrado",
+        detalle: "Llegada a puerto",
+        etapa: "Tránsito",
+        origen: "Sistema",
+        responsable: null,
+      },
     ],
-    auditoria: [{ fecha: f("2026-12-09T19:00:00Z"), accion: "IMPORTACION_DOCUMENTO_ASOCIADO_IA", detalle: "Documento asociado" }],
+    auditoria: [
+      {
+        fecha: f("2026-12-09T19:00:00Z"),
+        accion: "IMPORTACION_DOCUMENTO_ASOCIADO_IA",
+        detalle: "Documento asociado",
+      },
+    ],
     ...over,
   };
 }
@@ -101,7 +151,10 @@ describe("construirContextoConsultaIa", () => {
   });
 
   it("deja claro cuando no hay datos en vez de omitir la sección", () => {
-    const t = construirContextoConsultaIa(datos({ pagos: [], novedades: [], actividades: [] }), ahora);
+    const t = construirContextoConsultaIa(
+      datos({ pagos: [], novedades: [], actividades: [] }),
+      ahora,
+    );
     expect(t).toContain("Sin pagos registrados.");
     expect(t).toContain("Sin novedades.");
   });
@@ -124,7 +177,9 @@ describe("construirContextoConsultaIa", () => {
               confianza: 0.9,
               requiereRevision: true,
               motivoRevision: "Revisar fletes",
-              discrepancias: [{ campo: "fletes", reglas: "14475.00", ia: "VND 13175000.00, USD 14475.00" }],
+              discrepancias: [
+                { campo: "fletes", reglas: "14475.00", ia: "VND 13175000.00, USD 14475.00" },
+              ],
             },
           },
         ],
@@ -139,7 +194,20 @@ describe("construirContextoConsultaIa", () => {
   it("recorta valores largos y colapsa saltos de línea", () => {
     const largo = `linea1\nlinea2 ${"x".repeat(1000)}`;
     const t = construirContextoConsultaIa(
-      datos({ novedades: [{ tipo: "Retraso", descripcion: largo, origen: "Externo", prioridad: "Alta", estado: "Abierta", responsable: null, fechaDeteccion: f("2026-12-01"), fechaResolucion: null }] }),
+      datos({
+        novedades: [
+          {
+            tipo: "Retraso",
+            descripcion: largo,
+            origen: "Externo",
+            prioridad: "Alta",
+            estado: "Abierta",
+            responsable: null,
+            fechaDeteccion: f("2026-12-01"),
+            fechaResolucion: null,
+          },
+        ],
+      }),
       ahora,
     );
     expect(t).toContain("linea1 linea2");

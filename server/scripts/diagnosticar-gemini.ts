@@ -17,7 +17,9 @@ import {
 (async () => {
   const config = leerConfigExtractorIa();
   const redactar = (t: string) => (config.apiKey ? t.split(config.apiKey).join("[CLAVE]") : t);
-  console.log(`Habilitado: ${config.habilitado} · modelo: ${config.modelo} · timeout: ${config.timeoutMs} ms`);
+  console.log(
+    `Habilitado: ${config.habilitado} · modelo: ${config.modelo} · timeout: ${config.timeoutMs} ms`,
+  );
   if (!config.apiKey) {
     console.error("No hay GEMINI_API_KEY en el entorno de este servidor.");
     process.exit(1);
@@ -26,7 +28,12 @@ import {
   // Opcional: ruta de un PDF real para reproducir exactamente el envío del extractor.
   const rutaPdf = process.argv[2];
   const parteDocumento = rutaPdf
-    ? { inlineData: { mimeType: "application/pdf", data: fs.readFileSync(rutaPdf).toString("base64") } }
+    ? {
+        inlineData: {
+          mimeType: "application/pdf",
+          data: fs.readFileSync(rutaPdf).toString("base64"),
+        },
+      }
     : {
         text: "Documento de prueba. Certificado de fletes. B/L: TEST1234567. Naviera: PRUEBA LINE. Extrae los datos según el esquema.",
       };
@@ -38,7 +45,10 @@ import {
       contents: [
         {
           role: "user",
-          parts: [parteDocumento, { text: "Extrae los datos del documento adjunto según el esquema." }],
+          parts: [
+            parteDocumento,
+            { text: "Extrae los datos del documento adjunto según el esquema." },
+          ],
         },
       ],
       config: {
@@ -56,12 +66,19 @@ import {
     try {
       json = JSON.parse(texto);
     } catch {
-      console.error("Fallo: la respuesta no es JSON válido (json_invalido). Inicio:", redactar(texto.slice(0, 300)));
+      console.error(
+        "Fallo: la respuesta no es JSON válido (json_invalido). Inicio:",
+        redactar(texto.slice(0, 300)),
+      );
       process.exit(2);
     }
     const v = ExtraccionIaSchema.safeParse(json);
     if (v.success) console.log("Validación Zod: OK");
-    else console.error("Fallo de validación Zod (esquema_invalido):", JSON.stringify(v.error.issues.slice(0, 5), null, 2));
+    else
+      console.error(
+        "Fallo de validación Zod (esquema_invalido):",
+        JSON.stringify(v.error.issues.slice(0, 5), null, 2),
+      );
   } catch (error) {
     const e = error as { name?: string; status?: number; message?: string };
     console.error(

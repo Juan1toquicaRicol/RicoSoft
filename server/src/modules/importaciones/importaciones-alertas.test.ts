@@ -39,7 +39,9 @@ const HOY = d("2026-12-09");
 
 describe("evaluarAlertasLote", () => {
   it("ETA vencida: exactamente 3 días alerta; 2 días no", () => {
-    expect(evaluarAlertasLote(lote({ fechaLlegadaEstimada: d("2026-12-06") }), HOY)[0]?.tipo).toBe("ETA_VENCIDA");
+    expect(evaluarAlertasLote(lote({ fechaLlegadaEstimada: d("2026-12-06") }), HOY)[0]?.tipo).toBe(
+      "ETA_VENCIDA",
+    );
     expect(evaluarAlertasLote(lote({ fechaLlegadaEstimada: d("2026-12-07") }), HOY)).toEqual([]);
   });
   it("ETA futura no alerta", () => {
@@ -52,7 +54,9 @@ describe("evaluarAlertasLote", () => {
     expect(retraso[0].titulo).toContain("retrasada");
     const adelanto = evaluarAlertasLote(lote({ ...base, etaTrackingActual: d("2026-12-17") }), HOY);
     expect(adelanto[0].titulo).toContain("adelantada");
-    expect(evaluarAlertasLote(lote({ ...base, etaTrackingActual: d("2026-12-22") }), HOY)).toEqual([]);
+    expect(evaluarAlertasLote(lote({ ...base, etaTrackingActual: d("2026-12-22") }), HOY)).toEqual(
+      [],
+    );
   });
   it("puede dar ambas alertas a la vez", () => {
     const r = evaluarAlertasLote(
@@ -110,7 +114,11 @@ describe("ejecutarCicloAlertasImportaciones", () => {
 
   it("modo simulacro: informa qué enviaría sin escribir ni enviar nada", async () => {
     const correo = new ProveedorCorreoSimulado();
-    const r = await ejecutarCicloAlertasImportaciones({ hoy: HOY, soloSimular: true, proveedorCorreo: correo });
+    const r = await ejecutarCicloAlertasImportaciones({
+      hoy: HOY,
+      soloSimular: true,
+      proveedorCorreo: correo,
+    });
     expect(r.alertas).toHaveLength(1);
     expect(r.alertas[0].nuevaParaUsuarios).toEqual(["u1", "u2"]);
     expect(correo.enviados).toEqual([]);
@@ -133,7 +141,10 @@ describe("ejecutarCicloAlertasImportaciones", () => {
 
   it("sin destinatarios configurados no hace nada", async () => {
     m.resolver.mockResolvedValue(new Set());
-    const r = await ejecutarCicloAlertasImportaciones({ hoy: HOY, proveedorCorreo: new ProveedorCorreoSimulado() });
+    const r = await ejecutarCicloAlertasImportaciones({
+      hoy: HOY,
+      proveedorCorreo: new ProveedorCorreoSimulado(),
+    });
     expect(r.alertas).toEqual([]);
     expect(m.crear).not.toHaveBeenCalled();
   });

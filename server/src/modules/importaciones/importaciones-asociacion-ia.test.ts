@@ -37,11 +37,13 @@ let dirOrdenes: string;
 let dirLotes: string;
 
 /** Documento de correo con lectura IA y reglas. Los campos se pueden cambiar en cada prueba. */
-function documento(opts: {
-  clasificacion?: string;
-  reglasBl?: string | null;
-  ia?: Record<string, unknown> | null;
-} = {}) {
+function documento(
+  opts: {
+    clasificacion?: string;
+    reglasBl?: string | null;
+    ia?: Record<string, unknown> | null;
+  } = {},
+) {
   const ruta = `${ORDEN}/factura.pdf`;
   fs.mkdirSync(path.join(dirOrdenes, ORDEN), { recursive: true });
   fs.writeFileSync(path.join(dirOrdenes, ruta), "%PDF-1.4 factura");
@@ -51,17 +53,19 @@ function documento(opts: {
     datos: opts.reglasBl === null ? {} : { BL: opts.reglasBl ?? "100GX21391" },
   };
   if (opts.ia !== null) {
-    datos.extraccion_ia =
-      opts.ia ??
-      {
-        estado: "ok",
-        modelo: "falso",
-        resultado: {
-          datos_extraidos: { bl: "100GX21391" },
-          evidencia_y_confianza: { confianza: 0.9, requiere_revision_humana: false, motivo_revision: null },
+    datos.extraccion_ia = opts.ia ?? {
+      estado: "ok",
+      modelo: "falso",
+      resultado: {
+        datos_extraidos: { bl: "100GX21391" },
+        evidencia_y_confianza: {
+          confianza: 0.9,
+          requiere_revision_humana: false,
+          motivo_revision: null,
         },
-        discrepancias: [],
-      };
+      },
+      discrepancias: [],
+    };
   }
   return {
     id: "doc-1",
@@ -76,7 +80,11 @@ function documento(opts: {
 const opcionesAuto = { modo: "automatico" as const, actorId: null, actorNombre: "Sistema" };
 const opcionesManual = { modo: "manual" as const, actorId: "u1", actorNombre: "Ana" };
 const run = (o = opcionesAuto) =>
-  asociarDocumentoAlEmbarque(TENANT, ORDEN, "doc-1", { ...o, directorioOrdenes: dirOrdenes, directorioLotes: dirLotes });
+  asociarDocumentoAlEmbarque(TENANT, ORDEN, "doc-1", {
+    ...o,
+    directorioOrdenes: dirOrdenes,
+    directorioLotes: dirLotes,
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -91,10 +99,19 @@ describe("asociarDocumentoAlEmbarque", () => {
   it("automático: asocia cuando el BL coincide con un solo embarque y todo concuerda", async () => {
     m.docFind.mockResolvedValue(documento());
     const r = await run();
-    expect(r).toEqual({ estado: "asociado", modo: "automatico", bl: "100GX21391", loteId: "lote-1" });
+    expect(r).toEqual({
+      estado: "asociado",
+      modo: "automatico",
+      bl: "100GX21391",
+      loteId: "lote-1",
+    });
     expect(m.transaction).toHaveBeenCalledTimes(1);
     const creado = m.loteDocCreate.mock.calls[0][0].data;
-    expect(creado).toMatchObject({ tenantId: TENANT, loteId: "lote-1", tipo: "Factura electrónica de venta" });
+    expect(creado).toMatchObject({
+      tenantId: TENANT,
+      loteId: "lote-1",
+      tipo: "Factura electrónica de venta",
+    });
     expect(m.auditoriaCreate.mock.calls[0][0].data.accion).toBe(ACCION_ASOCIACION_IA);
   });
 
@@ -194,7 +211,9 @@ describe("asociarDocumentoAlEmbarque", () => {
     const manualOtros = { ...opcionesManual, tipoElegido: "Otros" };
 
     it("manual: archiva con el tipo elegido un documento que las reglas no clasifican como de embarque", async () => {
-      m.docFind.mockResolvedValue(documento({ clasificacion: "Documento ilegible (OCR)", reglasBl: null }));
+      m.docFind.mockResolvedValue(
+        documento({ clasificacion: "Documento ilegible (OCR)", reglasBl: null }),
+      );
       const r = await run(manualOtros);
       expect(r).toMatchObject({ estado: "asociado", modo: "manual", loteId: "lote-1" });
       expect(m.loteDocCreate.mock.calls[0][0].data.tipo).toBe("Otros");
@@ -209,7 +228,12 @@ describe("asociarDocumentoAlEmbarque", () => {
     });
 
     it("sigue exigiendo que la IA haya leído el BL y que cuadre con un embarque", async () => {
-      m.docFind.mockResolvedValue(documento({ clasificacion: "Documento ilegible (OCR)", ia: { estado: "error", codigo: "api" } }));
+      m.docFind.mockResolvedValue(
+        documento({
+          clasificacion: "Documento ilegible (OCR)",
+          ia: { estado: "error", codigo: "api" },
+        }),
+      );
       expect((await run(manualOtros)).estado).toBe("sin_lectura_ia");
       m.docFind.mockResolvedValue(documento({ clasificacion: "Documento ilegible (OCR)" }));
       m.loteFindMany.mockResolvedValue([{ id: "lote-9", blAwb: "OTRO999999" }]);
@@ -218,13 +242,17 @@ describe("asociarDocumentoAlEmbarque", () => {
     });
 
     it("sigue rechazando si el BL de la IA contradice el de las reglas", async () => {
-      m.docFind.mockResolvedValue(documento({ clasificacion: "Declaración de importación", reglasBl: "MAEU123456" }));
+      m.docFind.mockResolvedValue(
+        documento({ clasificacion: "Declaración de importación", reglasBl: "MAEU123456" }),
+      );
       expect((await run(manualOtros)).estado).toBe("contradice");
     });
 
     it("automático: ignora el tipo elegido; un tipo no asociable sigue sin asociarse", async () => {
       m.docFind.mockResolvedValue(documento({ clasificacion: "Documento ilegible (OCR)" }));
-      expect((await run({ ...opcionesAuto, tipoElegido: "Otros" } as typeof opcionesAuto)).estado).toBe("no_asociable");
+      expect(
+        (await run({ ...opcionesAuto, tipoElegido: "Otros" } as typeof opcionesAuto)).estado,
+      ).toBe("no_asociable");
       expect(m.transaction).not.toHaveBeenCalled();
     });
 
@@ -247,7 +275,12 @@ describe("asociarDocumentoAlEmbarque", () => {
     m.docFind.mockResolvedValue(null);
     expect((await run()).estado).toBe("no_asociable");
     const where = m.docFind.mock.calls[0][0].where;
-    expect(where).toMatchObject({ id: "doc-1", tenantId: TENANT, ordenCompraId: ORDEN, origen: "correo" });
+    expect(where).toMatchObject({
+      id: "doc-1",
+      tenantId: TENANT,
+      ordenCompraId: ORDEN,
+      origen: "correo",
+    });
     expect(m.loteFindMany.mock.calls.length).toBe(0);
   });
 

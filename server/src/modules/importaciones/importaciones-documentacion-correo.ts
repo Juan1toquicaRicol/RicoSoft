@@ -1,10 +1,19 @@
-import { extraerReferenciasObservaciones, type ReferenciasObservaciones } from "./importaciones-observaciones";
+import {
+  extraerReferenciasObservaciones,
+  type ReferenciasObservaciones,
+} from "./importaciones-observaciones";
 import { prisma } from "../../config/prisma";
 import { fechaEnTexto } from "../../integrations/estado-importacion/html-filas";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
-import { crearExtractorIa, leerConfigExtractorIa } from "../../integrations/document-extraction/ia-config";
+import {
+  crearExtractorIa,
+  leerConfigExtractorIa,
+} from "../../integrations/document-extraction/ia-config";
 import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
-import { adjuntarDocumentosDeCorreo, type ResultadoAdjuntos } from "./importaciones-adjuntos-correo";
+import {
+  adjuntarDocumentosDeCorreo,
+  type ResultadoAdjuntos,
+} from "./importaciones-adjuntos-correo";
 import {
   distribuirDocumentosDeCorreo,
   type ResultadoDistribucion,
@@ -717,10 +726,11 @@ export function completarPropuestaConNotas(
     datos.blAwb !== null && refs.bls.some((b) => normalizarBl(b) === normalizarBl(datos.blAwb!));
   if (mismoBl && !datos.contenedor && refs.contenedores.length > 0) {
     datos.contenedor = refs.contenedores[0];
-    evidencias.contenedor = `${fuente}: contenedores ${[...refs.contenedores, ...refs.contenedoresInvalidos].join(", ")}`.slice(
-      0,
-      LARGO_MAX_EVIDENCIA,
-    );
+    evidencias.contenedor =
+      `${fuente}: contenedores ${[...refs.contenedores, ...refs.contenedoresInvalidos].join(", ")}`.slice(
+        0,
+        LARGO_MAX_EVIDENCIA,
+      );
   }
   return {
     ...propuesta,
@@ -920,7 +930,9 @@ export async function aplicarDocumentacionOrden(
         };
         // Lleva cada documento a su lugar (expediente, embarque, pagos) y alimenta fechas/hitos.
         try {
-          documentos.distribucion = await (opciones.distribuirDocumentos ?? distribuirDocumentosDeCorreo)({
+          documentos.distribucion = await (
+            opciones.distribuirDocumentos ?? distribuirDocumentosDeCorreo
+          )({
             tenantId,
             ordenId,
             actorId: usuarioId,
@@ -986,7 +998,12 @@ export interface ResultadoRevisionCorreos {
 }
 
 export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCorreos> {
-  const resultado: ResultadoRevisionCorreos = { ordenes: 0, conCambios: 0, omitidas: 0, errores: 0 };
+  const resultado: ResultadoRevisionCorreos = {
+    ordenes: 0,
+    conCambios: 0,
+    omitidas: 0,
+    errores: 0,
+  };
   // Extractor IA opcional: apagado por defecto (null => solo reglas, sin cambios de comportamiento).
   const configIa = leerConfigExtractorIa();
   const extractorIa = crearExtractorIa(configIa);
@@ -1020,11 +1037,7 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
           presupuesto: presupuestoIa,
         });
       }
-      if (
-        r.documentos.adjuntados.length > 0 ||
-        r.estadosActualizados ||
-        r.aplicados.length > 0
-      ) {
+      if (r.documentos.adjuntados.length > 0 || r.estadosActualizados || r.aplicados.length > 0) {
         resultado.conCambios += 1;
       }
     } catch (error) {

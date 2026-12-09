@@ -30,7 +30,9 @@ export interface ResultadoCicloImportacionesSiesa {
 
 async function revisarTenant(tenantId: string, ciaId: number) {
   // Primero vincula (solo sin ambigüedad) los embarques que aún no tienen documento IMP.
-  await autovincularLotesSiesa(tenantId, ciaId).catch((e) => console.error("[importaciones-siesa-sync] autovínculo:", e));
+  await autovincularLotesSiesa(tenantId, ciaId).catch((e) =>
+    console.error("[importaciones-siesa-sync] autovínculo:", e),
+  );
   const lotes = await prisma.loteImportacion.findMany({
     where: {
       tenantId,

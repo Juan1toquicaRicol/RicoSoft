@@ -64,7 +64,9 @@ describe("estadoTransitoPorHitos", () => {
   it("deriva el estado de tránsito de los hitos y no toca estados posteriores", () => {
     expect(estadoTransitoPorHitos("En tránsito", ["EMBARQUE_REAL"])).toBeNull();
     expect(estadoTransitoPorHitos("En tránsito", ["LLEGADA_PUERTO"])).toBe("En puerto");
-    expect(estadoTransitoPorHitos("En puerto", ["LLEGADA_PUERTO", "INSPECCION_ADUANERA"])).toBe("En inspección");
+    expect(estadoTransitoPorHitos("En puerto", ["LLEGADA_PUERTO", "INSPECCION_ADUANERA"])).toBe(
+      "En inspección",
+    );
     expect(estadoTransitoPorHitos("En inspección", ["LLEGADA_PUERTO"])).toBe("En puerto");
     expect(estadoTransitoPorHitos("En puerto", [])).toBe("En tránsito");
     expect(estadoTransitoPorHitos("Liberado pre-compra", ["LLEGADA_PUERTO"])).toBeNull();
