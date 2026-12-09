@@ -5,6 +5,7 @@ import {
   vincularOrdenCorreo,
 } from "./importaciones-bandeja-vinculo";
 import fs from "fs";
+import { UPLOADS_DIR_PAGOS_IMPORTACION } from "./importaciones-uploads";
 import path from "path";
 import { Response } from "express";
 import { Prisma } from "@prisma/client";
@@ -40,6 +41,7 @@ import {
   type HitosExistentes,
   type TipoHitoLote,
 } from "../../domain/importaciones/hitos-lote";
+import { sincronizarEstadoTransito } from "./importaciones-estado-transito";
 import { obtenerTrmOficial } from "../../integrations/trm/trm.service";
 import {
   buscarItemsSiesa,
@@ -479,6 +481,16 @@ const serializarContenedor = (c: ContenedorLote) => ({
   })(),
 });
 
+/** JSON de `datosExtraidos` (clasificación + datos leídos del PDF); null si no hay o está dañado. */
+const parsearDatosExtraidos = (json: string | null) => {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    return null;
+  }
+};
+
 const serializarDocumentoLote = (d: DocumentoLote) => ({
   id: d.id,
   tipo: d.tipo,
@@ -667,6 +679,10 @@ const serializarOrden = (o: OrdenParaSerializar) => ({
     tamano: d.tamano,
     subidoPorNombre: d.subidoPorNombre,
     createdAt: d.createdAt,
+    // Documentos adjuntados automáticamente desde un correo: origen y datos leídos.
+    origen: d.origen,
+    origenFecha: d.origenFecha,
+    datosExtraidos: parsearDatosExtraidos(d.datosExtraidos),
   })),
   // "Situación actual" en lenguaje de negocio — ver domain/importaciones/motor-seguimiento.ts.
   // Se calcula siempre en el servidor, nunca en frontend.
@@ -1410,58 +1426,6 @@ export const crearLoteImportacion = async (req: AuthenticatedRequest, res: Respo
   } catch (error) {
     console.error("Error al crear lote de importación:", error);
     return res.status(500).json({ message: "Error al registrar el lote de importación." });
-  }
-};
-
-/**
- * Solo mueve estados previos a la llegada física (En tránsito/En
- * puerto/En inspección). "Liberado pre-compra" y "Nacionalizado" tienen
- * endpoints dedicados porque cada uno crea el costeo correspondiente.
- */
-export const actualizarEstadoLote = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const { estado } = req.body;
-
-    if (!ESTADOS_TRANSITO_MANUAL.includes(estado)) {
-      return res.status(400).json({
-        message: `Estado inválido para cambio manual. Usa: ${ESTADOS_TRANSITO_MANUAL.join(", ")}. Los estados "Liberado pre-compra" y "Nacionalizado" se asignan desde sus propios endpoints.`,
-      });
-    }
-
-    const lote = await prisma.loteImportacion.findFirst({
-      where: { id: req.params.id, tenantId },
-      include: { ordenCompra: { select: { eliminado: true, estado: true } } },
-    });
-    if (!lote) return res.status(404).json({ message: "Lote de importación no encontrado." });
-    if (ordenNoOperable(lote.ordenCompra)) {
-      return res.status(400).json({ message: ORDEN_ANULADA_MSG("cambiar el estado del lote") });
-    }
-    if (!ESTADOS_TRANSITO_MANUAL.includes(lote.estado)) {
-      return res.status(400).json({
-        message: `El lote ya está en estado "${lote.estado}" y no puede volver a tránsito manual.`,
-      });
-    }
-
-    const [actualizado] = await prisma.$transaction([
-      prisma.loteImportacion.update({
-        where: { id: lote.id },
-        data: { estado },
-      }),
-      prisma.importacionHistorial.create({
-        data: {
-          ordenCompraId: lote.ordenCompraId,
-          actor: req.user!.nombre,
-          accion: "Cambio de estado de tránsito",
-          detalle: `${lote.estado} → ${estado}`,
-        },
-      }),
-    ]);
-
-    return res.json(serializarLote(actualizado));
-  } catch (error) {
-    console.error("Error al actualizar estado del lote:", error);
-    return res.status(500).json({ message: "Error al actualizar el estado del lote." });
   }
 };
 
@@ -2685,10 +2649,11 @@ export const obtenerDocumentoOrdenCompraIntl = async (req: AuthenticatedRequest,
       documento.id,
     );
 
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Type", documento.mime || "application/octet-stream");
     res.setHeader(
       "Content-Disposition",
-      `inline; filename="${encodeURIComponent(documento.nombreOriginal || "documento")}"`,
+      `${/^(application\/pdf|image\/)/.test(documento.mime ?? "") ? "inline" : "attachment"}; filename="${encodeURIComponent(documento.nombreOriginal || "documento")}"`,
     );
     return res.sendFile(rutaAbsoluta);
   } catch (error) {
@@ -2718,6 +2683,22 @@ export const eliminarDocumentoOrdenCompraIntl = async (
           detalle: documento.nombreOriginal,
         },
       }),
+      // Lápida: evita que la próxima consulta de correo lo vuelva a adjuntar.
+      ...(documento.origen === "correo" && documento.hashSha256
+        ? [
+            prisma.auditoria.create({
+              data: {
+                tenantId,
+                usuarioId: req.user!.id,
+                accion: "IMPORTACION_DOCUMENTO_CORREO_DESCARTADO",
+                entidadTipo: "OrdenCompraIntl",
+                entidadId: documento.ordenCompraId,
+                detalle: `Documento de correo eliminado: ${documento.nombreOriginal}.`,
+                datosAnteriores: JSON.stringify({ sha256: documento.hashSha256 }),
+              },
+            }),
+          ]
+        : []),
     ]);
 
     // Después de confirmar la transacción (ver eliminarDocumentoExpedienteAduanero).
@@ -2830,6 +2811,12 @@ export const registrarHitoLote = async (req: AuthenticatedRequest, res: Response
             etapa: ETAPA_HITO[tipo],
           },
         });
+        await sincronizarEstadoTransito(tx, {
+          tenantId,
+          loteId: lote.id,
+          ordenCompraId: lote.ordenCompraId,
+          blAwb: lote.blAwb,
+        });
       });
     } catch (error) {
       if (esErrorUnicoPrisma(error)) {
@@ -2889,6 +2876,12 @@ export const eliminarHitoLote = async (req: AuthenticatedRequest, res: Response)
           origen: "Manual",
           etapa: ETAPA_HITO[tipo],
         },
+      });
+      await sincronizarEstadoTransito(tx, {
+        tenantId,
+        loteId: lote.id,
+        ordenCompraId: lote.ordenCompraId,
+        blAwb: lote.blAwb,
       });
       return true;
     });
@@ -3049,395 +3042,34 @@ export const eliminarDocumentoLote = async (req: AuthenticatedRequest, res: Resp
   }
 };
 
-// --- Actividades esperadas ---
-
 /**
- * Actividad manual — complementa las sembradas por defecto (ver
- * crearOrdenCompraIntl/crearLoteImportacion) para casos que la plantilla no
- * cubre. loteId es opcional: una actividad puede ser de la orden completa.
+ * Sirve el comprobante de un pago de importación (adjuntado desde un correo).
+ * El pago se resuelve por tenant; la ruta sale de la BD, nunca del cliente.
  */
-export const crearActividadImportacion = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const orden = await prisma.ordenCompraIntl.findFirst({
-      where: { id: req.params.id, tenantId, eliminado: false },
-    });
-    if (!orden)
-      return res.status(404).json({ message: "Orden de compra internacional no encontrada." });
-
-    const {
-      nombre,
-      etapa,
-      responsableTipo,
-      responsableNombre,
-      fechaPlanificada,
-      fechaLimite,
-      loteId,
-      dependeDeId,
-    } = req.body;
-
-    if (!nombre || typeof nombre !== "string" || !nombre.trim()) {
-      return res.status(400).json({ message: "El nombre de la actividad es obligatorio." });
-    }
-    if (!ETAPAS_VALIDAS.includes(etapa)) {
-      return res
-        .status(400)
-        .json({ message: `Etapa inválida. Valores permitidos: ${ETAPAS_VALIDAS.join(", ")}.` });
-    }
-    if (!RESPONSABLE_TIPOS_VALIDOS.includes(responsableTipo)) {
-      return res.status(400).json({
-        message: `Tipo de responsable inválido. Valores permitidos: ${RESPONSABLE_TIPOS_VALIDOS.join(", ")}.`,
-      });
-    }
-    if (loteId) {
-      const lote = await prisma.loteImportacion.findFirst({
-        where: { id: loteId, tenantId, ordenCompraId: orden.id },
-      });
-      if (!lote)
-        return res.status(404).json({ message: "El lote indicado no existe en esta orden." });
-    }
-    if (dependeDeId) {
-      const dependencia = await prisma.importacionActividad.findFirst({
-        where: { id: dependeDeId, tenantId, ordenCompraId: orden.id },
-      });
-      if (!dependencia)
-        return res
-          .status(404)
-          .json({ message: "La actividad de la que depende no existe en esta orden." });
-    }
-
-    const actividad = await prisma.importacionActividad.create({
-      data: {
-        tenantId,
-        ordenCompraId: orden.id,
-        loteId: loteId ?? null,
-        nombre: nombre.trim(),
-        etapa,
-        responsableTipo,
-        responsableNombre: responsableNombre?.trim() || null,
-        fechaPlanificada: fechaPlanificada ? new Date(fechaPlanificada) : null,
-        fechaLimite: fechaLimite ? new Date(fechaLimite) : null,
-        dependeDeId: dependeDeId ?? null,
-      },
-    });
-
-    return res.status(201).json(serializarActividad(actividad));
-  } catch (error) {
-    console.error("Error al crear actividad de importación:", error);
-    return res.status(500).json({ message: "Error al registrar la actividad." });
-  }
-};
-
-/**
- * Marca una actividad como Completada (o cambia su estado) — al completar,
- * registra un EVENTO real en ImportacionHistorial (origen=Manual), que es
- * exactamente lo que pide el motor de seguimiento para dejar de considerarla
- * vencida/bloqueante en la próxima sincronización.
- */
-export const actualizarActividadImportacion = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const actividad = await prisma.importacionActividad.findFirst({
-      where: { id: req.params.id, tenantId },
-    });
-    if (!actividad) return res.status(404).json({ message: "Actividad no encontrada." });
-
-    const { estado, observacion, fechaReal } = req.body;
-    if (estado && !ESTADOS_ACTIVIDAD_VALIDOS.includes(estado)) {
-      return res.status(400).json({
-        message: `Estado inválido. Valores permitidos: ${ESTADOS_ACTIVIDAD_VALIDOS.join(", ")}.`,
-      });
-    }
-
-    const seCompleta = estado === "Completada" && actividad.estado !== "Completada";
-
-    const [actualizada] = await prisma.$transaction([
-      prisma.importacionActividad.update({
-        where: { id: actividad.id },
-        data: {
-          ...(estado ? { estado } : {}),
-          ...(observacion !== undefined ? { observacion: observacion || null } : {}),
-          ...(seCompleta ? { fechaReal: fechaReal ? new Date(fechaReal) : new Date() } : {}),
-        },
-      }),
-      ...(seCompleta
-        ? [
-            prisma.importacionHistorial.create({
-              data: {
-                ordenCompraId: actividad.ordenCompraId,
-                actor: req.user!.nombre,
-                accion: `Actividad completada: ${actividad.nombre}`,
-                detalle: observacion || null,
-                origen: "Manual",
-                etapa: actividad.etapa,
-              },
-            }),
-          ]
-        : []),
-    ]);
-
-    return res.json(serializarActividad(actualizada));
-  } catch (error) {
-    console.error("Error al actualizar actividad de importación:", error);
-    return res.status(500).json({ message: "Error al actualizar la actividad." });
-  }
-};
-
-// --- Novedades ---
-
-export const crearNovedadImportacion = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const orden = await prisma.ordenCompraIntl.findFirst({
-      where: { id: req.params.id, tenantId, eliminado: false },
-    });
-    if (!orden)
-      return res.status(404).json({ message: "Orden de compra internacional no encontrada." });
-
-    const {
-      tipo,
-      descripcion,
-      origen,
-      responsable,
-      prioridad,
-      impacto,
-      fechaLimite,
-      accionRequerida,
-    } = req.body;
-
-    const tiposNovedadValidos = await obtenerClavesActivasCatalogo(
-      tenantId,
-      "MOTIVO_NOVEDAD_IMPORTACION",
-    );
-    if (!tiposNovedadValidos.has(tipo)) {
-      return res.status(400).json({
-        message: `Tipo de novedad inválido. Valores permitidos: ${[...tiposNovedadValidos].join(", ")}.`,
-      });
-    }
-    if (!descripcion || typeof descripcion !== "string" || !descripcion.trim()) {
-      return res.status(400).json({ message: "La descripción de la novedad es obligatoria." });
-    }
-    const origenFinal =
-      origen && ORIGENES_NOVEDAD_VALIDOS.includes(origen) ? origen : "PorDeterminar";
-    const prioridadFinal =
-      prioridad && PRIORIDADES_NOVEDAD_VALIDAS.includes(prioridad) ? prioridad : "Media";
-
-    // Novedad + historial en una sola transacción: no puede quedar una
-    // novedad sin su rastro (ni un rastro sin novedad).
-    const [novedad] = await prisma.$transaction([
-      prisma.importacionNovedad.create({
-        data: {
-          tenantId,
-          ordenCompraId: orden.id,
-          tipo,
-          descripcion: descripcion.trim(),
-          origen: origenFinal,
-          responsable: responsable?.trim() || null,
-          prioridad: prioridadFinal,
-          impacto: impacto?.trim() || null,
-          fechaLimite: fechaLimite ? new Date(fechaLimite) : null,
-          accionRequerida: accionRequerida?.trim() || null,
-          automatica: false,
-          creadoPorId: req.user!.id,
-          creadoPorNombre: req.user!.nombre,
-        },
-      }),
-      prisma.importacionHistorial.create({
-        data: {
-          ordenCompraId: orden.id,
-          actor: req.user!.nombre,
-          accion: `Novedad registrada: ${tipo}`,
-          detalle: descripcion.trim(),
-          origen: "Manual",
-        },
-      }),
-    ]);
-
-    if (prioridadFinal === "Alta") {
-      await notificarEventoImportacion({
-        tenantId,
-        evento: EVENTO_NOVEDAD_ALTA,
-        categoria: "INCIDENCIA",
-        prioridadInbox: "ALTA",
-        entidadTipo: "ImportacionNovedad",
-        entidadId: novedad.id,
-        ordenCompraId: orden.id,
-        responsableId: orden.responsableId,
-        actorId: req.user!.id,
-        titulo: `Novedad crítica: ${orden.numeroOrden}`,
-        mensaje: descripcion.trim(),
-        permisoFallback: PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO,
-      });
-    }
-
-    return res.status(201).json(serializarNovedad(novedad));
-  } catch (error) {
-    console.error("Error al crear novedad de importación:", error);
-    return res.status(500).json({ message: "Error al registrar la novedad." });
-  }
-};
-
-export const resolverNovedadImportacion = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const novedad = await prisma.importacionNovedad.findFirst({
-      where: { id: req.params.id, tenantId },
-    });
-    if (!novedad) return res.status(404).json({ message: "Novedad no encontrada." });
-    if (novedad.estado === "Resuelta") {
-      return res.status(400).json({ message: "Esta novedad ya está resuelta." });
-    }
-    // Una novedad automática representa la condición observada: la resuelve el
-    // sistema cuando deja de cumplirse. Declararla "no aplicable" requerirá un
-    // flujo explícito aún no definido por Comercio Exterior.
-    if (novedad.automatica) {
-      return res.status(409).json({
-        message:
-          "Las novedades automáticas no se resuelven manualmente: el sistema las resuelve cuando la condición deja de cumplirse.",
-      });
-    }
-
-    const { comentario } = req.body;
-
-    // Resolución condicional: dos resoluciones simultáneas (o una persona y el
-    // sistema) no pisan ni duplican el historial.
-    const actualizada = await prisma.$transaction(async (tx) => {
-      const cambiadas = await tx.importacionNovedad.updateMany({
-        where: { id: novedad.id, tenantId, estado: { not: "Resuelta" } },
-        data: {
-          estado: "Resuelta",
-          fechaResolucion: new Date(),
-          responsableResolucionId: req.user!.id,
-          responsableResolucionNombre: req.user!.nombre,
-        },
-      });
-      if (cambiadas.count === 0) return null;
-      await tx.importacionHistorial.create({
-        data: {
-          ordenCompraId: novedad.ordenCompraId,
-          actor: req.user!.nombre,
-          accion: `Novedad resuelta: ${novedad.tipo}`,
-          detalle: comentario || null,
-          origen: "Manual",
-        },
-      });
-      return tx.importacionNovedad.findUniqueOrThrow({ where: { id: novedad.id } });
-    });
-    if (!actualizada) {
-      return res.status(400).json({ message: "Esta novedad ya está resuelta." });
-    }
-
-    return res.json(serializarNovedad(actualizada));
-  } catch (error) {
-    console.error("Error al resolver novedad de importación:", error);
-    return res.status(500).json({ message: "Error al resolver la novedad." });
-  }
-};
-
-// --- Pagos ---
-
-export const crearPagoImportacion = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenantId = req.user!.tenantId;
-    const orden = await prisma.ordenCompraIntl.findFirst({
-      where: { id: req.params.id, tenantId, eliminado: false },
-    });
-    if (!orden)
-      return res.status(404).json({ message: "Orden de compra internacional no encontrada." });
-
-    const { concepto, valor, moneda, fechaVencimiento, observaciones } = req.body;
-    const valorNum = numero(valor);
-    if (!concepto || typeof concepto !== "string" || !concepto.trim()) {
-      return res.status(400).json({ message: "El concepto del pago es obligatorio." });
-    }
-    if (!Number.isFinite(valorNum) || valorNum <= 0) {
-      return res
-        .status(400)
-        .json({ message: "El valor del pago debe ser un número mayor a cero." });
-    }
-
-    const monedaPago = typeof moneda === "string" && moneda.trim() ? moneda.trim() : "COP";
-
-    // Alta del pago e historial en una sola transacción: no puede quedar un
-    // pago sin su rastro (ni un rastro sin pago).
-    const [pago] = await prisma.$transaction([
-      prisma.importacionPago.create({
-        data: {
-          tenantId,
-          ordenCompraId: orden.id,
-          concepto: concepto.trim(),
-          valor: valorNum,
-          moneda: monedaPago,
-          fechaVencimiento: fechaVencimiento ? new Date(fechaVencimiento) : null,
-          responsableId: req.user!.id,
-          responsableNombre: req.user!.nombre,
-          observaciones: observaciones?.trim() || null,
-        },
-      }),
-      prisma.importacionHistorial.create({
-        data: {
-          ordenCompraId: orden.id,
-          actor: req.user!.nombre,
-          accion: `Obligación registrada: ${concepto}`,
-          detalle: `$${valorNum.toLocaleString("es-CO")} ${monedaPago}`,
-          etapa: "Pagos",
-        },
-      }),
-    ]);
-
-    return res.status(201).json(serializarPago(pago));
-  } catch (error) {
-    console.error("Error al crear pago de importación:", error);
-    return res.status(500).json({ message: "Error al registrar el pago." });
-  }
-};
-
-export const actualizarEstadoPagoImportacion = async (req: AuthenticatedRequest, res: Response) => {
+export const obtenerComprobantePagoImportacion = async (
+  req: AuthenticatedRequest,
+  res: Response,
+) => {
   try {
     const tenantId = req.user!.tenantId;
     const pago = await prisma.importacionPago.findFirst({ where: { id: req.params.id, tenantId } });
-    if (!pago) return res.status(404).json({ message: "Pago no encontrado." });
-
-    const { estado } = req.body;
-    if (!ESTADOS_PAGO_VALIDOS.includes(estado)) {
-      return res.status(400).json({
-        message: `Estado inválido. Valores permitidos: ${ESTADOS_PAGO_VALIDOS.join(", ")}.`,
-      });
+    if (!pago || !pago.comprobanteRuta) {
+      return res.status(404).json({ message: "Este pago no tiene un comprobante adjunto." });
     }
-    if (pago.estado === "Anulado") {
-      return res.status(400).json({ message: "Este pago ya está anulado." });
+    const rutaAbsoluta = path.join(UPLOADS_DIR_PAGOS_IMPORTACION, pago.comprobanteRuta);
+    if (!rutaAbsoluta.startsWith(UPLOADS_DIR_PAGOS_IMPORTACION) || !fs.existsSync(rutaAbsoluta)) {
+      return res.status(404).json({ message: "El archivo ya no está disponible en el servidor." });
     }
-    // Repetir el estado actual no cambia nada: evita re-sellar fechaPago (que
-    // debe conservar la fecha original del pago) y ruido en el historial.
-    if (pago.estado === estado) {
-      return res.json(serializarPago(pago));
-    }
-
-    const [actualizado] = await prisma.$transaction([
-      prisma.importacionPago.update({
-        where: { id: pago.id },
-        data: {
-          estado,
-          // Pagado sella la fecha; volver a Pendiente la limpia (un pago
-          // pendiente no puede conservar fecha de pago); Anulado la conserva.
-          fechaPago:
-            estado === "Pagado" ? new Date() : estado === "Pendiente" ? null : pago.fechaPago,
-        },
-      }),
-      prisma.importacionHistorial.create({
-        data: {
-          ordenCompraId: pago.ordenCompraId,
-          actor: req.user!.nombre,
-          accion: `Pago ${estado.toLowerCase()}: ${pago.concepto}`,
-          etapa: "Pagos",
-        },
-      }),
-    ]);
-
-    return res.json(serializarPago(actualizado));
+    await registrarDescargaDocumento(req, pago.ordenCompraId, `Comprobante de pago (${pago.concepto})`, pago.id);
+    res.setHeader("Content-Type", pago.comprobanteMime || "application/octet-stream");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${encodeURIComponent(pago.comprobanteNombre || "comprobante")}"`,
+    );
+    return res.sendFile(rutaAbsoluta);
   } catch (error) {
-    console.error("Error al actualizar pago de importación:", error);
-    return res.status(500).json({ message: "Error al actualizar el pago." });
+    console.error("Error al obtener comprobante de pago de importación:", error);
+    return res.status(500).json({ message: "Error al obtener el comprobante." });
   }
 };
 
