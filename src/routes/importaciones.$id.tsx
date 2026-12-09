@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Ship,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -83,7 +84,8 @@ import {
   TIPOS_DOCUMENTO_LOTE,
   TIPOS_DOCUMENTO_ORDEN_INTL,
 } from "@/hooks/use-importaciones";
-import { LecturaIa } from "@/components/importaciones/lectura-ia-panel";
+import { DocumentosCorreoPanel } from "@/components/importaciones/documentos-correo-panel";
+import { ConsultaIaImportacion } from "@/components/importaciones/consulta-ia-panel";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
@@ -359,6 +361,10 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
           <TabsTrigger value="auditoria" className="text-xs">
             Auditoría
           </TabsTrigger>
+          <TabsTrigger value="consulta-ia" className="text-xs">
+            <Sparkles className="mr-1 h-3 w-3" aria-hidden />
+            Consulta de IA
+          </TabsTrigger>
         </TabsList>
 
         {/* RESUMEN */}
@@ -503,6 +509,8 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   ordenId={orden.id}
                   documentos={orden.documentos}
                   canManage={puedeCrear}
+                  puedeAsociarEmbarque={puedeGestionarTransito}
+                  onAsociado={() => refresh({ silencioso: true })}
                   onSubir={subirDocumentoOrden}
                   onEliminar={eliminarDocumentoOrden}
                   onDescargar={descargarDocumentoOrden}
@@ -795,6 +803,15 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         <TabsContent value="auditoria" className="space-y-4">
           <AuditoriaImportacion orden={orden} />
         </TabsContent>
+
+        {/* CONSULTA DE IA — se mantiene montada para no perder la conversación al cambiar de pestaña. */}
+        <TabsContent
+          value="consulta-ia"
+          forceMount
+          className="space-y-4 data-[state=inactive]:hidden"
+        >
+          <ConsultaIaImportacion ordenId={orden.id} />
+        </TabsContent>
       </Tabs>
 
       {/* MODAL REGISTRAR LOTE */}
@@ -973,6 +990,9 @@ interface DocumentosInicialesPanelProps {
     datosExtraidos?: DatosExtraidosDocumento | null;
   }[];
   canManage: boolean;
+  /** Asociar a embarque exige IMPORTACIONES_GESTIONAR_TRANSITO (no el permiso de crear). */
+  puedeAsociarEmbarque: boolean;
+  onAsociado: () => void;
   onSubir: (ordenId: string, tipo: TipoDocumentoOrdenIntl, file: File) => Promise<void>;
   onEliminar: (ordenId: string, documentoId: string) => Promise<void>;
   onDescargar: (ordenId: string, documentoId: string) => Promise<Blob>;
@@ -982,6 +1002,8 @@ function DocumentosInicialesPanel({
   ordenId,
   documentos,
   canManage,
+  puedeAsociarEmbarque,
+  onAsociado,
   onSubir,
   onEliminar,
   onDescargar,
@@ -1024,128 +1046,86 @@ function DocumentosInicialesPanel({
 
   return (
     <div className="space-y-4">
-      {desdeCorreo.length > 0 && (
-        <div className="rounded-md border border-slate-200 p-2.5">
-          <p className="text-[10px] uppercase font-bold text-slate-500">
-            Adjuntados desde correo ({desdeCorreo.length})
-          </p>
-          <ul className="mt-1.5 space-y-2">
-            {desdeCorreo.map((d) => (
-              <li key={d.id} className="space-y-0.5">
-                <div className="flex items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    className="truncate text-left text-[11px] text-blue-700 hover:underline"
-                    onClick={() => handleVer(d.id)}
-                    title={d.nombreOriginal}
-                  >
-                    {d.nombreOriginal}
-                  </button>
-                  {canManage && (
-                    <button
-                      type="button"
-                      className="shrink-0 text-slate-400 hover:text-red-600"
-                      onClick={() => handleEliminar(d.id, d.nombreOriginal)}
-                      title="Eliminar"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <p className="text-[10px] text-slate-500">
-                  {d.datosExtraidos?.clasificacion ?? "Documento de correo"}
-                  {d.origenFecha &&
-                    ` · correo del ${new Date(d.origenFecha).toLocaleDateString("es-CO")}`}
-                  {d.datosExtraidos &&
-                    !d.datosExtraidos.legible &&
-                    d.mime === "application/pdf" && (
-                      <span className="text-amber-700"> · PDF sin texto legible (escaneado)</span>
-                    )}
-                </p>
-                {d.datosExtraidos?.destinos && d.datosExtraidos.destinos.length > 0 && (
-                  <p className="text-[10px] font-semibold text-emerald-700">
-                    Archivado en: {d.datosExtraidos.destinos.join(" · ")}
-                  </p>
-                )}
-                {d.datosExtraidos && Object.keys(d.datosExtraidos.datos).length > 0 && (
-                  <p className="text-[10px] text-slate-600">
-                    {Object.entries(d.datosExtraidos.datos)
-                      .map(([k, v]) => `${k}: ${v}`)
-                      .join(" · ")}
-                  </p>
-                )}
-                <LecturaIa extraccion={d.datosExtraidos?.extraccion_ia} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
-          const documentosDeEsteTipo = documentos.filter(
-            (d) => d.tipo === etiqueta && d.origen !== "correo",
-          );
-          return (
-            <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-              <input
-                ref={(el) => {
-                  fileInputRefs.current[tipo] = el;
-                }}
-                type="file"
-                accept="application/pdf,image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleSeleccion(tipo, file);
-                  e.target.value = "";
-                }}
-              />
-              {documentosDeEsteTipo.length === 0 ? (
-                <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
-              ) : (
-                <ul className="mt-1.5 space-y-1">
-                  {documentosDeEsteTipo.map((d) => (
-                    <li key={d.id} className="flex items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        className="truncate text-left text-[11px] text-blue-700 hover:underline"
-                        onClick={() => handleVer(d.id)}
-                        title={d.nombreOriginal}
-                      >
-                        {d.nombreOriginal}
-                      </button>
-                      {canManage && (
+      <DocumentosCorreoPanel
+        ordenId={ordenId}
+        documentos={desdeCorreo}
+        canManage={canManage}
+        puedeAsociarEmbarque={puedeAsociarEmbarque}
+        onAsociado={onAsociado}
+        onVer={handleVer}
+        onEliminar={handleEliminar}
+      />
+      <section className="space-y-3">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+          Subidos manualmente
+        </h4>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
+            const documentosDeEsteTipo = documentos.filter(
+              (d) => d.tipo === etiqueta && d.origen !== "correo",
+            );
+            return (
+              <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
+                <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
+                <input
+                  ref={(el) => {
+                    fileInputRefs.current[tipo] = el;
+                  }}
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleSeleccion(tipo, file);
+                    e.target.value = "";
+                  }}
+                />
+                {documentosDeEsteTipo.length === 0 ? (
+                  <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
+                ) : (
+                  <ul className="mt-1.5 space-y-1">
+                    {documentosDeEsteTipo.map((d) => (
+                      <li key={d.id} className="flex items-center justify-between gap-1.5">
                         <button
                           type="button"
-                          className="shrink-0 text-slate-400 hover:text-red-600"
-                          onClick={() => handleEliminar(d.id, d.nombreOriginal)}
-                          title="Eliminar"
+                          className="truncate text-left text-[11px] text-blue-700 hover:underline"
+                          onClick={() => handleVer(d.id)}
+                          title={d.nombreOriginal}
                         >
-                          <X className="h-3 w-3" />
+                          {d.nombreOriginal}
                         </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {canManage && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="mt-1.5 h-7 w-full text-[11px]"
-                  disabled={subiendoTipo === tipo}
-                  onClick={() => fileInputRefs.current[tipo]?.click()}
-                >
-                  <Upload className="h-3 w-3 mr-1" />
-                  {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
-                </Button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                        {canManage && (
+                          <button
+                            type="button"
+                            className="shrink-0 text-slate-400 hover:text-red-600"
+                            onClick={() => handleEliminar(d.id, d.nombreOriginal)}
+                            title="Eliminar"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {canManage && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="mt-1.5 h-7 w-full text-[11px]"
+                    disabled={subiendoTipo === tipo}
+                    onClick={() => fileInputRefs.current[tipo]?.click()}
+                  >
+                    <Upload className="h-3 w-3 mr-1" />
+                    {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

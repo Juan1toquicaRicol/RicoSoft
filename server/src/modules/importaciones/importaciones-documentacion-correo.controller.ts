@@ -10,6 +10,9 @@ import {
   obtenerOpcionesCorreoSeguimiento,
 } from "./importaciones-documentacion-correo";
 import { refrescarDatosOrden } from "./importaciones-refresco-orden";
+import { asociarDocumentoAlEmbarque } from "./importaciones-asociacion-ia";
+import { consultarConIa, mensajeErrorConsultaIa } from "./importaciones-consulta-ia";
+import { TIPOS_DOCUMENTO_LOTE } from "../../domain/importaciones/documentos-lote";
 
 export const correoSeguimientoSchema = z.object({
   correo: z.string().trim().email("El correo no es válido.").max(320).nullable(),
@@ -115,6 +118,42 @@ export const refrescarDatosOrdenCorreo = async (req: AuthenticatedRequest, res: 
   }
 };
 
+/**
+ * POST /importaciones/:id/documentos-correo/:docId/asociar-embarque — la persona confirma el
+ * embarque propuesto por la IA. El embarque lo decide el servidor por el BL leído; el cliente
+ * no elige lote. Requiere IMPORTACIONES_GESTIONAR_TRANSITO (en la ruta).
+ */
+export const asociarEmbarqueSchema = z.object({
+  /** Clave del tipo de documento de embarque (TIPOS_DOCUMENTO_LOTE). Opcional: sin ella, se usa la clasificación. */
+  tipo: z.enum(Object.keys(TIPOS_DOCUMENTO_LOTE) as [string, ...string[]]).optional(),
+});
+
+export const asociarDocumentoEmbarqueIa = async (req: AuthenticatedRequest, res: Response) => {
+  const { tenantId, id: usuarioId, nombre } = req.user!;
+  const cuerpo = asociarEmbarqueSchema.safeParse(req.body ?? {});
+  if (!cuerpo.success) {
+    return res.status(400).json({ message: `Tipo de documento inválido. Usa: ${Object.keys(TIPOS_DOCUMENTO_LOTE).join(", ")}.` });
+  }
+  const orden = await prisma.ordenCompraIntl.findFirst({
+    where: { id: req.params.id, tenantId, eliminado: false },
+    select: { id: true, estado: true },
+  });
+  if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
+  if (orden.estado === "Anulada") return res.status(409).json({ message: "La orden está anulada." });
+  try {
+    const resultado = await asociarDocumentoAlEmbarque(tenantId, orden.id, req.params.docId, {
+      modo: "manual",
+      actorId: usuarioId,
+      actorNombre: nombre,
+      tipoElegido: cuerpo.data.tipo ? TIPOS_DOCUMENTO_LOTE[cuerpo.data.tipo] : undefined,
+    });
+    return res.json(resultado);
+  } catch (error) {
+    console.error("Error al asociar el documento con el embarque:", error);
+    return res.status(500).json({ message: "No se pudo asociar el documento al embarque." });
+  }
+};
+
 /** GET /importaciones/:id/correo-seguimiento — correo elegido y opciones disponibles. */
 export const obtenerCorreoSeguimiento = async (req: AuthenticatedRequest, res: Response) => {
   const { tenantId } = req.user!;
@@ -135,5 +174,43 @@ export const guardarCorreoSeguimiento = async (req: AuthenticatedRequest, res: R
   } catch (error) {
     console.error("Error al guardar el correo de seguimiento de la orden:", error);
     return res.status(500).json({ message: "No se pudo guardar el correo de seguimiento." });
+  }
+};
+
+export const consultaIaSchema = z.object({
+  pregunta: z.string().trim().min(3, "Escribe una pregunta.").max(1000, "La pregunta es demasiado larga (máximo 1000 caracteres)."),
+  /** Turnos previos de la charla (solo texto del usuario y respuestas de la IA ya mostradas). */
+  historial: z
+    .array(z.object({ rol: z.enum(["usuario", "ia"]), texto: z.string().max(6000) }))
+    .max(12)
+    .default([]),
+});
+
+/**
+ * POST /importaciones/:id/consulta-ia — pregunta en lenguaje natural sobre lo ocurrido con la
+ * orden. Solo lectura. El contexto lo arma el servidor desde la orden del tenant autenticado; el
+ * cliente solo envía la pregunta y la charla previa. Requiere IMPORTACIONES_VER (en la ruta).
+ */
+export const consultarIaImportacion = async (req: AuthenticatedRequest, res: Response) => {
+  const { tenantId, id: usuarioId } = req.user!;
+  const cuerpo = consultaIaSchema.safeParse(req.body ?? {});
+  if (!cuerpo.success) {
+    return res.status(400).json({ message: cuerpo.error.errors[0]?.message ?? "Datos inválidos." });
+  }
+  try {
+    const r = await consultarConIa(tenantId, req.params.id, cuerpo.data, { actorId: usuarioId });
+    switch (r.estado) {
+      case "sin_orden":
+        return res.status(404).json({ message: "Orden no encontrada." });
+      case "apagada":
+        return res.status(503).json({ message: "La consulta con IA no está habilitada en este servidor." });
+      case "error":
+        return res.status(502).json({ message: mensajeErrorConsultaIa(r.codigo), codigo: r.codigo });
+      default:
+        return res.json({ respuesta: r.respuesta, modelo: r.modelo });
+    }
+  } catch (error) {
+    console.error("Error en la consulta con IA de la importación:", error instanceof Error ? error.name : "error");
+    return res.status(500).json({ message: "No se pudo procesar la consulta." });
   }
 };

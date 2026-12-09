@@ -26,8 +26,11 @@ import {
   obtenerContextoDocumentacionCorreo,
   obtenerCorreoSeguimiento,
   refrescarDatosOrdenCorreo,
+  asociarDocumentoEmbarqueIa,
+  consultarIaImportacion,
 } from "./importaciones-documentacion-correo.controller";
 import { Router } from "express";
+import { crearLimitadorPorUsuario } from "../../middleware/rate-limit-usuario";
 import { exigirParametrosGuid } from "../../lib/params-guid";
 import {
   authenticateJWT,
@@ -110,6 +113,9 @@ import {
   crearRequisitoProveedorSchema,
   actualizarRequisitoProveedorSchema,
 } from "./importaciones-requisitos-proveedor.schemas";
+
+// Cada consulta a la IA envía datos de la orden a un servicio externo y cuesta: tope por usuario.
+const limitarConsultasIa = crearLimitadorPorUsuario(10);
 
 const router = Router();
 
@@ -294,6 +300,17 @@ router.post(
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
   validarBody(documentacionCorreoSchema),
   aplicarDocumentacionCorreo,
+);
+router.post(
+  "/:id/documentos-correo/:docId/asociar-embarque",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  asociarDocumentoEmbarqueIa,
+);
+router.post(
+  "/:id/consulta-ia",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  limitarConsultasIa,
+  consultarIaImportacion,
 );
 router.post(
   "/:id/refrescar-datos",
