@@ -135,3 +135,33 @@ describe("comprobantes de pago", () => {
     expect(fechaIso("7 Dic 2026")).toBe("2026-12-07");
   });
 });
+
+// BL sintético: estructura de encabezado típica (no es un documento real).
+const BL_SINTETICO = `
+BILL OF LADING
+B/L No. 100GX21391
+Shipper: PROVEEDOR EJEMPLO CO., LTD
+Consignee: CLIENTE EJEMPLO S.A.S
+Port of Loading: HAIPHONG, VIETNAM
+Port of Discharge: BUENAVENTURA, COLOMBIA
+Container No. FYCU7123098
+`;
+
+describe("documento de transporte (BL / AWB)", () => {
+  it("clasifica un BL con título y número, y lee el número como BL", () => {
+    const a = analizarDocumentoImportacion(BL_SINTETICO);
+    expect(a.clasificacion).toBe("B/L o AWB");
+    expect(a.datos.BL).toBe("100GX21391");
+    expect(a.hallazgos.some((h) => h.campo === "bl" && h.valor === "100GX21391")).toBe(true);
+  });
+
+  it("no clasifica como BL un texto con el título pero sin número válido", () => {
+    const a = analizarDocumentoImportacion("BILL OF LADING\nEste documento no tiene número todavía.");
+    expect(a.clasificacion).not.toBe("B/L o AWB");
+  });
+
+  it("una factura comercial con BL dentro no se confunde con el BL", () => {
+    const factura = `COMMERCIAL INVOICE\nShipper: PROVEEDOR EJEMPLO\nB/L No. 100GX21391\nTotal FOB: 1,000.00 USD`;
+    expect(analizarDocumentoImportacion(factura).clasificacion).toBe("Factura comercial");
+  });
+});

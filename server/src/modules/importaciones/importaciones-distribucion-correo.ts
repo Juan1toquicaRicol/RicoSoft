@@ -211,7 +211,8 @@ export async function distribuirDocumentosDeCorreo(params: {
         }
         case "Certificado de fletes":
         case "Nota de cobro naviera":
-        case "Factura electrónica de venta": {
+        case "Factura electrónica de venta":
+        case "B/L o AWB": {
           if (!capacidades.transito) {
             sinDestino("Sin permiso para gestionar documentos del embarque.");
             break;

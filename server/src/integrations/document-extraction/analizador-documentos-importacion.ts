@@ -14,6 +14,7 @@ export type ClasificacionDocumento =
   | "Nota de cobro naviera"
   | "Comprobante de pago"
   | "Factura electrónica de venta"
+  | "B/L o AWB"
   | "Documento de correo"
   | "Documento ilegible (OCR)";
 
@@ -184,6 +185,31 @@ function analizarCertificadoFletes(t: string): AnalisisDocumento {
   return { clasificacion: "Certificado de fletes", datos, hallazgos, legible: true };
 }
 
+/** Título típico de un BL marítimo o guía aérea. Sin número de documento no se clasifica. */
+const TITULO_BL = /(BILL OF LADING|SEA WAYBILL|AIR WAYBILL|\bB\/L NO\b)/i;
+/** Número de BL/AWB: alfanumérico de 8 a 20 caracteres con letras y dígitos (ej. 100GX21391, MAEU123456). */
+const NUMERO_BL = /(?:B\/L|BILL OF LADING|WAYBILL|AWB)[^\n]{0,40}?\b([A-Z0-9]{8,20})\b/i;
+
+function numeroBlValido(texto: string): string | null {
+  const n = NUMERO_BL.exec(texto)?.[1]?.toUpperCase() ?? null;
+  return n && /[A-Z]/.test(n) && /\d/.test(n) ? n : null;
+}
+
+function esBillOfLading(t: string): boolean {
+  return TITULO_BL.test(t) && numeroBlValido(t) !== null;
+}
+
+/** BL del naviero o guía aérea: solo lee el número; el resto de datos no se inventa. */
+function analizarBillOfLading(t: string): AnalisisDocumento {
+  const bl = numeroBlValido(t)!;
+  return {
+    clasificacion: "B/L o AWB",
+    datos: { BL: bl },
+    hallazgos: [{ campo: "bl", valor: bl, evidencia: evid(t, bl) }],
+    legible: true,
+  };
+}
+
 function analizarNotaCobro(t: string): AnalisisDocumento {
   const datos: Record<string, string> = {};
   const poner = (k: string, v: string | null) => v && (datos[k] = v);
@@ -272,6 +298,7 @@ export function analizarDocumentoImportacion(textoCrudo: string): AnalisisDocume
   if (/certifica a solicitud/i.test(texto) && /flete/i.test(texto)) return analizarCertificadoFletes(texto);
   if (/NOTA DE COBRO/i.test(texto)) return analizarNotaCobro(texto);
   if (/Factura Electr[oó]nica de Venta/i.test(texto) && /CUFE/i.test(texto)) return analizarFacturaElectronica(texto);
+  if (esBillOfLading(texto)) return analizarBillOfLading(texto);
   if (/(Comprobante|Pago exitoso|N[uú]mero del registro|Valor del Pago)/i.test(texto) && /(Pago exitoso|Exitoso)/i.test(texto)) return analizarPago(texto);
   return { clasificacion: "Documento de correo", datos: {}, hallazgos: [], legible: true };
 }
