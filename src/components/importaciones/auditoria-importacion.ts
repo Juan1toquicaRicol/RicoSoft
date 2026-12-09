@@ -6,14 +6,7 @@ export type EventoHistorial = OrdenCompraIntl["historial"][number];
 export const ACCION_DOCUMENTO_DESCARGADO = "Documento descargado";
 
 export type CategoriaAuditoria =
-  | "Orden"
-  | "Documentos"
-  | "Embarque"
-  | "Tránsito"
-  | "Pagos"
-  | "Cierre"
-  | "Recepción"
-  | "Otros";
+  "Orden" | "Documentos" | "Embarque" | "Tránsito" | "Pagos" | "Cierre" | "Recepción" | "Otros";
 
 export type TonoAuditoria = "normal" | "ok" | "alerta" | "problema";
 
@@ -41,7 +34,8 @@ function tonoDe(accion: string): TonoAuditoria {
   if (/anulad|error|fall/i.test(accion)) return "problema";
   if (/resuelt/i.test(accion)) return "ok";
   if (/retras|novedad|diferenc|revisi[oó]n/i.test(accion)) return "alerta";
-  if (/liquidad|recibido|aprobad|levantad|vinculado|creada|creado|registrado/i.test(accion)) return "ok";
+  if (/liquidad|recibido|aprobad|levantad|vinculado|creada|creado|registrado/i.test(accion))
+    return "ok";
   return "normal";
 }
 

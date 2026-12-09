@@ -84,17 +84,26 @@ const iniciales = (nombre: string) =>
 function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
   const { evento: h } = e;
   const estilo = ESTILO_TONO[e.tono];
-  const Icono = h.accion === "Documento descargado" ? Download : (ICONO_TONO[e.tono] ?? ICONO_CATEGORIA[e.categoria]);
+  const Icono =
+    h.accion === "Documento descargado"
+      ? Download
+      : (ICONO_TONO[e.tono] ?? ICONO_CATEGORIA[e.categoria]);
   const quien = h.responsable ?? h.actor;
   const automatico = h.origen === "Sistema";
 
   return (
     <li className="relative flex gap-3 pb-5 last:pb-0">
       {!ultimo && (
-        <span className="absolute left-[15px] top-8 h-[calc(100%-1.5rem)] w-px bg-slate-200" aria-hidden="true" />
+        <span
+          className="absolute left-[15px] top-8 h-[calc(100%-1.5rem)] w-px bg-slate-200"
+          aria-hidden="true"
+        />
       )}
       <span
-        className={cn("z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full", estilo.anillo)}
+        className={cn(
+          "z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+          estilo.anillo,
+        )}
         title={e.categoria}
       >
         <Icono className={cn("h-4 w-4", estilo.icono)} aria-hidden="true" />
@@ -105,7 +114,9 @@ function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
             {e.categoria}
           </span>
-          <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">{hora(e.tiempo)}</span>
+          <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">
+            {hora(e.tiempo)}
+          </span>
         </div>
         {h.detalle && <p className="mt-1 break-words text-sm text-slate-600">{h.detalle}</p>}
         {h.evidencia && (
@@ -127,7 +138,11 @@ function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
               automatico ? "bg-violet-100 text-violet-800" : "bg-blue-100 text-blue-800",
             )}
           >
-            {automatico ? <Bot className="h-3 w-3" aria-hidden="true" /> : <User className="h-3 w-3" aria-hidden="true" />}
+            {automatico ? (
+              <Bot className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <User className="h-3 w-3" aria-hidden="true" />
+            )}
             {automatico ? "Automático" : "Manual"}
           </span>
           {h.origen === "Manual" && h.responsable && h.responsable !== h.actor && (
@@ -170,7 +185,11 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
         {tarjetas.map(([titulo, n, color]) => (
           <div key={titulo} className="rounded-lg border border-slate-200 bg-white p-3">
             <p className="text-xs font-semibold text-slate-500">{titulo}</p>
-            <p className={cn("text-2xl font-bold tabular-nums", n === 0 ? "text-slate-300" : color)}>{n}</p>
+            <p
+              className={cn("text-2xl font-bold tabular-nums", n === 0 ? "text-slate-300" : color)}
+            >
+              {n}
+            </p>
           </div>
         ))}
       </div>
@@ -239,7 +258,11 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
               </h3>
               <ol>
                 {g.eventos.map((e, i) => (
-                  <TarjetaEvento key={`${e.evento.fecha}-${i}`} e={e} ultimo={i === g.eventos.length - 1} />
+                  <TarjetaEvento
+                    key={`${e.evento.fecha}-${i}`}
+                    e={e}
+                    ultimo={i === g.eventos.length - 1}
+                  />
                 ))}
               </ol>
             </section>

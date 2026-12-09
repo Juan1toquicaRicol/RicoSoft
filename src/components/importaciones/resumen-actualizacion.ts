@@ -36,7 +36,9 @@ export function lineasActualizacion(a: ActualizacionesOrden | null | undefined):
       const t = a.tracking;
       lineas.push(
         `Tracking marítimo: ${plural(t.sincronizados, "embarque sincronizado", "embarques sincronizados")}` +
-          (t.cambiosEta > 0 ? `, ${plural(t.cambiosEta, "con nueva fecha de llegada", "con nueva fecha de llegada")}` : "") +
+          (t.cambiosEta > 0
+            ? `, ${plural(t.cambiosEta, "con nueva fecha de llegada", "con nueva fecha de llegada")}`
+            : "") +
           (t.errores > 0 ? `, ${plural(t.errores, "con error", "con error")}` : "") +
           ".",
       );

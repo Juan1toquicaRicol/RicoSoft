@@ -37,16 +37,33 @@ describe("clasificarEvento", () => {
 describe("construirVistaAuditoria", () => {
   const historial = [
     ev({ fecha: "2026-12-08T10:00:00.000Z", accion: "Orden creada" }),
-    ev({ fecha: "2026-12-09T10:00:00.000Z", accion: ACCION_DOCUMENTO_DESCARGADO, etapa: "Documentación" }),
-    ev({ fecha: "2026-12-09T12:00:00.000Z", accion: ACCION_DOCUMENTO_DESCARGADO, etapa: "Documentación" }),
-    ev({ fecha: "2026-12-09T13:00:00.000Z", accion: "Pago registrado", etapa: "Pagos", origen: "Sistema" }),
+    ev({
+      fecha: "2026-12-09T10:00:00.000Z",
+      accion: ACCION_DOCUMENTO_DESCARGADO,
+      etapa: "Documentación",
+    }),
+    ev({
+      fecha: "2026-12-09T12:00:00.000Z",
+      accion: ACCION_DOCUMENTO_DESCARGADO,
+      etapa: "Documentación",
+    }),
+    ev({
+      fecha: "2026-12-09T13:00:00.000Z",
+      accion: "Pago registrado",
+      etapa: "Pagos",
+      origen: "Sistema",
+    }),
   ];
 
   it("oculta las descargas por defecto y dice cuántas hay", () => {
     const v = construirVistaAuditoria(historial);
     expect(v.total).toBe(2);
     expect(v.descargasOcultas).toBe(2);
-    expect(v.grupos.flatMap((g) => g.eventos).some((e) => e.evento.accion === ACCION_DOCUMENTO_DESCARGADO)).toBe(false);
+    expect(
+      v.grupos
+        .flatMap((g) => g.eventos)
+        .some((e) => e.evento.accion === ACCION_DOCUMENTO_DESCARGADO),
+    ).toBe(false);
   });
 
   it("las muestra si se piden, sin ocultar ninguna", () => {

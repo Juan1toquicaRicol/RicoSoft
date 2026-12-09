@@ -37,7 +37,10 @@ describe("lineasActualizacion", () => {
         ia: { ...base.ia, estado: "sin_permiso" },
         tracking: { ...base.tracking, estado: "sin_permiso" },
       }),
-    ).toEqual(["IA: tu rol no puede leer documentos con IA.", "Tracking marítimo: tu rol no puede sincronizarlo."]);
+    ).toEqual([
+      "IA: tu rol no puede leer documentos con IA.",
+      "Tracking marítimo: tu rol no puede sincronizarlo.",
+    ]);
   });
 
   it("singular cuando es uno", () => {

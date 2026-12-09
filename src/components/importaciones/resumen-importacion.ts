@@ -178,7 +178,7 @@ export function puntosDeRevision(orden: OrdenCompraIntl): string[] {
       );
     }
     const revision = ia.resultado?.evidencia_y_confianza;
-    if (revision?.requiere_revision_humana && !(ia.discrepancias?.length)) {
+    if (revision?.requiere_revision_humana && !ia.discrepancias?.length) {
       puntos.push(
         `${d.nombreOriginal}: la IA pide revisión humana${revision.motivo_revision ? `: ${revision.motivo_revision}` : "."}`,
       );

@@ -25,9 +25,16 @@ describe("tipoSugeridoParaAsociar", () => {
 describe("mensajeAsociacionEmbarque", () => {
   it("asociado y ya asociado son éxito y muestran el BL", () => {
     expect(
-      mensajeAsociacionEmbarque({ estado: "asociado", modo: "manual", bl: "100GX21391", loteId: "l1" }),
+      mensajeAsociacionEmbarque({
+        estado: "asociado",
+        modo: "manual",
+        bl: "100GX21391",
+        loteId: "l1",
+      }),
     ).toEqual({ tono: "ok", mensaje: "Documento asociado al embarque con BL 100GX21391." });
-    expect(mensajeAsociacionEmbarque({ estado: "ya_estaba", bl: "X1", loteId: "l1" }).tono).toBe("ok");
+    expect(mensajeAsociacionEmbarque({ estado: "ya_estaba", bl: "X1", loteId: "l1" }).tono).toBe(
+      "ok",
+    );
   });
 
   it("sin embarque, ambiguo, contradicción y revisión pendiente son avisos", () => {
@@ -46,6 +53,8 @@ describe("mensajeAsociacionEmbarque", () => {
   });
 
   it("el mensaje de contradicción incluye el BL propuesto", () => {
-    expect(mensajeAsociacionEmbarque({ estado: "contradice", bl: "ABC123" }).mensaje).toContain("ABC123");
+    expect(mensajeAsociacionEmbarque({ estado: "contradice", bl: "ABC123" }).mensaje).toContain(
+      "ABC123",
+    );
   });
 });

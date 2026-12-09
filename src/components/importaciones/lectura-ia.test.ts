@@ -16,7 +16,11 @@ const ok = (over: Partial<ExtraccionIaDocumento> = {}): ExtraccionIaDocumento =>
       pendientes: [],
       costos: { ejecutado: "1000", por_cubrir: null, moneda: "USD" },
     },
-    evidencia_y_confianza: { confianza: 0.874, requiere_revision_humana: false, motivo_revision: null },
+    evidencia_y_confianza: {
+      confianza: 0.874,
+      requiere_revision_humana: false,
+      motivo_revision: null,
+    },
   },
   ...over,
 });
@@ -61,7 +65,8 @@ describe("lecturaIaVista", () => {
   });
 
   it("error: explica la causa según el código y cae en el genérico si es desconocido", () => {
-    const de = (codigo: string) => lecturaIaVista({ estado: "error", modelo: "m", intentos: 1, codigo })!.motivoError;
+    const de = (codigo: string) =>
+      lecturaIaVista({ estado: "error", modelo: "m", intentos: 1, codigo })!.motivoError;
     expect(de("cuota")).toContain("limitó");
     expect(de("sobrecarga")).toContain("saturado");
     expect(de("tiempo_agotado")).toContain("tardó");
