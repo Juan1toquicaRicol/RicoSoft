@@ -89,9 +89,9 @@ describe.skipIf(!RUN)(
      * expediente Levantado → visto bueno Aprobado → liquidación definitiva. */
     const nacionalizarLote = async (token: string, loteId: string) => {
       const transito = await request(app)
-        .patch(`/api/importaciones/lotes/${loteId}/estado`)
+        .put(`/api/importaciones/lotes/${loteId}/hitos/LLEGADA_PUERTO`)
         .set("Authorization", `Bearer ${token}`)
-        .send({ estado: "En puerto" });
+        .send({ fecha: "2026-12-06" });
       expect(transito.status).toBe(200);
 
       const expediente = await request(app)
@@ -206,9 +206,9 @@ describe.skipIf(!RUN)(
       it("rechaza liquidar sin expediente y sin expediente 'Levantado'", async () => {
         const { loteId } = await crearOrdenConLote(tokenAAdmin);
         const transito = await request(app)
-          .patch(`/api/importaciones/lotes/${loteId}/estado`)
+          .put(`/api/importaciones/lotes/${loteId}/hitos/LLEGADA_PUERTO`)
           .set("Authorization", `Bearer ${tokenAAdmin}`)
-          .send({ estado: "En puerto" });
+          .send({ fecha: "2026-12-06" });
         expect(transito.status).toBe(200);
 
         const sinExpediente = await request(app)
@@ -245,9 +245,9 @@ describe.skipIf(!RUN)(
       it("rechaza liquidar con expediente Levantado pero vistos buenos sin aprobar", async () => {
         const { loteId } = await crearOrdenConLote(tokenAAdmin);
         await request(app)
-          .patch(`/api/importaciones/lotes/${loteId}/estado`)
+          .put(`/api/importaciones/lotes/${loteId}/hitos/LLEGADA_PUERTO`)
           .set("Authorization", `Bearer ${tokenAAdmin}`)
-          .send({ estado: "En puerto" });
+          .send({ fecha: "2026-12-06" });
         await request(app)
           .put(`/api/importaciones/lotes/${loteId}/expediente`)
           .set("Authorization", `Bearer ${tokenAAdmin}`)
