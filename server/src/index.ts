@@ -8,6 +8,8 @@ import { iniciarSchedulerCrossChex } from "./jobs/crosschex-sync.job";
 import { iniciarSchedulerDespachosSync } from "./jobs/despachos-sync.job";
 import { iniciarSchedulerProformasAutomaticas } from "./jobs/proformas-automaticas.job";
 import { iniciarSchedulerImportacionesSiesa } from "./jobs/importaciones-siesa-sync.job";
+import { iniciarSchedulerAlertasImportaciones } from "./jobs/importaciones-alertas.job";
+import { iniciarSchedulerCorreosImportaciones } from "./jobs/importaciones-correos.job";
 import { iniciarSchedulerCobranzaSnapshot } from "./jobs/cobranza-snapshot.job";
 import { iniciarSchedulerRetencionNotificaciones } from "./jobs/notificaciones-retencion.job";
 import { iniciarSchedulerServiciosRenovacion } from "./jobs/servicios-renovacion.job";
@@ -157,6 +159,8 @@ Promise.all([
   iniciarSchedulerDespachosSync();
   iniciarSchedulerProformasAutomaticas();
   iniciarSchedulerImportacionesSiesa();
+  iniciarSchedulerAlertasImportaciones();
+  iniciarSchedulerCorreosImportaciones();
   iniciarSchedulerCobranzaSnapshot();
   iniciarSchedulerRetencionNotificaciones();
   const actualizarBandeja = () =>

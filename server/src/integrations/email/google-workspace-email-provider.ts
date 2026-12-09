@@ -194,6 +194,46 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
     };
   }
 
+  /**
+   * Búsqueda puntual en TODO el buzón (sin filtrar por etiqueta) con una
+   * consulta de Gmail. No usa cursor ni persiste nada: es una lectura bajo
+   * demanda, de solo lectura, con tope de resultados.
+   */
+  async buscarMensajes(
+    consulta: string,
+    maxResults: number,
+    signal?: AbortSignal,
+  ): Promise<EmailMessage[]> {
+    signal?.throwIfAborted();
+    const gmail = await this.obtenerCliente();
+    const tope = Math.min(Math.max(1, Math.floor(maxResults)), 50);
+    let ids: string[];
+    try {
+      const respuesta = await gmail.users.messages.list(
+        { userId: "me", q: consulta, maxResults: tope },
+        ...(signal ? [{ signal, retry: false }] : []),
+      );
+      ids = (respuesta.data.messages ?? []).flatMap((m) => (m.id ? [m.id] : []));
+    } catch (error) {
+      throw new EmailProviderError("Error al buscar mensajes en Gmail.", error);
+    }
+    const mensajes: EmailMessage[] = [];
+    for (const id of ids.slice(0, tope)) {
+      try {
+        signal?.throwIfAborted();
+        const respuesta = await gmail.users.messages.get(
+          { userId: "me", id, format: "full" },
+          ...(signal ? [{ signal, retry: false }] : []),
+        );
+        const mensaje = mapearMensajeGmail(respuesta.data);
+        if (mensaje) mensajes.push(mensaje);
+      } catch (error) {
+        throw new EmailProviderError(`Error al obtener el mensaje Gmail ${id}.`, error);
+      }
+    }
+    return mensajes;
+  }
+
   async getAttachmentContent(
     providerMessageId: string,
     providerAttachmentId: string,

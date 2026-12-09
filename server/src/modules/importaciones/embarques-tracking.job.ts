@@ -8,6 +8,7 @@ import { crearItemDeTrabajo } from "../../lib/inbox";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { leerConfigTrackingMaritimo } from "../../integrations/maritime-tracking/config";
 import { MockMaritimeTrackingProvider } from "../../integrations/maritime-tracking/mock-maritime-tracking-provider";
+import { VesselFinderMaritimeTrackingProvider } from "../../integrations/maritime-tracking/vesselfinder-maritime-tracking-provider";
 import type { MaritimeTrackingProvider } from "../../integrations/maritime-tracking/maritime-tracking-provider";
 import { aplicarNovedadAutomatica } from "./importaciones-novedades-automaticas";
 
@@ -29,7 +30,16 @@ const LIMITE_LOTES_POR_CORRIDA = 20;
 const ESTADOS_LOTE_EN_CAMINO = ["En tránsito", "En puerto", "En inspección"];
 const EVENTO_ALERTA_EMBARQUE = "IMPORTACION_EMBARQUE_ALERTA";
 
-let provider: MaritimeTrackingProvider = new MockMaritimeTrackingProvider();
+/** vesselfinder solo si hay proveedor configurado Y clave; en cualquier otro caso, el simulado (bloqueado salvo opt-in). */
+function crearProveedorConfigurado(): MaritimeTrackingProvider {
+  const clave = process.env.VESSELFINDER_API_KEY?.trim();
+  if (leerConfigTrackingMaritimo().proveedor === "vesselfinder" && clave) {
+    return new VesselFinderMaritimeTrackingProvider(clave);
+  }
+  return new MockMaritimeTrackingProvider();
+}
+
+let provider: MaritimeTrackingProvider = crearProveedorConfigurado();
 
 /** Solo para tests. */
 export function _establecerProviderParaTests(p: MaritimeTrackingProvider): void {
