@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { fetchAuth } from "@/lib/session";
+import { lineasActualizacion, type ActualizacionesOrden } from "./resumen-actualizacion";
 
 interface EventoFuente {
   fecha: string | null;
@@ -288,10 +289,24 @@ export function BotonConsultarEstado({
   const [documentacion, setDocumentacion] = useState<ResultadoDocumentacion | null>(null);
   const [respuesta, setRespuesta] = useState<RespuestaEstadoEtapasOrden | null>(null);
   const [trabajando, setTrabajando] = useState(false);
+  const [actualizaciones, setActualizaciones] = useState<ActualizacionesOrden | null>(null);
   const [candidatoElegido, setCandidatoElegido] = useState<number | null>(null);
 
   const consultarTracking = async () => {
     setFase("cargando");
+    // Refresco de la orden (IA + tracking marítimo): siempre, también con "Omitir y continuar".
+    // Si falla, la consulta en vivo continúa igual.
+    setActualizaciones(null);
+    try {
+      setActualizaciones(
+        (await fetchAuth(`/importaciones/${ordenId}/refrescar-datos`, {
+          method: "POST",
+        })) as ActualizacionesOrden,
+      );
+    } catch {
+      setActualizaciones(null);
+    }
+    onCambio?.();
     try {
       setRespuesta(
         (await fetchAuth(`/importaciones/${ordenId}/estado-etapas`)) as RespuestaEstadoEtapasOrden,
@@ -448,6 +463,16 @@ export function BotonConsultarEstado({
 
           {fase === "resultado" && (
             <div className="space-y-4 text-xs">
+              {actualizaciones && (
+                <div className="space-y-1 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+                  <p className="font-bold text-emerald-800">Se actualizó</p>
+                  <ul className="list-disc pl-4 text-emerald-900">
+                    {lineasActualizacion(actualizaciones).map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {documentacion && (
                 <div className="space-y-2 rounded-md border border-slate-200 p-3">
                   <p className="font-bold">

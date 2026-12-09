@@ -27,7 +27,7 @@ import { aplicarNovedadAutomatica } from "./importaciones-novedades-automaticas"
  */
 
 const LIMITE_LOTES_POR_CORRIDA = 20;
-const ESTADOS_LOTE_EN_CAMINO = ["En tránsito", "En puerto", "En inspección"];
+export const ESTADOS_LOTE_EN_CAMINO = ["En tránsito", "En puerto", "En inspección"];
 const EVENTO_ALERTA_EMBARQUE = "IMPORTACION_EMBARQUE_ALERTA";
 
 /** vesselfinder solo si hay proveedor configurado Y clave; en cualquier otro caso, el simulado (bloqueado salvo opt-in). */

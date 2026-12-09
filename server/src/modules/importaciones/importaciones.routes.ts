@@ -25,6 +25,7 @@ import {
   guardarCorreoSeguimiento,
   obtenerContextoDocumentacionCorreo,
   obtenerCorreoSeguimiento,
+  refrescarDatosOrdenCorreo,
 } from "./importaciones-documentacion-correo.controller";
 import { Router } from "express";
 import { exigirParametrosGuid } from "../../lib/params-guid";
@@ -293,6 +294,11 @@ router.post(
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
   validarBody(documentacionCorreoSchema),
   aplicarDocumentacionCorreo,
+);
+router.post(
+  "/:id/refrescar-datos",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_VER),
+  refrescarDatosOrdenCorreo,
 );
 router.get(
   "/:id/estado-etapas",

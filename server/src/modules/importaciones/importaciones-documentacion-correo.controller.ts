@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import { z } from "zod";
+import { prisma } from "../../config/prisma";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import type { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import {
@@ -8,6 +9,7 @@ import {
   obtenerContextoDocumentacion,
   obtenerOpcionesCorreoSeguimiento,
 } from "./importaciones-documentacion-correo";
+import { refrescarDatosOrden } from "./importaciones-refresco-orden";
 
 export const correoSeguimientoSchema = z.object({
   correo: z.string().trim().email("El correo no es válido.").max(320).nullable(),
@@ -83,6 +85,33 @@ export const aplicarDocumentacionCorreo = async (req: AuthenticatedRequest, res:
   } catch (error) {
     console.error("Error al buscar documentación en correos de la orden:", error);
     return res.status(500).json({ message: "No se pudo buscar la documentación de la orden." });
+  }
+};
+
+/**
+ * POST /importaciones/:id/refrescar-datos — completa lo que harían los jobs para ESTA orden:
+ * lectura con IA de los documentos pendientes y sincronización del tracking marítimo.
+ * Cada parte exige su propio permiso (IA: crear; tracking: gestionar tránsito) y, si falta,
+ * se informa como "sin_permiso" en vez de fallar.
+ */
+export const refrescarDatosOrdenCorreo = async (req: AuthenticatedRequest, res: Response) => {
+  const { tenantId, isSuperadmin, permisos } = req.user!;
+  const orden = await prisma.ordenCompraIntl.findFirst({
+    where: { id: req.params.id, tenantId, eliminado: false },
+    select: { id: true, estado: true },
+  });
+  if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
+  if (orden.estado === "Anulada") return res.status(409).json({ message: "La orden está anulada." });
+  try {
+    const actualizaciones = await refrescarDatosOrden(tenantId, orden.id, {
+      puedeIa: Boolean(isSuperadmin) || permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_CREAR),
+      puedeTracking:
+        Boolean(isSuperadmin) || permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+    });
+    return res.json(actualizaciones);
+  } catch (error) {
+    console.error("Error al refrescar los datos de la orden:", error);
+    return res.status(500).json({ message: "No se pudieron refrescar los datos de la orden." });
   }
 };
 
