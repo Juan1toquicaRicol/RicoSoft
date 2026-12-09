@@ -361,10 +361,10 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
 
         {/* RESUMEN */}
         <TabsContent value="resumen" className="space-y-4">
+          <ImportacionResumen orden={orden} />
           <ImportacionProgreso orden={orden} />
           <ResumenEjecutivoImportacion orden={orden} />
           <ImportacionAccionesPendientes orden={orden} />
-          <ImportacionResumen orden={orden} />
 
           {orden.proveedor && orden.proveedor.requisitos.length > 0 && (
             <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
