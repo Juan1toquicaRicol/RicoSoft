@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { GeminiExtractorIa, type ClienteGenerativo } from "./gemini-extractor-ia";
+import { GeminiConsultorIa, type ConsultorIa } from "./gemini-consulta-ia";
 import type { ExtractorIa } from "./extractor-ia-schema";
 
 /**
@@ -50,5 +51,22 @@ export function crearExtractorIa(
   return new GeminiExtractorIa(fabricarCliente(config.apiKey), {
     modelo: config.modelo,
     timeoutMs: config.timeoutMs,
+  });
+}
+
+/**
+ * Consultor de preguntas sobre una importación. Misma bandera y misma clave que el extractor
+ * (IMPORTACIONES_IA_EXTRACTOR_ENABLED + GEMINI_API_KEY): apagado => null. Espera el doble de
+ * tiempo que el extractor porque la respuesta es texto libre sobre un contexto largo.
+ */
+export function crearConsultorIa(
+  config: ConfigExtractorIa,
+  fabricarCliente: (apiKey: string) => ClienteGenerativo = (apiKey) =>
+    new GoogleGenAI({ apiKey }) as unknown as ClienteGenerativo,
+): ConsultorIa | null {
+  if (!config.habilitado) return null;
+  return new GeminiConsultorIa(fabricarCliente(config.apiKey), {
+    modelo: config.modelo,
+    timeoutMs: config.timeoutMs * 2,
   });
 }
