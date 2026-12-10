@@ -51,6 +51,9 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
       pagos: null,
       ubicacion_o_etapa: null,
       fecha_hito_real: null,
+      tipo_documento_transporte: null,
+      tipo_documento_soporte: null,
+      fecha_documento: null,
       fecha_comprometida: null,
       quien_tenia_el_turno: null,
       insumo_nuestro_a_tiempo: null,
@@ -250,6 +253,36 @@ describe.skipIf(!RUN)("Importaciones — enriquecimiento con IA (integración)",
       if (r.status === 200)
         expect(["sin_lectura_ia", "sin_embarque", "no_asociable"]).toContain(r.body.estado);
       expect(await leer(docAId)).toEqual(antes);
+    });
+  });
+
+  describe("GET /importaciones/:id/documentos-correo/:docId/correo", () => {
+    const ruta = (orden = ordenAId, doc = docAId) =>
+      `/api/importaciones/${orden}/documentos-correo/${doc}/correo`;
+
+    it("exige autenticación", async () => {
+      expect((await request(app).get(ruta())).status).toBe(401);
+    });
+
+    it("no permite abrir el correo de un documento de otro tenant (IDOR)", async () => {
+      const r = await request(app).get(ruta()).set("Authorization", `Bearer ${tokenB}`);
+      expect(r.status).toBe(404);
+      // Tampoco con la orden propia y el documento ajeno.
+      const r2 = await request(app)
+        .get(ruta(ordenBId, docAId))
+        .set("Authorization", `Bearer ${tokenB}`);
+      expect(r2.status).toBe(404);
+    });
+
+    it("un documento sin correo de origen registrado responde 404 y no audita nada", async () => {
+      const r = await request(app).get(ruta()).set("Authorization", `Bearer ${tokenA}`);
+      expect(r.status).toBe(404);
+      expect(r.body.message).toMatch(/correo de origen/);
+      expect(r.headers["cache-control"]).toBe("no-store");
+      const aud = await prisma.auditoria.count({
+        where: { tenantId: tenantAId, accion: "IMPORTACION_CORREO_CONSULTADO" },
+      });
+      expect(aud).toBe(0);
     });
   });
 

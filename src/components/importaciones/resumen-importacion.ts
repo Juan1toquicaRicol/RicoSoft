@@ -118,6 +118,31 @@ const millones = (n: number) => `$${fmt(n / 1_000_000, 1)} M`;
  * Diferencias entre lo leído de los documentos del correo y lo que dice la orden.
  * Son puntos "para revisar" (no errores confirmados). Solo usa datos ya registrados.
  */
+/**
+ * Embarques cuyo BL no es ninguno de los que Siesa anota en las observaciones de la orden
+ * (misma lectura que importaciones-observaciones.ts en el servidor).
+ */
+function blsQueNoCoincidenConSiesa(orden: OrdenCompraIntl): string[] {
+  const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const deSiesa = [
+    ...(orden.observaciones ?? "")
+      .toUpperCase()
+      .matchAll(/\bBL\s*[:#-]?\s*(?:MAEU\s*|[A-Z]{4}\s+(?=\d{6}))?([A-Z0-9]{6,25})\b/g),
+  ]
+    .map((m) => m[1])
+    .filter((v) => /\d/.test(v));
+  if (deSiesa.length === 0) return [];
+  return (orden.lotes ?? [])
+    .filter((l) => {
+      const bl = normalizar(l.blAwb);
+      return !deSiesa.some((s) => bl.endsWith(s) || s.endsWith(bl));
+    })
+    .map(
+      (l) =>
+        `El BL del embarque (${l.blAwb}) no coincide con el que registra Siesa (${deSiesa.join(", ")}). Verifica que el embarque y sus documentos sean de esta importación.`,
+    );
+}
+
 export function puntosDeRevision(orden: OrdenCompraIntl): string[] {
   const datos = (clasificacion: string): Record<string, string> =>
     orden.documentos.find((d) => d.datosExtraidos?.clasificacion === clasificacion)?.datosExtraidos
@@ -125,7 +150,7 @@ export function puntosDeRevision(orden: OrdenCompraIntl): string[] {
   const factura = datos("Factura comercial");
   const dim = datos("Declaración de importación");
   const fletes = datos("Certificado de fletes");
-  const puntos: string[] = [];
+  const puntos: string[] = blsQueNoCoincidenConSiesa(orden);
 
   if (
     /\bTT\b|against|contra/i.test(factura["Condición de pago"] ?? "") &&

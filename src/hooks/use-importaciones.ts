@@ -57,13 +57,20 @@ export const METODOS_PRORRATEO_GASTOS: {
   ayuda: string;
 }[] = [{ metodo: "FOB", etiqueta: "Valor comercial (FOB)", ayuda: "Comportamiento histórico." }];
 
-/** EMBARQUE_REAL | LLEGADA_PUERTO | INSPECCION_ADUANERA los registra una persona;
+/** EMBARQUE_REAL | LLEGADA_PUERTO | INSPECCION_ADUANERA | TRANSITO_HACIA_PLANTA los registra una persona
+ * (TRANSITO_HACIA_PLANTA también el sistema, al leer un comodato por correo con levante);
  * RECEPCION_PLANTA la deriva el sistema al recibir el lote; LEVANTE viene del
  * expediente aduanero. */
 export type TipoHitoLote =
-  "EMBARQUE_REAL" | "LLEGADA_PUERTO" | "INSPECCION_ADUANERA" | "LEVANTE" | "RECEPCION_PLANTA";
+  | "EMBARQUE_REAL"
+  | "LLEGADA_PUERTO"
+  | "INSPECCION_ADUANERA"
+  | "LEVANTE"
+  | "TRANSITO_HACIA_PLANTA"
+  | "RECEPCION_PLANTA";
 
-export type TipoHitoLoteManual = "EMBARQUE_REAL" | "LLEGADA_PUERTO" | "INSPECCION_ADUANERA";
+export type TipoHitoLoteManual =
+  "EMBARQUE_REAL" | "LLEGADA_PUERTO" | "INSPECCION_ADUANERA" | "TRANSITO_HACIA_PLANTA";
 
 export interface HitoLote {
   tipo: TipoHitoLote;
@@ -81,7 +88,11 @@ export type TipoDocumentoLote =
   | "certificado-analisis"
   | "certificado-fletes"
   | "nota-cobro"
+  | "factura-naviera"
   | "factura-electronica"
+  | "lista-empaque"
+  | "certificado-seguro"
+  | "certificacion-precios"
   | "otros";
 
 // Mismo catálogo EXACTO que TIPOS_DOCUMENTO_LOTE en
@@ -92,7 +103,11 @@ export const TIPOS_DOCUMENTO_LOTE: { tipo: TipoDocumentoLote; etiqueta: string }
   { tipo: "certificado-analisis", etiqueta: "Certificado de análisis (COA)" },
   { tipo: "certificado-fletes", etiqueta: "Certificado de fletes" },
   { tipo: "nota-cobro", etiqueta: "Nota de cobro naviera" },
+  { tipo: "factura-naviera", etiqueta: "Factura de naviera" },
   { tipo: "factura-electronica", etiqueta: "Factura electrónica de venta" },
+  { tipo: "lista-empaque", etiqueta: "Lista de empaque" },
+  { tipo: "certificado-seguro", etiqueta: "Certificado de seguro" },
+  { tipo: "certificacion-precios", etiqueta: "Certificación de precios" },
   { tipo: "otros", etiqueta: "Otros" },
 ];
 
@@ -976,8 +991,11 @@ export function useOrdenCompraIntl(id: string | undefined) {
   );
 
   const recibirPreCompraPlanta = useCallback(
-    async (loteId: string) => {
-      await fetchAuth(`/importaciones/lotes/${loteId}/recibir-pre-compra`, { method: "PATCH" });
+    async (loteId: string, fechaRecepcion?: string) => {
+      await fetchAuth(`/importaciones/lotes/${loteId}/recibir-pre-compra`, {
+        method: "PATCH",
+        ...(fechaRecepcion ? { body: JSON.stringify({ fechaRecepcion }) } : {}),
+      });
       await refresh();
     },
     [refresh],

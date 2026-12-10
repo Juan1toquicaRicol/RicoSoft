@@ -13,6 +13,7 @@ import {
 } from "../integraciones-siesa/siesa-importaciones.service";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
 import { compararCosteoLoteConSiesa } from "./importaciones-siesa-costeo.service";
+import { liberarVinculosSiesaDeAnuladas, ORDEN_VIGENTE } from "./importaciones-siesa-vinculo";
 import { compararLoteConSiesa, puntajeCandidato } from "./importaciones-siesa-conciliacion";
 
 /**
@@ -157,7 +158,7 @@ export const listarCandidatosSiesaLote = async (req: AuthenticatedRequest, res: 
     const [documentos, yaVinculados] = await Promise.all([
       listarDocumentosImportacionSiesa(ciaId, { desde }),
       prisma.loteImportacion.findMany({
-        where: { tenantId, siesaImportDoctoRowId: { not: null } },
+        where: { tenantId, siesaImportDoctoRowId: { not: null }, ordenCompra: ORDEN_VIGENTE },
         select: { siesaImportDoctoRowId: true },
       }),
     ]);
@@ -242,6 +243,7 @@ export const vincularLoteSiesa = async (req: AuthenticatedRequest, res: Response
       if (!(await bloquearOrdenVigente(tx, tenantId, lote.ordenCompraId))) {
         return { status: 409, message: "La orden ya no está vigente." };
       }
+      await liberarVinculosSiesaDeAnuladas(tx, tenantId, { documentoRowId }, usuarioId);
       // Reclamo condicional: solo si sigue sin vínculo o ya tiene este mismo documento.
       const cambio = await tx.loteImportacion.updateMany({
         where: {
@@ -347,7 +349,7 @@ export const listarDocumentosSiesa = async (req: AuthenticatedRequest, res: Resp
     const [documentos, vinculados] = await Promise.all([
       listarDocumentosImportacionSiesa(ciaId, { desde, limite: 500, incluirAnulados }),
       prisma.loteImportacion.findMany({
-        where: { tenantId, siesaImportDoctoRowId: { not: null } },
+        where: { tenantId, siesaImportDoctoRowId: { not: null }, ordenCompra: ORDEN_VIGENTE },
         select: {
           id: true,
           siesaImportDoctoRowId: true,
@@ -401,7 +403,7 @@ export const obtenerDocumentoSiesa = async (req: AuthenticatedRequest, res: Resp
     return res.status(409).json({ message: "El documento IMP está anulado en Siesa." });
   }
   const lote = await prisma.loteImportacion.findFirst({
-    where: { tenantId, siesaImportDoctoRowId: rowId },
+    where: { tenantId, siesaImportDoctoRowId: rowId, ordenCompra: ORDEN_VIGENTE },
     select: { ordenCompra: { select: { id: true, numeroOrden: true } } },
   });
 

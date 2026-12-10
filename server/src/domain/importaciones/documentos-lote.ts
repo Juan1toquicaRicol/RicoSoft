@@ -16,6 +16,10 @@ export const TIPOS_DOCUMENTO_LOTE: Record<string, string> = {
   // Soportes logísticos/aduaneros que llegan por correo (se adjuntan solos al embarque por su BL).
   "certificado-fletes": "Certificado de fletes",
   "nota-cobro": "Nota de cobro naviera",
+  "factura-naviera": "Factura de naviera",
   "factura-electronica": "Factura electrónica de venta",
+  "lista-empaque": "Lista de empaque",
+  "certificado-seguro": "Certificado de seguro",
+  "certificacion-precios": "Certificación de precios",
   otros: "Otros",
 };

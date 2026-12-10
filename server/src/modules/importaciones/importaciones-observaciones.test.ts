@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraerReferenciasObservaciones } from "./importaciones-observaciones";
+import { extraerReferenciasObservaciones, pedidosMencionados } from "./importaciones-observaciones";
 import { construirConsultaGmail, documentoConcuerda } from "./importaciones-documentacion-gmail";
 import { completarPropuestaConNotas, proponerEmbarque } from "./importaciones-documentacion-correo";
 
@@ -85,5 +85,62 @@ describe("completarPropuestaConNotas", () => {
   it("con varios BL en las notas no inventa uno", () => {
     const dos = extraerReferenciasObservaciones("BL AAAA1111111 / BL BBBB2222222");
     expect(completarPropuestaConNotas(proponerEmbarque([]), dos).datos.blAwb).toBeNull();
+  });
+});
+
+describe("el correo debe ser de ESTE pedido (caso real: dos pedidos del mismo proveedor)", () => {
+  const referencias = extraerReferenciasObservaciones(
+    "IMPTA 1632 FACT 561649 80190*3500\r\nIMPTA 1632 BL MAEU 200000046 CONT MRSU0000001-TGHU0000002",
+  );
+  const orden = {
+    codigo: "IMP-2026-020",
+    numeroOrden: "IMP-2026-020",
+    proveedorExtranjero: "TRICON DRY CHEMICALS LLC",
+    referencias,
+  };
+  const concuerda = (texto: string, lotes: { blAwb: string }[] = []) =>
+    documentoConcuerda(
+      [],
+      texto,
+      orden,
+      lotes.map((l) => ({ ...l, contenedor: null, booking: null })),
+      { aceptarProveedor: lotes.length === 0, codigosItems: ["HDB5502"] },
+    );
+
+  it("lee el BL aunque Siesa lo escriba con el código de la naviera", () => {
+    expect(referencias.bls).toEqual(["200000046"]);
+    expect(extraerReferenciasObservaciones("BL MAEU200000246").bls).toEqual(["200000246"]);
+    expect(extraerReferenciasObservaciones("BL MEDUAIY94190").bls).toEqual(["MEDUAIY94190"]);
+    expect(referencias.pedidos).toEqual(["1632"]);
+  });
+
+  it("reconoce 'IMP 1632' y lo incluye en la búsqueda", () => {
+    expect(concuerda("INICIO TRAMITE // IMP 1632 // RICOL - TRICON")).toBe(true);
+    expect(construirConsultaGmail({ ...orden, fechaOrden: new Date() }, [])).toContain(
+      '"IMP 1632"',
+    );
+  });
+
+  it("rechaza el correo de otro pedido, aun con el embarque mal registrado", () => {
+    const ajeno = "INICIO TRAMITE // IMP 1642 -2 // TRICON // BL 280785177 // HDB5502";
+    expect(concuerda(ajeno)).toBe(false);
+    expect(concuerda(ajeno, [{ blAwb: "280785177" }])).toBe(false);
+  });
+
+  it("busca solo por identificadores, no por proveedor ni producto", () => {
+    const q = construirConsultaGmail({ ...orden, fechaOrden: new Date() }, [])!;
+    expect(q).toContain('"561649"');
+    expect(q).not.toContain("TRICON");
+  });
+
+  it("mismo proveedor y producto no bastan", () => {
+    expect(concuerda("TRICON DRY CHEMICALS aviso de arribo HDB5502")).toBe(false);
+  });
+
+  it("no confunde los consecutivos de Siesa o RicoSoft con el número de pedido", () => {
+    expect(pedidosMencionados("IMP-422 de Siesa, IMP-2026-020, IMP 1632, IMPTA 1633")).toEqual([
+      "1632",
+      "1633",
+    ]);
   });
 });

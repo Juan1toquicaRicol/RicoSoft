@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { esTipoHitoManual, validarHito, type HitosExistentes } from "./hitos-lote";
+import {
+  esTipoHitoManual,
+  estadoTransitoPorHitos,
+  validarHito,
+  type HitosExistentes,
+} from "./hitos-lote";
 
 const AHORA = new Date("2026-10-26T12:00:00Z");
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -9,6 +14,7 @@ describe("esTipoHitoManual", () => {
     expect(esTipoHitoManual("EMBARQUE_REAL")).toBe(true);
     expect(esTipoHitoManual("LLEGADA_PUERTO")).toBe(true);
     expect(esTipoHitoManual("INSPECCION_ADUANERA")).toBe(true);
+    expect(esTipoHitoManual("TRANSITO_HACIA_PLANTA")).toBe(true);
     expect(esTipoHitoManual("RECEPCION_PLANTA")).toBe(false);
     expect(esTipoHitoManual("LEVANTE")).toBe(false);
     expect(esTipoHitoManual(undefined)).toBe(false);
@@ -59,7 +65,6 @@ describe("validarHito", () => {
   });
 });
 
-import { estadoTransitoPorHitos } from "./hitos-lote";
 describe("estadoTransitoPorHitos", () => {
   it("deriva el estado de tránsito de los hitos y no toca estados posteriores", () => {
     expect(estadoTransitoPorHitos("En tránsito", ["EMBARQUE_REAL"])).toBeNull();
@@ -71,5 +76,26 @@ describe("estadoTransitoPorHitos", () => {
     expect(estadoTransitoPorHitos("En puerto", [])).toBe("En tránsito");
     expect(estadoTransitoPorHitos("Liberado pre-compra", ["LLEGADA_PUERTO"])).toBeNull();
     expect(estadoTransitoPorHitos("Nacionalizado", [])).toBeNull();
+  });
+});
+
+describe("TRANSITO_HACIA_PLANTA (en tránsito hacia Ricol)", () => {
+  it("no puede ser anterior a la llegada a puerto", () => {
+    const ex: HitosExistentes = { LLEGADA_PUERTO: d("2026-10-06") };
+    expect(validarHito("TRANSITO_HACIA_PLANTA", d("2026-10-05"), ex, AHORA)).toMatch(
+      /no puede ser anterior/,
+    );
+    expect(validarHito("TRANSITO_HACIA_PLANTA", d("2026-10-07"), ex, AHORA)).toBeNull();
+  });
+  it("no puede ser posterior a la recepción en planta", () => {
+    const ex: HitosExistentes = { RECEPCION_PLANTA: d("2026-10-10") };
+    expect(validarHito("TRANSITO_HACIA_PLANTA", d("2026-10-12"), ex, AHORA)).toMatch(
+      /no puede ser posterior/,
+    );
+  });
+  it("no cambia el estado de tránsito del lote (es solo un hito)", () => {
+    expect(
+      estadoTransitoPorHitos("En puerto", ["LLEGADA_PUERTO", "TRANSITO_HACIA_PLANTA"]),
+    ).toBeNull();
   });
 });

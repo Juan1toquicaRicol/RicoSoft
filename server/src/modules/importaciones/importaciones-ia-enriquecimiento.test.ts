@@ -49,6 +49,9 @@ const extraccion = (over: Partial<ExtraccionIa["datos_extraidos"]> = {}): Extrac
     pagos: null,
     ubicacion_o_etapa: null,
     fecha_hito_real: null,
+    tipo_documento_transporte: null,
+    tipo_documento_soporte: null,
+    fecha_documento: null,
     fecha_comprometida: null,
     quien_tenia_el_turno: null,
     insumo_nuestro_a_tiempo: null,
@@ -238,5 +241,31 @@ describe("enriquecerDocumentosConIa", () => {
     const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor));
     expect(extractor.extraer).not.toHaveBeenCalled();
     expect(r.errores).toBe(1);
+  });
+});
+
+describe("errores pasajeros de la API (saturación / cuota)", () => {
+  const fallido = (codigo: string, intentos: number) =>
+    documento("t1", { datos: {}, extraccion_ia: { estado: "error", codigo, intentos } });
+
+  it("no agotan el documento al llegar al tope normal: se vuelve a intentar", async () => {
+    m.findMany.mockResolvedValue([fallido("sobrecarga", 3)]);
+    const extractor = extractorFalso(async () => extraccion());
+    const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor));
+    expect(r).toMatchObject({ procesados: 1, ok: 1 });
+  });
+
+  it("sí tienen un tope (10 veces el normal) para no reintentar para siempre", async () => {
+    m.findMany.mockResolvedValue([fallido("cuota", 30)]);
+    const extractor = extractorFalso(async () => extraccion());
+    const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor));
+    expect(r).toMatchObject({ procesados: 0, omitidos: 1 });
+  });
+
+  it("un error que no es pasajero conserva el tope normal", async () => {
+    m.findMany.mockResolvedValue([fallido("esquema_invalido", 3)]);
+    const extractor = extractorFalso(async () => extraccion());
+    const r = await enriquecerDocumentosConIa(TENANT, ORDEN, opciones(extractor));
+    expect(r).toMatchObject({ procesados: 0, omitidos: 1 });
   });
 });

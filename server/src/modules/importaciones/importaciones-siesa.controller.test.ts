@@ -4,6 +4,7 @@ const m = vi.hoisted(() => ({
   loteFindFirst: vi.fn(),
   loteFindMany: vi.fn(),
   loteUpdateMany: vi.fn(),
+  anuladasFind: vi.fn(),
   auditoriaCreate: vi.fn(),
   cia: vi.fn(),
   leerDoc: vi.fn(),
@@ -17,7 +18,11 @@ const m = vi.hoisted(() => ({
 
 vi.mock("../../config/prisma", () => {
   const tx = {
-    loteImportacion: { updateMany: m.loteUpdateMany, findFirst: m.loteFindFirst },
+    loteImportacion: {
+      updateMany: m.loteUpdateMany,
+      findFirst: m.loteFindFirst,
+      findMany: m.anuladasFind,
+    },
     auditoria: { create: m.auditoriaCreate },
   };
   return {
@@ -110,6 +115,7 @@ describe("integración de importaciones con Siesa (solo lectura)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     m.loteFindFirst.mockResolvedValue(LOTE);
     m.loteFindMany.mockResolvedValue([]);
+    m.anuladasFind.mockResolvedValue([]);
     m.loteUpdateMany.mockResolvedValue({ count: 1 });
     m.cia.mockResolvedValue(1);
     m.leerDoc.mockResolvedValue(DOC);
@@ -227,6 +233,31 @@ describe("integración de importaciones con Siesa (solo lectura)", () => {
     const res = crearRes();
     await vincularLoteSiesa(req({ documentoRowId: 496 }), res as never);
     expect(res.statusCode).toBe(409);
+  });
+
+  it("vincular un documento que quedó en una orden eliminada: lo libera, lo audita y vincula", async () => {
+    m.anuladasFind.mockResolvedValue([{ id: "viejo", siesaImportDoctoRowId: 496 }]);
+    const res = crearRes();
+    await vincularLoteSiesa(req({ documentoRowId: 496 }), res as never);
+    expect(res.statusCode).toBe(204);
+    expect(m.anuladasFind.mock.calls[0][0].where).toMatchObject({
+      tenantId: "t1",
+      siesaImportDoctoRowId: 496,
+      ordenCompra: { tenantId: "t1", OR: [{ eliminado: true }, { estado: "Anulada" }] },
+    });
+    expect(m.loteUpdateMany.mock.calls[0][0]).toEqual({
+      where: { id: "viejo", tenantId: "t1" },
+      data: { siesaImportDoctoRowId: null },
+    });
+    expect(m.auditoriaCreate.mock.calls.map((c) => c[0].data.accion)).toEqual([
+      "IMPORTACION_LOTE_DESVINCULADO_SIESA",
+      "IMPORTACION_LOTE_VINCULADO_SIESA",
+    ]);
+  });
+
+  it("las órdenes eliminadas no ocupan documentos de Siesa en las consultas", async () => {
+    await listarCandidatosSiesaLote(req(), crearRes() as never);
+    expect(m.loteFindMany.mock.calls[0][0].where.ordenCompra).toEqual({ eliminado: false });
   });
 
   it("desvincular audita y solo toca el lote del tenant", async () => {

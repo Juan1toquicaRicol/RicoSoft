@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Circle, Info } from "lucide-react";
+import { useState } from "react";
 import type {
   DatosExtraidosDocumento,
   LoteImportacion,
@@ -14,6 +15,8 @@ import {
   derivarAlertasEmbarque,
   derivarChecklistEmbarque,
   derivarSituacionEmbarque,
+  entregaDetectadaPorIa,
+  ultimoCorreoDelEmbarque,
   fechaHito,
   type NivelAlerta,
 } from "./seguimiento-derivado";
@@ -39,12 +42,21 @@ export function ResumenEmbarque({
   documentos = [],
   pagos = [],
   ahora = new Date(),
+  puedeRecibir = false,
+  onConfirmarRecepcion,
 }: {
   lote: LoteImportacion;
   /** Documentos adjuntados a la orden desde correo (con los datos leídos). */
-  documentos?: Array<{ nombreOriginal: string; datosExtraidos?: DatosExtraidosDocumento | null }>;
+  documentos?: Array<{
+    nombreOriginal: string;
+    origenFecha?: string | null;
+    datosExtraidos?: DatosExtraidosDocumento | null;
+  }>;
   pagos?: PagoImportacion[];
   ahora?: Date;
+  /** Confirmar la recepción exige importaciones.recibir. */
+  puedeRecibir?: boolean;
+  onConfirmarRecepcion?: (loteId: string, fecha: string) => Promise<void>;
 }) {
   const docsLote = documentosDelEmbarque(lote, documentos);
   const costos = costosLeidosEmbarque(docsLote);
@@ -53,6 +65,9 @@ export function ResumenEmbarque({
   const alertas = derivarAlertasEmbarque(lote, ahora);
   const checklist = derivarChecklistEmbarque(lote);
   const situacion = derivarSituacionEmbarque(lote, ahora);
+  const ultimoCorreo = ultimoCorreoDelEmbarque(docsLote);
+  const entrega = entregaDetectadaPorIa(lote, documentos);
+  const [confirmando, setConfirmando] = useState(false);
   const embarqueReal = fechaHito(lote, "EMBARQUE_REAL");
   const llegadaReal = fechaHito(lote, "LLEGADA_PUERTO");
 
@@ -81,6 +96,57 @@ export function ResumenEmbarque({
           {situacion.respaldo && (
             <p className="mt-2 text-xs text-slate-400">
               Según hito del {fecha(situacion.respaldo.fecha)} · {situacion.respaldo.origen}
+            </p>
+          )}
+          {situacion.respaldo?.fuente && (
+            <p className="text-xs text-slate-500">Fuente: {situacion.respaldo.fuente}</p>
+          )}
+          {entrega && (
+            <div
+              className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+              data-testid="entrega-detectada"
+            >
+              <p className="font-semibold">
+                Entrega en planta detectada el {fecha(entrega.fecha)} en «{entrega.documento}»
+              </p>
+              <p className="mt-0.5">
+                Leída por IA (confianza {entrega.confianza}). Aún NO es una recepción: falta
+                confirmarla.
+              </p>
+              {puedeRecibir && onConfirmarRecepcion ? (
+                <button
+                  type="button"
+                  disabled={confirmando}
+                  className="mt-2 rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        `Confirmar la recepción en planta con fecha ${entrega.fecha}? Se generará el costeo provisional del embarque.`,
+                      )
+                    ) {
+                      return;
+                    }
+                    setConfirmando(true);
+                    try {
+                      await onConfirmarRecepcion(lote.id, entrega.fecha);
+                    } finally {
+                      setConfirmando(false);
+                    }
+                  }}
+                >
+                  Confirmar recepción
+                </button>
+              ) : (
+                <p className="mt-1 italic">
+                  La confirma una persona con permiso de recepción en planta.
+                </p>
+              )}
+            </div>
+          )}
+          {ultimoCorreo && (
+            <p className="text-xs text-slate-500">
+              Último correo con documentos del embarque: {fecha(ultimoCorreo.fecha)} ·{" "}
+              {ultimoCorreo.clasificacion}
             </p>
           )}
         </Seccion>

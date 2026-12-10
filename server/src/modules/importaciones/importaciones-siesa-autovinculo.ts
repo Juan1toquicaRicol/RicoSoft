@@ -3,6 +3,7 @@ import {
   listarDocumentosImportacionSiesa,
   type DocumentoImportacionSiesa,
 } from "../integraciones-siesa/siesa-importaciones.service";
+import { liberarVinculosSiesaDeAnuladas, ORDEN_VIGENTE } from "./importaciones-siesa-vinculo";
 
 /**
  * Vínculo automático embarque ↔ documento IMP de Siesa (solo lectura de Siesa; el
@@ -61,7 +62,7 @@ export async function autovincularLotesSiesa(tenantId: string, ciaId: number): P
   const ocupados = new Set(
     (
       await prisma.loteImportacion.findMany({
-        where: { tenantId, siesaImportDoctoRowId: { not: null } },
+        where: { tenantId, siesaImportDoctoRowId: { not: null }, ordenCompra: ORDEN_VIGENTE },
         select: { siesaImportDoctoRowId: true },
       })
     ).map((l) => l.siesaImportDoctoRowId),
@@ -86,6 +87,7 @@ export async function autovincularLotesSiesa(tenantId: string, ciaId: number): P
     if (!elegido) continue;
     try {
       await prisma.$transaction(async (tx) => {
+        await liberarVinculosSiesaDeAnuladas(tx, tenantId, { documentoRowId: elegido.rowId }, null);
         const r = await tx.loteImportacion.updateMany({
           where: { id: lote.id, tenantId, siesaImportDoctoRowId: null },
           data: { siesaImportDoctoRowId: elegido.rowId },

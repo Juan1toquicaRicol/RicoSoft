@@ -1,15 +1,18 @@
-import { ChevronDown, FileText, X } from "lucide-react";
+import { ChevronDown, FileText, Mail, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { AsociarEmbarqueIa } from "./asociar-embarque-ia-control";
 import {
   agruparDocumentosCorreo,
   resumenDocumentosCorreo,
+  soporteSugeridoPorIa,
   type DocumentoCorreoEntrada,
   type VistaDocumentoCorreo,
 } from "./documentos-correo";
 import { CLASES_TONO, lecturaIaVista } from "./lectura-ia";
 import { LecturaIa } from "./lectura-ia-panel";
+import { CorreoDocumentoDialog } from "./correo-documento-dialog";
+import { ConfirmarSoporteIa } from "./confirmar-soporte-ia";
 
 interface Props {
   ordenId: string;
@@ -17,6 +20,8 @@ interface Props {
   canManage: boolean;
   /** Asociar a embarque exige IMPORTACIONES_GESTIONAR_TRANSITO. */
   puedeAsociarEmbarque: boolean;
+  /** Abrir el correo completo exige IMPORTACIONES_CORREOS_VER. */
+  puedeVerCorreos?: boolean;
   onAsociado: () => void;
   onVer: (documentoId: string) => void;
   onEliminar: (documentoId: string, nombre: string) => void;
@@ -49,12 +54,15 @@ function FilaDocumento({
   ordenId,
   canManage,
   puedeAsociarEmbarque,
+  puedeVerCorreos = false,
   onAsociado,
   onVer,
   onEliminar,
 }: { v: VistaDocumentoCorreo } & Omit<Props, "documentos">) {
   const [abierto, setAbierto] = useState(false);
+  const [correoAbierto, setCorreoAbierto] = useState(false);
   const ia = lecturaIaVista(v.extraccionIa);
+  const sugerido = puedeAsociarEmbarque ? soporteSugeridoPorIa(v) : null;
   const fecha = new Date(v.fecha).toLocaleDateString("es-CO");
 
   return (
@@ -71,7 +79,7 @@ function FilaDocumento({
             {v.nombre}
           </button>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {v.clasificacion} · correo del {fecha}
+            {v.etiqueta} · correo del {fecha}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -91,6 +99,17 @@ function FilaDocumento({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {puedeVerCorreos && (
+            <button
+              type="button"
+              className="rounded p-1 text-slate-500 hover:bg-slate-100"
+              aria-label="Ver correo"
+              title="Ver correo de origen"
+              onClick={() => setCorreoAbierto(true)}
+            >
+              <Mail className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             className="rounded p-1 text-slate-500 hover:bg-slate-100"
@@ -114,6 +133,15 @@ function FilaDocumento({
           )}
         </div>
       </div>
+
+      {sugerido && (
+        <ConfirmarSoporteIa
+          ordenId={ordenId}
+          documentoId={v.id}
+          tipoSugerido={sugerido}
+          onArchivado={onAsociado}
+        />
+      )}
 
       {abierto && (
         <div className="ml-7 mt-2.5 grid gap-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs md:grid-cols-3">
@@ -165,6 +193,15 @@ function FilaDocumento({
             )}
           </Seccion>
         </div>
+      )}
+      {puedeVerCorreos && (
+        <CorreoDocumentoDialog
+          ordenId={ordenId}
+          documentoId={v.id}
+          nombreDocumento={v.nombre}
+          abierto={correoAbierto}
+          onCerrar={() => setCorreoAbierto(false)}
+        />
       )}
     </li>
   );

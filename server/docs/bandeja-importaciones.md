@@ -37,13 +37,13 @@ navegador ni dependencia de una sesión personal de Gmail — ver
 
 ## 4. Variables de entorno
 
-| Variable | Default | Propósito |
-|---|---|---|
-| `IMPORTACIONES_EMAIL_SYNC_ENABLED` | `false` (cualquier valor distinto de `"true"`) | Activa el job de ingesta. **Debe quedar apagado en desarrollo/tests.** |
-| `IMPORTACIONES_EMAIL_SERVICE_ACCOUNT_JSON` | — | JSON completo de la cuenta de servicio, como string. Secreto — nunca en el repo. |
-| `IMPORTACIONES_PROCESSING_ENABLED` | `false` | Activa el job de procesamiento (clasificación/extracción/matching). **Debe quedar apagado en desarrollo/tests.** |
-| `IMPORTACIONES_EMAIL_SYNC_CRON` | `*/5 * * * *` | Frecuencia del job de ingesta. |
-| `IMPORTACIONES_PROCESSING_CRON` | `*/5 * * * *` | Frecuencia del job de procesamiento. |
+| Variable                                   | Default                                        | Propósito                                                                                                        |
+| ------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `IMPORTACIONES_EMAIL_SYNC_ENABLED`         | `false` (cualquier valor distinto de `"true"`) | Activa el job de ingesta. **Debe quedar apagado en desarrollo/tests.**                                           |
+| `IMPORTACIONES_EMAIL_SERVICE_ACCOUNT_JSON` | —                                              | JSON completo de la cuenta de servicio, como string. Secreto — nunca en el repo.                                 |
+| `IMPORTACIONES_PROCESSING_ENABLED`         | `false`                                        | Activa el job de procesamiento (clasificación/extracción/matching). **Debe quedar apagado en desarrollo/tests.** |
+| `IMPORTACIONES_EMAIL_SYNC_CRON`            | `*/5 * * * *`                                  | Frecuencia del job de ingesta.                                                                                   |
+| `IMPORTACIONES_PROCESSING_CRON`            | `*/5 * * * *`                                  | Frecuencia del job de procesamiento.                                                                             |
 
 ## 5. Empresa, origen y procesamiento
 
@@ -118,6 +118,15 @@ La clasificación base sigue siendo determinística (reglas regex). Existe un
 - Antes de activar en producción: confirmar el plan de la API de Google y sus
   condiciones de uso de datos, y validar en un entorno de prueba que el modelo
   y el JSON Schema se aceptan. La clave nunca se expone al frontend.
+
+### Evaluación de la lectura de IA (evals)
+
+La IA puede originar dos acciones: el hito "En tránsito hacia Ricol" (comodato) y el aviso "Entrega detectada" (prueba de entrega; la recepción la confirma una persona). Para medirla:
+
+- `npx tsx scripts/evaluar-extractor-ia.ts [--repeticiones 3]`: corre 8 casos SINTÉTICOS (datos inventados, sin documentos reales) contra Gemini: entrega correcta, sin fecha, en otro destino, solo programada, comodato, factura, certificado de fletes y un intento de inyección de instrucciones. Imprime el veredicto por caso y un barrido de umbrales de confianza. La métrica clave son los **errores con efecto** (falso aceptado + dato erróneo), no la exactitud general. Cada llamada cuesta tokens: ejecutarlo al cambiar el prompt, el esquema o el modelo.
+- `--orden <id> --confirmo-envio-a-google [--esperados f.json]`: el mismo informe con los PDF de correo de una orden real (se envían a Google). Todo documento se espera negativo salvo los que `--esperados` indique por nombre.
+- `npx tsx scripts/informe-hitos-ia.ts [tenantId]` (solo lectura): de los hitos creados por IA, cuántos siguen igual, cuántos se corrigieron y cuántos se eliminaron (señal de falso positivo en producción).
+- Regla de regresión: un caso fallido que se corrige con el prompt debe quedar en `evals/casos-sinteticos.ts`. Primera medición (2026-12-09): la prueba de entrega en otro destino era un falso aceptado con confianza 1; el umbral no lo corrige, y se resolvió con el prompt (0 errores en 3 repeticiones). Muestra pequeña: es una señal, no una calibración definitiva.
 
 ## 9. Seguridad y multi-tenant
 
@@ -238,7 +247,6 @@ Ejecutar regresiones con datos ficticios en una base local desechable o
 en CI y mantener las pruebas en producción limitadas a mensajes
 controlados por la etiqueta.
 
-
 ### Evidencia de la implementación local
 
 - En navegador, una cuenta ficticia vinculó un correo de prueba a
@@ -260,7 +268,6 @@ controlados por la etiqueta.
 - Pendiente: validar la extracción con PDF reales de proveedores cuando
   existan muestras autorizadas.
 
-
 ### Disponibilidad comercial de importaciones
 
 En el detalle de la orden, vincula el ítem de Siesa. El formulario de creación
@@ -281,3 +288,96 @@ por separado. Los ingresos conciliados se excluyen de la proyección.
 
 Antes de arrancar este código, aplica la migración
 `20261124180000_disponibilidad_importaciones` y regenera Prisma Client.
+
+## Tabla de embarque en el cuerpo del correo
+
+Algunos proveedores (verificado con Tricon, "Aviso de arribo") escriben en el cuerpo del correo una
+tabla con ETD, ETA, SEA LINE, BOOKING y VESSEL. Se lee por reglas, sin IA
+(`tabla-embarque-proveedor.ts`), anclada en el BL del embarque; lo citado de correos anteriores se
+ignora. Reglas de aplicación (`importaciones-tabla-proveedor.ts`):
+
+- Solo completa campos vacíos: llegada estimada, fecha de embarque, naviera y buque.
+- Si la ETA del correo más reciente difiere de la registrada y la carga no ha llegado a puerto,
+  no la cambia: abre una novedad (una por fecha) para que una persona la confirme.
+- Exige el permiso de edición del embarque (o el job del sistema).
+
+## Soportes del proveedor extranjero
+
+Por reglas se reconocen además: certificado de análisis (COA), lista de empaque, certificado de
+seguro y certificación de precios (van a los documentos del embarque) y la factura de venta del
+proveedor (va a la factura comercial del expediente, si ese espacio está vacío). Un documento
+escaneado sin texto (p. ej. un certificado de origen) queda en 'Por revisar'.
+
+### Escaneados: la IA propone, una persona confirma
+
+La lectura de IA (esquema v4) devuelve `tipo_documento_soporte`. Si las reglas no reconocieron el
+documento y no está archivado, la pantalla muestra la propuesta con "Confirmar y archivar"
+(`POST /importaciones/:id/documentos-correo/:docId/confirmar-soporte`, permiso
+`importaciones.gestionar_transito`). El tipo sale de la lectura guardada y el embarque lo decide el
+servidor (BL leído, o el único de la orden). Los documentos leídos antes de la v4 no se releen solos.
+
+## A qué pedido pertenece un correo
+
+El consecutivo de Siesa (`IMP-422`) y el código de RicoSoft (`IMP-2026-020`) no aparecen en los
+correos. Lo que cruza es el **número de pedido** (`IMPTA 1632` en las notas de Siesa, `IMP 1632`
+en los correos) junto con BL, factura y contenedores.
+
+- Basta que coincida uno de esos identificadores. Proveedor y producto no bastan cuando la orden
+  tiene identificadores: un proveedor tiene muchos pedidos del mismo producto.
+- Un correo o adjunto que nombra otro pedido, o un BL ajeno, se omite.
+- Si un correo reporta varios pedidos, cada adjunto debe coincidir por sí mismo.
+- Un documento con un BL que no corresponde a ningún embarque no se archiva en ninguno.
+- Se juzga el correo por su propio texto antes que por lo citado: un aviso de otro pedido puede
+  arrastrar una tabla de itinerarios donde también aparece este.
+- Con identificadores propios se buscan correos desde 180 días antes de la fecha de la orden
+  (sin ellos, 30).
+- La revisión automática lee hasta 200 mensajes y 300 adjuntos; la consulta desde la pantalla
+  conserva el tope corto de 30 y 30. Un archivo repetido en el hilo se descarga una sola vez.
+- Los `.zip` no se abren ni se adjuntan.
+
+## Pagos y aduana: lo que el job corrige solo
+
+- **Giro al exterior (SWIFT MT103)** y **recibo de la DIAN con sello del banco** se registran como
+  pagos. Un recibo sin sello (aún no pagado) no registra nada.
+- **Pago que cubre varios pedidos** ("IMP P452 P451-4 P451-3" en el correo o en lo que cita): no se
+  carga a ninguna orden. Se abre una novedad para que una persona registre la parte que
+  corresponde. Los pagos ya registrados antes de esta regla no se retiran solos.
+- **Levante**: al conocer la fecha de levante el expediente pasa a "Levantado".
+- **En tránsito hacia Ricol**: un comodato anterior al levante no crea el hito; si la IA lo había
+  creado, se retira. Los hitos registrados por una persona nunca se tocan.
+
+### Saturación de Gemini
+
+La saturación (503) y la cuota (429) afectan a un modelo, no al servicio completo. Tras dos
+reintentos con `GEMINI_EXTRACTOR_MODEL`, la lectura pasa a `GEMINI_EXTRACTOR_MODEL_RESPALDO`
+(por defecto `gemini-3.5-flash`, más caro que el principal). Si ambos fallan, el job vuelve a
+intentarlo en los ciclos siguientes. El documento registra qué modelo respondió.
+
+## Avisos leídos en el texto de los correos
+
+El job envía a Gemini el asunto y lo escrito en cada correo de la orden (sin lo citado, sin
+remitente, máximo 6.000 caracteres) de los últimos 14 días; hasta 15 correos por ciclo. Detecta
+levante, llegada, cambio de fecha, entrega, plazo de bodegaje, pago o documento pendiente y
+problemas. Cada aviso debe traer una frase literal del correo o se descarta. **No cambia estados,
+hitos ni pagos.** Se guardan en auditoría (`IMPORTACION_IA_CORREO_LEIDO`) y se ven con
+`importaciones.correos_ver` (`GET /importaciones/:id/avisos-correo`). Los correos que mencionan
+varios pedidos no se leen.
+
+### Por qué se retrasó
+
+La tarjeta combina los retrasos calculados de las fechas registradas con las explicaciones que
+traen los correos (`causa_retraso`, hasta 90 días atrás). Si ningún correo explica la causa, la
+tarjeta lo dice; nunca se deduce.
+
+## Formatos recurrentes y grupo «Por revisar» (2026-12-10)
+
+- Las reglas reconocen además: factura de naviera (se archiva en el embarque de su BL), pago por
+  lotes del banco y comprobante PSE («Soporte de pago a terceros»), certificación de pagos a
+  terceros, solicitud de anticipo, borrador de declaración, reserva (booking) y certificación
+  bancaria. Salvo la factura de naviera, solo se identifican y agrupan.
+- Los soportes de pago a terceros NO crean pagos: los hace la agencia de aduanas y registrarlos
+  podría contar dos veces el mismo dinero.
+- `importaciones-reconocer-guardados.ts` (parte del ciclo automático) relee los PDF guardados como
+  «Documento de correo» y corrige solo su tipo y datos.
+- En la pantalla, las imágenes van a «Imágenes del correo» y un comodato o prueba de entrega
+  escaneados que leyó la IA van a «Embarque», marcados «según la IA».

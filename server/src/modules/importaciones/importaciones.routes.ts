@@ -27,7 +27,10 @@ import {
   obtenerCorreoSeguimiento,
   refrescarDatosOrdenCorreo,
   asociarDocumentoEmbarqueIa,
+  confirmarSoporteDocumento,
   consultarIaImportacion,
+  obtenerAvisosCorreo,
+  obtenerCorreoDocumento,
 } from "./importaciones-documentacion-correo.controller";
 import { Router } from "express";
 import { crearLimitadorPorUsuario } from "../../middleware/rate-limit-usuario";
@@ -116,6 +119,7 @@ import {
 
 // Cada consulta a la IA envía datos de la orden a un servicio externo y cuesta: tope por usuario.
 const limitarConsultasIa = crearLimitadorPorUsuario(10);
+const limitarAperturaCorreos = crearLimitadorPorUsuario(30);
 
 const router = Router();
 
@@ -305,6 +309,29 @@ router.post(
   "/:id/documentos-correo/:docId/asociar-embarque",
   requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
   asociarDocumentoEmbarqueIa,
+);
+router.post(
+  "/:id/documentos-correo/:docId/confirmar-soporte",
+  requirePermission(PERMISOS_SISTEMA.IMPORTACIONES_GESTIONAR_TRANSITO),
+  confirmarSoporteDocumento,
+);
+router.get(
+  "/:id/avisos-correo",
+  requireAllPermissions([
+    PERMISOS_SISTEMA.IMPORTACIONES_VER,
+    PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER,
+  ]),
+  obtenerAvisosCorreo,
+);
+// Correo completo de un documento (bajo demanda desde Gmail): exige ver la orden Y ver correos.
+router.get(
+  "/:id/documentos-correo/:docId/correo",
+  requireAllPermissions([
+    PERMISOS_SISTEMA.IMPORTACIONES_VER,
+    PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER,
+  ]),
+  limitarAperturaCorreos,
+  obtenerCorreoDocumento,
 );
 router.post(
   "/:id/consulta-ia",

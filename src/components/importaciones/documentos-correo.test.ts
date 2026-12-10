@@ -4,6 +4,7 @@ import {
   resumenDocumentosCorreo,
   vistaDocumentoCorreo,
   type DocumentoCorreoEntrada,
+  soporteSugeridoPorIa,
 } from "./documentos-correo";
 
 const doc = (
@@ -113,5 +114,49 @@ describe("resumenDocumentosCorreo", () => {
       doc("c", "Comprobante de pago", { destinos: ["Pagos"] }),
     ]);
     expect(r).toEqual({ total: 3, archivados: 2, sinArchivar: 1 });
+  });
+});
+
+describe("soporteSugeridoPorIa", () => {
+  const base = {
+    archivado: false,
+    clasificacion: "Documento ilegible (OCR)",
+    extraccionIa: {
+      estado: "ok" as const,
+      resultado: {
+        datos_extraidos: { tipo_documento_soporte: "certificado_origen" },
+        evidencia_y_confianza: { requiere_revision_humana: false, motivo_revision: null },
+      },
+    },
+  };
+
+  it("propone el tipo solo para documentos sin reconocer y sin archivar", () => {
+    expect(soporteSugeridoPorIa(base)).toBe("Certificado de origen");
+    expect(soporteSugeridoPorIa({ ...base, archivado: true })).toBeNull();
+    expect(soporteSugeridoPorIa({ ...base, clasificacion: "B/L o AWB" })).toBeNull();
+    expect(soporteSugeridoPorIa({ ...base, extraccionIa: undefined })).toBeNull();
+  });
+});
+
+describe("lo que ya no cae en «Por revisar»", () => {
+  it("los formatos reconocidos y las imágenes van a su grupo", () => {
+    const grupo = (c: string) => vistaDocumentoCorreo(doc("a", c)).grupo;
+    expect(grupo("Factura de naviera")).toBe("embarque");
+    expect(grupo("Comodato de contenedor")).toBe("embarque");
+    expect(grupo("Borrador de declaración")).toBe("aduana");
+    expect(grupo("Soporte de pago a terceros")).toBe("pagos");
+    expect(grupo("Imagen de correo")).toBe("imagenes");
+  });
+
+  it("un comodato escaneado que leyó la IA va a Embarque y lo dice", () => {
+    const d = doc("a", "Documento ilegible (OCR)", { legible: false });
+    d.datosExtraidos!.extraccion_ia = {
+      estado: "ok",
+      resultado: { datos_extraidos: { tipo_documento_transporte: "comodato_contenedor" } },
+    } as never;
+    const v = vistaDocumentoCorreo(d);
+    expect(v.grupo).toBe("embarque");
+    expect(v.etiqueta).toBe("Comodato de contenedor · según la IA");
+    expect(v.archivado).toBe(false);
   });
 });

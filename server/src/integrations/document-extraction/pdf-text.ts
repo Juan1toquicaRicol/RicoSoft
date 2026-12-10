@@ -4,6 +4,7 @@
 // fuera de node_modules (como pasa bajo Vitest) — un bug conocido del
 // paquete. La implementación real vive en lib/pdf-parse.js, sin ese bloque.
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
+import "./pdf-sin-avisos";
 
 export interface TextoPdf {
   textoCompleto: string;

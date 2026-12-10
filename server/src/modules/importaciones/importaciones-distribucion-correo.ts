@@ -64,6 +64,7 @@ const ETAPA_HITO: Record<TipoHitoLote, string> = {
   EMBARQUE_REAL: "Embarque",
   LLEGADA_PUERTO: "Tránsito",
   INSPECCION_ADUANERA: "Aduana",
+  TRANSITO_HACIA_PLANTA: "Tránsito",
   RECEPCION_PLANTA: "Recepción",
 };
 
@@ -104,6 +105,8 @@ interface LoteDist {
   fechaEmbarque: Date | null;
   fechaLlegadaEstimada: Date | null;
   hitos: Array<{ tipo: string; fecha: Date }>;
+  /** Fecha de levante del expediente (única fuente del levante); null si aún no se registra. */
+  expediente?: { fechaLevante: Date | null } | null;
   contenedor?: string | null;
   naviera?: string | null;
   buqueNombre?: string | null;
@@ -125,13 +128,20 @@ export function contenedoresLeidos(texto: string | undefined): string[] {
   return [...vistos];
 }
 
-/** Embarque al que pertenece el documento: por BL, o el único de la orden. */
+/**
+ * Embarque al que pertenece el documento: por su BL, o el único de la orden si el documento no
+ * trae BL. Un BL que no es de ningún embarque indica que el documento es de otra importación.
+ */
 export function loteDelDocumento(a: AnalisisDocumento | null, lotes: LoteDist[]): LoteDist | null {
   const bl = a?.datos["BL"] ?? a?.datos["Documento de transporte (BL)"];
   if (bl) {
     const n = normalizarBl(bl);
-    const porBl = lotes.find((l) => normalizarBl(l.blAwb) === n);
-    if (porBl) return porBl;
+    return (
+      lotes.find((l) => {
+        const m = normalizarBl(l.blAwb);
+        return m === n || (Math.min(m.length, n.length) >= 8 && (m.endsWith(n) || n.endsWith(m)));
+      }) ?? null
+    );
   }
   return lotes.length === 1 ? lotes[0] : null;
 }
@@ -164,6 +174,7 @@ export async function distribuirDocumentosDeCorreo(params: {
         fechaEmbarque: true,
         fechaLlegadaEstimada: true,
         hitos: { select: { tipo: true, fecha: true } },
+        expediente: { select: { fechaLevante: true } },
         contenedor: true,
         naviera: true,
         buqueNombre: true,
@@ -205,7 +216,8 @@ export async function distribuirDocumentosDeCorreo(params: {
     try {
       switch (a.clasificacion) {
         case "Declaración de importación":
-        case "Factura comercial": {
+        case "Factura comercial":
+        case "Certificado de origen": {
           if (!capacidades.transito) {
             sinDestino("Sin permiso para gestionar el expediente.");
             break;
@@ -229,7 +241,12 @@ export async function distribuirDocumentosDeCorreo(params: {
         }
         case "Certificado de fletes":
         case "Nota de cobro naviera":
+        case "Factura de naviera":
         case "Factura electrónica de venta":
+        case "Certificado de análisis (COA)":
+        case "Lista de empaque":
+        case "Certificado de seguro":
+        case "Certificación de precios":
         case "B/L o AWB": {
           if (!capacidades.transito) {
             sinDestino("Sin permiso para gestionar documentos del embarque.");
@@ -246,6 +263,10 @@ export async function distribuirDocumentosDeCorreo(params: {
         case "Comprobante de pago": {
           if (!capacidades.pagos) {
             sinDestino("Sin permiso para registrar pagos.");
+            break;
+          }
+          if (c.pagoCompartido && a.pago) {
+            destinos.push(await avisarPagoCompartido({ tenantId, ordenId, actorNombre, c, a }));
             break;
           }
           const d = await registrarPago({ tenantId, ordenId, actorNombre, actorId, c, a });
@@ -301,21 +322,18 @@ async function archivarEnExpediente(p: {
 }): Promise<string | null> {
   const { tenantId, ordenId, actorNombre, actorId, lote, c, a } = p;
   const esDim = a.clasificacion === "Declaración de importación";
-  const campos = esDim
-    ? {
-        nombre: "dimNombre",
-        ruta: "dimRuta",
-        mime: "dimMime",
-        tamano: "dimTamano",
-        etiqueta: "DIM",
-      }
-    : {
-        nombre: "facturaComercialNombre",
-        ruta: "facturaComercialRuta",
-        mime: "facturaComercialMime",
-        tamano: "facturaComercialTamano",
-        etiqueta: "factura comercial",
-      };
+  const [prefijo, etiqueta] = esDim
+    ? ["dim", "DIM"]
+    : a.clasificacion === "Certificado de origen"
+      ? ["certificadoOrigen", "certificado de origen"]
+      : ["facturaComercial", "factura comercial"];
+  const campos = {
+    nombre: `${prefijo}Nombre`,
+    ruta: `${prefijo}Ruta`,
+    mime: `${prefijo}Mime`,
+    tamano: `${prefijo}Tamano`,
+    etiqueta,
+  };
   const actual = await prisma.expedienteAduanero.findUnique({ where: { loteId: lote.id } });
   if (actual && actual.tenantId !== tenantId) return null;
   const slotLibre = !(actual as Record<string, unknown> | null)?.[campos.ruta];
@@ -325,6 +343,12 @@ async function archivarEnExpediente(p: {
     const fecha = aFecha(dato(a, "Fecha de aceptación"));
     if (numero && !actual?.numeroDIM) datos.numeroDIM = numero.slice(0, 50);
     if (fecha && !actual?.fechaDIM) datos.fechaDIM = fecha;
+    // Levante otorgado por la DIAN (constancia dentro de la DIM): solo si el expediente no tiene fecha.
+    const levante = aFecha(dato(a, "Fecha de levante"));
+    if (levante && !actual?.fechaLevante) {
+      datos.fechaLevante = levante;
+      datos.estado = "Levantado";
+    }
   }
   if (!slotLibre && Object.keys(datos).length === 0) return null;
 
@@ -427,6 +451,56 @@ async function archivarEnLote(p: {
     throw error;
   }
   return `Documentos del embarque (BL ${lote.blAwb}) · ${tipo}`;
+}
+
+/**
+ * Un anticipo que cubre varios pedidos no se carga entero a ninguno: no se sabe cuánto toca a
+ * cada uno. Se avisa para que una persona registre la parte que corresponde.
+ */
+async function avisarPagoCompartido(p: {
+  tenantId: string;
+  ordenId: string;
+  actorNombre: string;
+  c: AdjuntoCandidato;
+  a: AnalisisDocumento;
+}): Promise<string> {
+  const { tenantId, ordenId, actorNombre, c, a } = p;
+  const pago = a.pago!;
+  const monto = `$${pago.valor.toLocaleString("es-CO")} ${pago.moneda}`;
+  const reglaOrigen = `pago-compartido:${c.sha256.slice(0, 32)}`;
+  const yaAvisado = await prisma.importacionNovedad.findFirst({
+    where: { tenantId, ordenCompraId: ordenId, reglaOrigen },
+    select: { id: true },
+  });
+  if (!yaAvisado) {
+    await prisma.$transaction([
+      prisma.importacionNovedad.create({
+        data: {
+          tenantId,
+          ordenCompraId: ordenId,
+          tipo: "ProblemaFinanciero",
+          descripcion: `Se recibió un pago de ${monto} que cubre varios pedidos (comprobante «${nombreCorto(c.nombre)}»). No se registró en esta importación.`,
+          origen: "Interno",
+          prioridad: "Media",
+          accionRequerida: "Registrar en Pagos solo la parte que corresponde a esta importación.",
+          // false: la sincronización de novedades automáticas cierra las que no reconoce.
+          automatica: false,
+          reglaOrigen,
+          creadoPorNombre: "Sistema",
+        },
+      }),
+      prisma.importacionHistorial.create({
+        data: {
+          ordenCompraId: ordenId,
+          actor: actorNombre,
+          accion: "Pago compartido entre varios pedidos: no se registró",
+          detalle: `${monto} · ${nombreCorto(c.nombre)}`,
+          etapa: "Pagos",
+        },
+      }),
+    ]);
+  }
+  return "Pagos · cubre varios pedidos, requiere registrar la parte de esta orden";
 }
 
 async function registrarPago(p: {
@@ -566,6 +640,14 @@ async function aplicarEstados(p: {
       fecha: aFecha(dato(a, "Embarque a bordo (ETD)")),
     });
   }
+  // En tránsito hacia Ricol: el contenedor sale del puerto con un comodato (documento de transporte).
+  // Solo si el expediente ya tiene levante; la fecha es la del documento, nunca una supuesta.
+  if (a.clasificacion === "Comodato de contenedor" && lote.expediente?.fechaLevante) {
+    candidatosHito.push({
+      tipo: "TRANSITO_HACIA_PLANTA",
+      fecha: aFecha(dato(a, "Fecha del comodato")),
+    });
+  }
   for (const h of candidatosHito) {
     if (!h.fecha) continue;
     if (lote.hitos.some((x) => x.tipo === h.tipo)) continue; // nunca pisa un hito existente
@@ -581,7 +663,7 @@ async function aplicarEstados(p: {
             tipo: h.tipo,
             fecha: h.fecha,
             origen: ORIGEN_HITO_DOCUMENTO,
-            nota: `Leído de ${nombreCorto(nombre)}`.slice(0, 500),
+            nota: `Leído de «${nombreCorto(nombre).slice(0, 120)}»`.slice(0, 500),
             registradoPorId: actorId,
             registradoPorNombre: actorNombre,
           },

@@ -1,4 +1,8 @@
-import type { LoteImportacion, PagoImportacion } from "@/hooks/use-importaciones";
+import type {
+  DatosExtraidosDocumento,
+  LoteImportacion,
+  PagoImportacion,
+} from "@/hooks/use-importaciones";
 
 /**
  * Seguimiento DERIVADO de los datos ya cargados (hitos reales, fechas, expediente,
@@ -160,10 +164,13 @@ export function derivarPendientesOrden(
 
 type DocumentoConDatos = {
   nombreOriginal: string;
+  /** Fecha del correo del que vino el documento. */
+  origenFecha?: string | null;
   datosExtraidos?: {
     clasificacion: string;
     datos: Record<string, string>;
     destinos?: string[];
+    extraccion_ia?: DatosExtraidosDocumento["extraccion_ia"];
   } | null;
 };
 
@@ -182,6 +189,70 @@ export function documentosDelEmbarque(
     if (leido && normalizarBl(leido) === bl) return true;
     return (x.destinos ?? []).some((dest) => dest.includes(`BL ${lote.blAwb}`));
   });
+}
+
+/**
+ * Último correo con documentos de este embarque (el más reciente por fecha del correo).
+ * Es lo único que se sabe "por correo" del avance: no se infiere ninguna fecha futura.
+ */
+export function ultimoCorreoDelEmbarque(
+  docs: DocumentoConDatos[],
+): { fecha: string; clasificacion: string } | null {
+  let mejor: { fecha: string; clasificacion: string } | null = null;
+  for (const d of docs) {
+    if (!d.origenFecha || !d.datosExtraidos) continue;
+    if (!mejor || d.origenFecha > mejor.fecha) {
+      mejor = { fecha: d.origenFecha, clasificacion: d.datosExtraidos.clasificacion };
+    }
+  }
+  return mejor;
+}
+
+export interface EntregaDetectada {
+  /** AAAA-MM-DD, tal como la muestra el documento. */
+  fecha: string;
+  documento: string;
+  confianza: number;
+}
+
+/** Confianza mínima para proponer una entrega leída por IA (igual que el hito de tránsito). */
+export const CONFIANZA_MINIMA_ENTREGA_IA = 0.9;
+
+/**
+ * Entrega en planta DETECTADA por la IA en una prueba de entrega recibida por correo. Es solo
+ * un aviso: la recepción (estado, costeo provisional, hito) la confirma una persona con permiso.
+ * Estricto: IA ok, tipo prueba_entrega, fecha explícita, confianza alta, sin revisión humana
+ * pedida ni discrepancias, BL leído igual al del embarque, y sin recepción ya registrada.
+ */
+export function entregaDetectadaPorIa(
+  lote: LoteImportacion,
+  documentos: DocumentoConDatos[],
+): EntregaDetectada | null {
+  if (fechaHito(lote, "RECEPCION_PLANTA") || lote.fechaLlegadaReal) return null;
+  const salida = fechaHito(lote, "TRANSITO_HACIA_PLANTA");
+  if (!salida) return null;
+  const bl = normalizarBl(lote.blAwb);
+  let mejor: (EntregaDetectada & { orden: string }) | null = null;
+  for (const d of documentos) {
+    const ia = d.datosExtraidos?.extraccion_ia;
+    const datos = ia?.resultado?.datos_extraidos;
+    const ev = ia?.resultado?.evidencia_y_confianza;
+    if (!d.origenFecha || ia?.estado !== "ok" || !datos || !ev) continue;
+    if (datos["tipo_documento_transporte"] !== "prueba_entrega") continue;
+    if (typeof ev.confianza !== "number" || ev.confianza < CONFIANZA_MINIMA_ENTREGA_IA) continue;
+    if (ev.requiere_revision_humana !== false || (ia.discrepancias ?? []).length > 0) continue;
+    const fecha = datos["fecha_documento"];
+    if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) continue;
+    if (fecha < salida.slice(0, 10)) continue;
+    const blIa = datos["bl"];
+    if (typeof blIa !== "string" || normalizarBl(blIa) !== bl) continue;
+    if (!mejor || d.origenFecha > mejor.orden) {
+      mejor = { fecha, documento: d.nombreOriginal, confianza: ev.confianza, orden: d.origenFecha };
+    }
+  }
+  return mejor
+    ? { fecha: mejor.fecha, documento: mejor.documento, confianza: mejor.confianza }
+    : null;
 }
 
 export interface CostoLeido {
@@ -307,12 +378,14 @@ export interface SituacionEmbarque {
   /** Contexto adicional (buque, días en el mar, ETA…). */
   detalle: string[];
   /** Fecha del hecho que sustenta el estado y su origen (null si es una inferencia). */
-  respaldo: { fecha: string; origen: string } | null;
+  respaldo: { fecha: string; origen: string; fuente?: string | null } | null;
 }
 
 const origenHito = (lote: LoteImportacion, tipo: string) => {
   const h = lote.hitos?.find((x) => x.tipo === tipo && x.fecha);
-  return h ? { fecha: h.fecha as string, origen: h.origen ?? "Manual" } : null;
+  return h
+    ? { fecha: h.fecha as string, origen: h.origen ?? "Manual", fuente: h.nota ?? null }
+    : null;
 };
 
 /**
@@ -333,6 +406,24 @@ export function derivarSituacionEmbarque(lote: LoteImportacion, ahora: Date): Si
     (lote.fechaLlegadaReal ? { fecha: lote.fechaLlegadaReal, origen: "Manual" } : null);
   if (recepcion) {
     return { estado: "Recibido en planta", ubicacion: "En planta", detalle, respaldo: recepcion };
+  }
+  // Salió del puerto rumbo a la planta (comodato del contenedor leído del correo, o registro manual).
+  const haciaPlanta = origenHito(lote, "TRANSITO_HACIA_PLANTA");
+  if (haciaPlanta) {
+    const levante = lote.expediente?.fechaLevante;
+    if (levante) detalle.push(`Levante autorizado el ${fechaLegible(levante)}`);
+    const diasEnRuta = diasEntre(soloDia(haciaPlanta.fecha), hoy);
+    if (diasEnRuta >= 0) {
+      detalle.push(
+        `Salió hacia planta el ${fechaLegible(haciaPlanta.fecha)} (lleva ${diasEnRuta} día(s) en ruta)`,
+      );
+    }
+    return {
+      estado: "En tránsito hacia Ricol",
+      ubicacion: `En ruta: ${destino} → planta de Ricol`,
+      detalle,
+      respaldo: haciaPlanta,
+    };
   }
   if (loteLevantado(lote)) {
     const fecha = lote.expediente?.fechaLevante;

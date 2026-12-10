@@ -1,5 +1,7 @@
+import { htmlATexto } from "../../integrations/email/html-a-texto";
+import type { TextoCorreo } from "./importaciones-avisos-correo";
 import { createHash } from "crypto";
-import type { ReferenciasObservaciones } from "./importaciones-observaciones";
+import { pedidosMencionados, type ReferenciasObservaciones } from "./importaciones-observaciones";
 import type { EmailMessage } from "../../integrations/email/email-provider";
 import { GoogleWorkspaceEmailProvider } from "../../integrations/email/google-workspace-email-provider";
 import type {
@@ -11,6 +13,8 @@ import {
   type AnalisisDocumento,
 } from "../../integrations/document-extraction/analizador-documentos-importacion";
 import { extraerTextoPdf } from "../../integrations/document-extraction/pdf-text";
+import { leerTablaEmbarqueProveedor } from "../../integrations/document-extraction/tabla-embarque-proveedor";
+import type { FilaConFecha } from "./importaciones-tabla-proveedor";
 import { RegexDocumentExtractionProvider } from "../../integrations/document-extraction/regex-extraction-provider";
 
 /**
@@ -47,6 +51,8 @@ const mimeOffice = (mimeType: string, nombre: string): string | null =>
       : null;
 const TIMEOUT_BUSQUEDA_MS = 60_000;
 const DIAS_ANTES_DE_LA_ORDEN = 30;
+/** Con identificadores exactos se mira más atrás: la orden suele registrarse después del embarque. */
+const DIAS_ANTES_CON_IDENTIFICADORES = 180;
 const LARGO_MIN_REFERENCIA = 6;
 const LARGO_MAX_EVIDENCIA = 200;
 
@@ -118,6 +124,19 @@ export interface AdjuntoCandidato {
   sha256: string;
   /** null en imágenes (no hay texto que leer sin OCR). */
   analisis: AnalisisDocumento | null;
+  /** El correo (incluido lo que cita) enumera varios pedidos: un pago suyo no es solo de este. */
+  pagoCompartido?: boolean;
+}
+
+const REF_PEDIDO = String.raw`(?:P\d{3,4}(?:-\d+)?|(?!20\d\d\b)\d{4}(?:-\d+)?\b)`;
+const LISTA_DE_PEDIDOS = new RegExp(
+  String.raw`\bIMP(?:TA)?\b[\s>:]*${REF_PEDIDO}(?:(?:[\s>,/]|\by\b|-(?=\s))+${REF_PEDIDO})+`,
+  "i",
+);
+
+/** "IMP P452 P451-4 P451-3" o "IMP 1637 1638": el texto trata varios pedidos juntos. */
+export function enumeraVariosPedidos(texto: string): boolean {
+  return LISTA_DE_PEDIDOS.test(texto);
 }
 
 export interface AdjuntoOmitido {
@@ -137,6 +156,10 @@ export interface ResultadoBusquedaGmail {
   hallazgos: HallazgoGmail[];
   /** Hallazgos de cada correo que concuerda, para ofrecer un candidato por correo. */
   grupos: GrupoHallazgos[];
+  /** Filas de tablas de embarque escritas en el cuerpo de los correos, por BL de la orden. */
+  tablas?: FilaConFecha[];
+  /** Texto propio de cada correo de ESTA orden, para leer sus novedades con IA. No se guarda. */
+  textos?: TextoCorreo[];
 }
 
 const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -173,7 +196,39 @@ export function codigosDeItems(items: ItemParaBusqueda[] = []): string[] {
 
 /** Identificadores de las notas de Siesa útiles para buscar y reconocer correos. */
 function referenciasDeNotas(r?: ReferenciasObservaciones): string[] {
-  return r ? [...r.bls, ...r.contenedores, ...r.facturas, ...r.referenciasImp] : [];
+  if (!r) return [];
+  const pedidos = r.pedidos.map((p) => `IMP ${p}`);
+  return [...r.bls, ...r.contenedores, ...r.facturas, ...r.referenciasImp, ...pedidos];
+}
+
+/** true si el texto nombra pedidos y ninguno es el de esta orden: es de otra importación. */
+export function esDeOtroPedido(texto: string, referencias?: ReferenciasObservaciones): boolean {
+  const propios = referencias?.pedidos ?? [];
+  if (propios.length === 0) return false;
+  const mencionados = pedidosMencionados(texto);
+  return mencionados.length > 0 && !mencionados.some((p) => propios.includes(p));
+}
+
+/** La orden trae identificadores propios de Siesa con los que reconocer sus correos. */
+function tieneIdentificadores(r?: ReferenciasObservaciones): boolean {
+  return Boolean(
+    r && (r.pedidos.length || r.bls.length || r.contenedores.length || r.facturas.length),
+  );
+}
+
+/** Compara BL ignorando el prefijo de naviera ("MAEU200000046" = "200000046"). */
+export function mismoBl(a: string, b: string): boolean {
+  const [x, y] = [normalizar(a), normalizar(b)];
+  return x === y || (Math.min(x.length, y.length) >= 8 && (x.endsWith(y) || y.endsWith(x)));
+}
+
+/** Texto escrito en el propio mensaje, sin lo citado de correos anteriores. */
+function textoSinCitas(texto: string): string {
+  const lineas = texto.split(/\r?\n/);
+  const corte = lineas.findIndex((l) =>
+    /^\s*(>|De:\s|From:\s|(El|On)\s.+(escribi[oó]|wrote):)/i.test(l),
+  );
+  return (corte < 0 ? lineas : lineas.slice(0, corte)).join("\n");
 }
 
 /** Consulta de Gmail acotada a la orden; null si no hay identificadores útiles. */
@@ -181,11 +236,15 @@ export function construirConsultaGmail(
   orden: OrdenParaBusqueda,
   lotes: LoteParaBusqueda[],
 ): string | null {
+  // Con identificadores de Siesa se busca solo por ellos: el proveedor y el producto traen los
+  // correos de otros pedidos y agotan el tope de mensajes antes de llegar a los de este.
+  const genericos = tieneIdentificadores(orden.referencias)
+    ? []
+    : [orden.proveedorExtranjero.slice(0, 40), ...codigosDeItems(orden.items)];
   const crudos = [
     orden.codigo,
     orden.numeroOrden,
-    orden.proveedorExtranjero.slice(0, 40),
-    ...codigosDeItems(orden.items),
+    ...genericos,
     ...lotes.flatMap((l) => [l.blAwb, l.booking, l.contenedor]),
     ...referenciasDeNotas(orden.referencias),
   ];
@@ -196,7 +255,10 @@ export function construirConsultaGmail(
     terminos.set(limpio.toLowerCase(), limpio);
   }
   if (terminos.size === 0) return null;
-  const desde = new Date(orden.fechaOrden.getTime() - DIAS_ANTES_DE_LA_ORDEN * 86_400_000);
+  const dias = tieneIdentificadores(orden.referencias)
+    ? DIAS_ANTES_CON_IDENTIFICADORES
+    : DIAS_ANTES_DE_LA_ORDEN;
+  const desde = new Date(orden.fechaOrden.getTime() - dias * 86_400_000);
   const oR = [...terminos.values()].map((t) => `"${t}"`).join(" OR ");
   return `(${oR}) after:${fechaGmail(desde)}`;
 }
@@ -215,6 +277,11 @@ export function documentoConcuerda(
   lotes: LoteParaBusqueda[],
   opciones: { aceptarProveedor?: boolean; codigosItems?: string[] } = {},
 ): boolean {
+  // Un texto que nombra otro pedido no es de esta orden, aunque comparta proveedor o producto.
+  if (esDeOtroPedido(texto, orden.referencias)) return false;
+  const pedidosPropios = orden.referencias?.pedidos ?? [];
+  if (pedidosMencionados(texto).some((p) => pedidosPropios.includes(p))) return true;
+
   const refsLote = lotes
     .flatMap((l) => [l.blAwb, l.booking, l.contenedor])
     .map((v) => (v ? normalizar(v) : ""))
@@ -245,6 +312,10 @@ export function documentoConcuerda(
 
   const textoNorm = normalizar(texto);
   if ([...refsLote, ...refsOrden].some((ref) => textoNorm.includes(ref))) return true;
+
+  // Con identificadores de Siesa, ser del mismo proveedor y producto NO basta: el proveedor
+  // despacha varios pedidos parecidos a la vez.
+  if (tieneIdentificadores(orden.referencias)) return false;
 
   // Solo para PROPONER un embarque cuando la orden aún no tiene ninguno (una
   // persona elige y confirma): el documento debe ser del proveedor Y, si la orden
@@ -289,7 +360,28 @@ export interface OpcionesBusquedaGmail {
   extractor?: DocumentExtractionProvider;
   /** Texto de un PDF, solo para comprobar concordancia (ej. un código de ítem). */
   leerTextoPdf?: (contenido: Buffer) => Promise<string>;
+  /** Reemplaza los topes por defecto (mensajes, adjuntos, tamaño total y tiempo). */
+  limites?: Partial<LimitesBusqueda>;
 }
+
+export interface LimitesBusqueda {
+  mensajes: number;
+  adjuntos: number;
+  bytesTotales: number;
+  tiempoMs: number;
+}
+
+/**
+ * Topes de la revisión automática, que corre sin nadie esperando: un pedido real puede
+ * tener cerca de 200 correos entre proveedor, agencia de aduanas y puerto. La consulta
+ * desde la pantalla conserva los topes cortos para responder rápido.
+ */
+export const LIMITES_REVISION_COMPLETA: LimitesBusqueda = {
+  mensajes: 200,
+  adjuntos: 300,
+  bytesTotales: 100 * 1024 * 1024,
+  tiempoMs: 300_000,
+};
 
 const LARGO_MAX_TEXTO_PDF = 30_000;
 const textoDePdf = async (contenido: Buffer) =>
@@ -308,13 +400,20 @@ export async function buscarHallazgosEnGmail(
     buzon,
   );
   const extractor = opciones.extractor ?? new RegexDocumentExtractionProvider();
+  const limites: LimitesBusqueda = {
+    mensajes: MAX_MENSAJES_BUSQUEDA,
+    adjuntos: MAX_ADJUNTOS_BUSQUEDA,
+    bytesTotales: MAX_BYTES_TOTAL_CANDIDATOS,
+    tiempoMs: TIMEOUT_BUSQUEDA_MS,
+    ...opciones.limites,
+  };
   const controlador = new AbortController();
-  const temporizador = setTimeout(() => controlador.abort(), TIMEOUT_BUSQUEDA_MS);
+  const temporizador = setTimeout(() => controlador.abort(), limites.tiempoMs);
 
   try {
     const mensajes: EmailMessage[] = await proveedor.buscarMensajes(
       consulta,
-      MAX_MENSAJES_BUSQUEDA,
+      limites.mensajes,
       controlador.signal,
     );
     const revisados: MensajeRevisado[] = [];
@@ -324,13 +423,21 @@ export async function buscarHallazgosEnGmail(
     const codigosItems = codigosDeItems(orden.items);
     const leerTextoPdf = opciones.leerTextoPdf ?? textoDePdf;
     const grupos: GrupoHallazgos[] = [];
+    const tablas: FilaConFecha[] = [];
+    const textos: TextoCorreo[] = [];
 
     const adjuntos: AdjuntoCandidato[] = [];
     const omitidos: AdjuntoOmitido[] = [];
     const hashesVistos = new Set<string>();
+    // Al responder o reenviar, los hilos repiten los mismos archivos: se descargan una sola vez.
+    const archivosTomados = new Set<string>();
     let bytesCandidatos = 0;
 
     for (const msg of mensajes) {
+      for (const lote of lotes) {
+        const fila = leerTablaEmbarqueProveedor(msg.bodyText ?? "", lote.blAwb, msg.date);
+        if (fila) tablas.push({ ...fila, fechaCorreo: msg.date.toISOString() });
+      }
       const campos: CampoExtraido[] = [];
       const camposTexto: CampoExtraido[] = [];
       let textoDocumentos = "";
@@ -342,12 +449,30 @@ export async function buscarHallazgosEnGmail(
       }
       // Concordancia ESTRICTA del correo (sin aceptar solo al proveedor): decide qué
       // adjuntos se guardan en la importación.
-      const concuerdaMensaje = documentoConcuerda(
-        camposTexto.map((c) => ({ campo: c.campo, valor: c.valor })),
-        `${msg.from}\n${libre}`,
-        orden,
-        lotes,
-      );
+      // Lo que el correo dice de sí mismo manda sobre lo que cita: un aviso de otro pedido
+      // puede arrastrar abajo una tabla de itinerarios donde también aparece este.
+      const textoPropio = `${msg.subject}\n${textoSinCitas(msg.bodyText ?? "")}`;
+      const concuerdaMensaje =
+        !esDeOtroPedido(textoPropio, orden.referencias) &&
+        documentoConcuerda(
+          camposTexto.map((c) => ({ campo: c.campo, valor: c.valor })),
+          `${msg.from}\n${libre}`,
+          orden,
+          lotes,
+        );
+      // Un correo que reporta varios pedidos a la vez no dice de cuál es cada adjunto.
+      const variosPedidos = pedidosMencionados(textoPropio).length > 1;
+      if (concuerdaMensaje && !variosPedidos) {
+        textos.push({
+          mensajeId: msg.providerMessageId,
+          fecha: msg.date,
+          asunto: msg.subject,
+          texto: textoSinCitas(
+            msg.bodyText?.trim() ? msg.bodyText : htmlATexto(msg.bodyHtml ?? ""),
+          ),
+        });
+      }
+      const pagoCompartido = enumeraVariosPedidos(`${msg.subject}\n${msg.bodyText ?? ""}`);
       const omitir = (nombre: string, motivo: string) => {
         if (concuerdaMensaje) {
           omitidos.push({ nombre, asunto: msg.subject, remitente: msg.from, motivo });
@@ -374,7 +499,8 @@ export async function buscarHallazgosEnGmail(
           omitir(nombre, "Supera el tamaño máximo de 10 MB.");
           continue;
         }
-        if (adjuntosLeidos >= MAX_ADJUNTOS_BUSQUEDA) {
+        if (archivosTomados.has(`${nombre}|${adj.size}`)) continue;
+        if (adjuntosLeidos >= limites.adjuntos) {
           omitir(nombre, "Se alcanzó el tope de adjuntos revisados en una consulta.");
           continue;
         }
@@ -442,7 +568,22 @@ export async function buscarHallazgosEnGmail(
             orden,
             lotes,
           );
-        if (!concuerdaMensaje && !concuerdaAdjunto) {
+        const blDocumento =
+          analisis?.datos["BL"] ?? analisis?.datos["Documento de transporte (BL)"];
+        const blsOrden = [...(orden.referencias?.bls ?? []), ...lotes.map((l) => l.blAwb)];
+        const esAjeno =
+          esDeOtroPedido(`${nombre}\n${textoAdj}`, orden.referencias) ||
+          Boolean(blDocumento && blsOrden.length && !blsOrden.some((b) => mismoBl(b, blDocumento)));
+        if (esAjeno) {
+          omitidos.push({
+            nombre,
+            asunto: msg.subject,
+            remitente: msg.from,
+            motivo: "Es de otro pedido o embarque.",
+          });
+          continue;
+        }
+        if (!concuerdaAdjunto && (!concuerdaMensaje || variosPedidos)) {
           // El correo apareció en la búsqueda pero este archivo no menciona la importación.
           omitidos.push({
             nombre,
@@ -464,7 +605,7 @@ export async function buscarHallazgosEnGmail(
         // Un PDF sin texto legible igualmente se adjunta (su análisis indica que requiere OCR).
         const sha256 = createHash("sha256").update(contenido).digest("hex");
         if (hashesVistos.has(sha256)) continue;
-        if (bytesCandidatos + contenido.length > MAX_BYTES_TOTAL_CANDIDATOS) {
+        if (bytesCandidatos + contenido.length > limites.bytesTotales) {
           omitidos.push({
             nombre,
             asunto: msg.subject,
@@ -474,6 +615,7 @@ export async function buscarHallazgosEnGmail(
           continue;
         }
         hashesVistos.add(sha256);
+        archivosTomados.add(`${nombre}|${adj.size}`);
         bytesCandidatos += contenido.length;
         adjuntos.push({
           mensajeId: msg.messageId,
@@ -485,6 +627,7 @@ export async function buscarHallazgosEnGmail(
           contenido,
           sha256,
           analisis,
+          ...(pagoCompartido ? { pagoCompartido } : {}),
         });
       }
 
@@ -516,7 +659,16 @@ export async function buscarHallazgosEnGmail(
         hallazgos: delMensaje,
       });
     }
-    return { consulta, mensajes: revisados, adjuntos, omitidos, hallazgos, grupos };
+    return {
+      consulta,
+      mensajes: revisados,
+      adjuntos,
+      omitidos,
+      hallazgos,
+      grupos,
+      tablas,
+      textos,
+    };
   } finally {
     clearTimeout(temporizador);
   }

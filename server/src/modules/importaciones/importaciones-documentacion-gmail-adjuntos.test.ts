@@ -192,3 +192,58 @@ describe("buscarHallazgosEnGmail · adjuntos de la importación", () => {
     expect(r!.omitidos[0].motivo).toMatch(/no es un PDF válido/);
   });
 });
+
+describe("buscarHallazgosEnGmail · hilos largos de un proveedor con varios pedidos", () => {
+  const conPedido = {
+    ...orden,
+    referencias: {
+      pedidos: ["1632"],
+      bls: ["MAEU123456"],
+      contenedores: [],
+      contenedoresInvalidos: [],
+      facturas: [],
+      referenciasImp: ["IMP P1632"],
+    },
+  };
+
+  it("no toma los adjuntos de otro pedido aunque el correo cite una tabla con este", async () => {
+    const proveedor = proveedorCon(
+      [
+        mensaje({
+          subject: "Aviso de arribo contrato 20000000-3",
+          bodyText:
+            "Adjunto documentos del IMP 1635.\n\nDe: proveedor@x.test\nItinerario: IMP 1632 BL MAEU123456",
+          attachments: [adj("coa.pdf", "application/pdf")],
+        }),
+      ],
+      {},
+    );
+    const r = await buscarHallazgosEnGmail("resp@ricol.com.co", conPedido, lotes, {
+      crearProveedor: () => proveedor,
+      extractor,
+      leerTextoPdf: async () => "Certificate of analysis",
+    });
+    expect(r!.adjuntos).toHaveLength(0);
+  });
+
+  it("descarga una sola vez el archivo que se repite en las respuestas del hilo", async () => {
+    const proveedor = proveedorCon(
+      ["g1", "g2", "g3"].map((id) =>
+        mensaje({
+          messageId: id,
+          providerMessageId: id,
+          subject: "RE: IMP 1632",
+          attachments: [adj("bl.pdf", "application/pdf", 2000, `${id}-bl`)],
+        }),
+      ),
+      { "g1-bl": PDF("bl") },
+    );
+    const r = await buscarHallazgosEnGmail("resp@ricol.com.co", conPedido, lotes, {
+      crearProveedor: () => proveedor,
+      extractor,
+      leerTextoPdf: async () => "",
+    });
+    expect(r!.adjuntos).toHaveLength(1);
+    expect(proveedor.getAttachmentContent).toHaveBeenCalledTimes(1);
+  });
+});

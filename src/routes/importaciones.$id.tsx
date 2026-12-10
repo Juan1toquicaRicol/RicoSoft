@@ -1,4 +1,5 @@
 import { ResumenEjecutivoImportacion } from "@/components/importaciones/resumen-importacion-panel";
+import { AvisosCorreo, PorQueSeRetraso } from "@/components/importaciones/avisos-correo";
 import { HistorialImportacion } from "@/components/importaciones/historial-importacion-panel";
 import { AuditoriaImportacion } from "@/components/importaciones/auditoria-importacion-panel";
 import { VincularItemSiesa } from "@/components/importaciones/asignaciones-embarque";
@@ -14,7 +15,6 @@ import {
   RefreshCw,
   Ship,
   Sparkles,
-  Upload,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -69,10 +69,8 @@ import {
   usePollingOrdenCompraIntl,
   type ActualizarEmbarqueInput,
   type ActualizarExpedienteInput,
-  type ActualizarVistoBuenoInput,
   type ContenedorLote,
   type CrearLoteInput,
-  type CrearVistoBuenoInput,
   type DatosExtraidosDocumento,
   type DocumentoLote,
   type EventoContenedorTipo,
@@ -80,11 +78,14 @@ import {
   type TipoDocumentoExpediente,
   type TipoDocumentoLote,
   type TipoDocumentoOrdenIntl,
-  type VistoBuenoAduanero,
   TIPOS_DOCUMENTO_LOTE,
   TIPOS_DOCUMENTO_ORDEN_INTL,
 } from "@/hooks/use-importaciones";
 import { DocumentosCorreoPanel } from "@/components/importaciones/documentos-correo-panel";
+import {
+  derivarSituacionEmbarque,
+  loteLlegoAPuerto,
+} from "@/components/importaciones/seguimiento-derivado";
 import { ConsultaIaImportacion } from "@/components/importaciones/consulta-ia-panel";
 import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
@@ -129,7 +130,16 @@ const DOC_KEY: Record<TipoDocumentoExpediente, "dim" | "facturaComercial" | "cer
   "certificado-origen": "certificadoOrigen",
 };
 
-const ESTADOS_VISTO_BUENO = ["Pendiente", "Aprobado", "Rechazado"];
+/**
+ * Estado del lote para el encabezado: si los hechos leídos (hitos, p. ej. del correo) ya dicen
+ * que salió hacia planta o fue recibido, se muestra eso y no el estado atrasado del lote.
+ */
+function estadoVisibleLote(lote: LoteImportacion): string {
+  const derivado = derivarSituacionEmbarque(lote, new Date()).estado;
+  return derivado === "En tránsito hacia Ricol" || derivado === "Recibido en planta"
+    ? derivado
+    : lote.estado;
+}
 
 const ESTADOS_TRANSITO_MANUAL = ["En tránsito", "En puerto", "En inspección"];
 
@@ -160,23 +170,17 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
     eliminarContenedor,
     sincronizarTracking,
     actualizarExpediente,
-    subirDocumentoExpediente,
     eliminarDocumentoExpediente,
     descargarDocumentoExpediente,
-    crearVistoBueno,
-    actualizarVistoBueno,
-    subirDocumentoVistoBueno,
-    descargarDocumentoVistoBueno,
-    subirDocumentoOrden,
     eliminarDocumentoOrden,
     descargarDocumentoOrden,
     descargarComprobantePago,
     registrarHito,
     eliminarHito,
-    subirDocumentoLote,
     eliminarDocumentoLote,
     descargarDocumentoLote,
     cerrarOrden,
+    recibirPreCompraPlanta,
   } = useOrdenCompraIntl(id);
   const { user } = useSession();
 
@@ -317,7 +321,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         <OrdenCreadaAviso
           codigo={orden.codigo}
           onCerrar={() => setAvisoParaId(null)}
-          onAdjuntarDocumentos={puedeCrear ? () => irAPestana("documentos") : undefined}
+          onVerDocumentos={puedeCrear ? () => irAPestana("documentos") : undefined}
           onCrearLotes={
             puedeCrear && orden.estado !== "Anulada" && orden.estado !== "Cerrada"
               ? () => irAPestana("embarques")
@@ -331,6 +335,15 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
         onCambio={() => refresh({ silencioso: true })}
         puedeElegirCorreo={puedeGestionarTransito && orden.estado !== "Anulada"}
       />
+
+      <PorQueSeRetraso
+        orden={orden}
+        puedeVerCorreos={hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER)}
+      />
+
+      {hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER) && (
+        <AvisosCorreo ordenId={orden.id} />
+      )}
 
       {/* 5. Navegación por pestañas — reubica el contenido ya existente sin duplicarlo. */}
       <Tabs value={pestanaActiva} onValueChange={setPestanaActiva} className="mt-4">
@@ -491,18 +504,17 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
           <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
             <div className="border-b border-slate-200 p-4 bg-slate-50/80">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                Documentos Iniciales
+                Documentos
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Cotización, Proforma Invoice, oferta comercial u otros documentos de soporte de la
-                orden.
+                Se adjuntan automáticamente desde los correos de la importación.
               </p>
             </div>
             <div className="p-4">
               {orden.documentos.length === 0 && !puedeCrear ? (
                 <EstadoVacioPestana
                   titulo="Sin documentos"
-                  descripcion="Todavía no se ha adjuntado ningún documento inicial a esta orden."
+                  descripcion="Todavía no ha llegado ningún documento de esta orden por correo."
                 />
               ) : (
                 <DocumentosInicialesPanel
@@ -510,8 +522,8 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   documentos={orden.documentos}
                   canManage={puedeCrear}
                   puedeAsociarEmbarque={puedeGestionarTransito}
+                  puedeVerCorreos={hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER)}
                   onAsociado={() => refresh({ silencioso: true })}
-                  onSubir={subirDocumentoOrden}
                   onEliminar={eliminarDocumentoOrden}
                   onDescargar={descargarDocumentoOrden}
                 />
@@ -569,8 +581,9 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1">
-                        <EstadoBadge estado={lote.estado} />
+                        <EstadoBadge estado={estadoVisibleLote(lote)} />
                         {ESTADOS_TRANSITO_MANUAL.includes(lote.estado) &&
+                          !loteLlegoAPuerto(lote) &&
                           lote.fechaLlegadaEstimada && (
                             <BarraVencimiento
                               fecha={lote.fechaLlegadaEstimada}
@@ -585,6 +598,19 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       lote={lote}
                       documentos={orden.documentos}
                       pagos={orden.pagos}
+                      puedeRecibir={hasPermission(user, PERMISOS_SISTEMA.IMPORTACIONES_RECIBIR)}
+                      onConfirmarRecepcion={async (loteId, fecha) => {
+                        try {
+                          await recibirPreCompraPlanta(loteId, fecha);
+                          toast.success("Recepción en planta registrada.");
+                        } catch (err: unknown) {
+                          toast.error(
+                            err instanceof Error
+                              ? err.message
+                              : "No fue posible registrar la recepción.",
+                          );
+                        }
+                      }}
                     />
 
                     {lote.costeos.length > 0 && (
@@ -655,7 +681,6 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                     <DocumentosLotePanel
                       lote={lote}
                       canManage={puedeGestionarTransito}
-                      onSubir={subirDocumentoLote}
                       onEliminar={eliminarDocumentoLote}
                       onDescargar={descargarDocumentoLote}
                     />
@@ -664,18 +689,8 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                       lote={lote}
                       canManage={puedeGestionarTransito}
                       onActualizar={actualizarExpediente}
-                      onSubirDocumento={subirDocumentoExpediente}
                       onEliminarDocumento={eliminarDocumentoExpediente}
                       onDescargarDocumento={descargarDocumentoExpediente}
-                    />
-
-                    <VistosBuenosPanel
-                      lote={lote}
-                      canManage={puedeGestionarTransito}
-                      onCrear={crearVistoBueno}
-                      onActualizar={actualizarVistoBueno}
-                      onSubirDocumento={subirDocumentoVistoBueno}
-                      onDescargarDocumento={descargarDocumentoVistoBueno}
                     />
                   </div>
                 ))}
@@ -992,8 +1007,8 @@ interface DocumentosInicialesPanelProps {
   canManage: boolean;
   /** Asociar a embarque exige IMPORTACIONES_GESTIONAR_TRANSITO (no el permiso de crear). */
   puedeAsociarEmbarque: boolean;
+  puedeVerCorreos: boolean;
   onAsociado: () => void;
-  onSubir: (ordenId: string, tipo: TipoDocumentoOrdenIntl, file: File) => Promise<void>;
   onEliminar: (ordenId: string, documentoId: string) => Promise<void>;
   onDescargar: (ordenId: string, documentoId: string) => Promise<Blob>;
 }
@@ -1003,26 +1018,11 @@ function DocumentosInicialesPanel({
   documentos,
   canManage,
   puedeAsociarEmbarque,
+  puedeVerCorreos,
   onAsociado,
-  onSubir,
   onEliminar,
   onDescargar,
 }: DocumentosInicialesPanelProps) {
-  const [subiendoTipo, setSubiendoTipo] = useState<TipoDocumentoOrdenIntl | null>(null);
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-
-  const handleSeleccion = async (tipo: TipoDocumentoOrdenIntl, file: File) => {
-    setSubiendoTipo(tipo);
-    try {
-      await onSubir(ordenId, tipo, file);
-      toast.success("Documento adjuntado.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Error al subir el documento.");
-    } finally {
-      setSubiendoTipo(null);
-    }
-  };
-
   const handleVer = async (documentoId: string) => {
     try {
       const blob = await onDescargar(ordenId, documentoId);
@@ -1043,6 +1043,8 @@ function DocumentosInicialesPanel({
   };
 
   const desdeCorreo = documentos.filter((d) => d.origen === "correo");
+  // Subidos antes de que la carga manual se quitara: solo se consultan.
+  const manuales = documentos.filter((d) => d.origen !== "correo");
 
   return (
     <div className="space-y-4">
@@ -1051,38 +1053,23 @@ function DocumentosInicialesPanel({
         documentos={desdeCorreo}
         canManage={canManage}
         puedeAsociarEmbarque={puedeAsociarEmbarque}
+        puedeVerCorreos={puedeVerCorreos}
         onAsociado={onAsociado}
         onVer={handleVer}
         onEliminar={handleEliminar}
       />
-      <section className="space-y-3">
-        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-          Subidos manualmente
-        </h4>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
-            const documentosDeEsteTipo = documentos.filter(
-              (d) => d.tipo === etiqueta && d.origen !== "correo",
-            );
-            return (
-              <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-                <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-                <input
-                  ref={(el) => {
-                    fileInputRefs.current[tipo] = el;
-                  }}
-                  type="file"
-                  accept="application/pdf,image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleSeleccion(tipo, file);
-                    e.target.value = "";
-                  }}
-                />
-                {documentosDeEsteTipo.length === 0 ? (
-                  <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
-                ) : (
+      {manuales.length > 0 && (
+        <section className="space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+            Subidos manualmente
+          </h4>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => {
+              const documentosDeEsteTipo = manuales.filter((d) => d.tipo === etiqueta);
+              if (documentosDeEsteTipo.length === 0) return null;
+              return (
+                <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
+                  <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
                   <ul className="mt-1.5 space-y-1">
                     {documentosDeEsteTipo.map((d) => (
                       <li key={d.id} className="flex items-center justify-between gap-1.5">
@@ -1107,25 +1094,12 @@ function DocumentosInicialesPanel({
                       </li>
                     ))}
                   </ul>
-                )}
-                {canManage && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    className="mt-1.5 h-7 w-full text-[11px]"
-                    disabled={subiendoTipo === tipo}
-                    onClick={() => fileInputRefs.current[tipo]?.click()}
-                  >
-                    <Upload className="h-3 w-3 mr-1" />
-                    {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -1133,7 +1107,6 @@ function DocumentosInicialesPanel({
 interface DocumentosLotePanelProps {
   lote: LoteImportacion;
   canManage: boolean;
-  onSubir: (loteId: string, tipo: TipoDocumentoLote, file: File) => Promise<void>;
   onEliminar: (loteId: string, documentoId: string) => Promise<void>;
   onDescargar: (loteId: string, documentoId: string) => Promise<Blob>;
 }
@@ -1143,25 +1116,10 @@ interface DocumentosLotePanelProps {
 function DocumentosLotePanel({
   lote,
   canManage,
-  onSubir,
   onEliminar,
   onDescargar,
 }: DocumentosLotePanelProps) {
-  const [subiendoTipo, setSubiendoTipo] = useState<TipoDocumentoLote | null>(null);
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const documentos: DocumentoLote[] = lote.documentos ?? [];
-
-  const handleSeleccion = async (tipo: TipoDocumentoLote, file: File) => {
-    setSubiendoTipo(tipo);
-    try {
-      await onSubir(lote.id, tipo, file);
-      toast.success("Documento adjuntado.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Error al subir el documento.");
-    } finally {
-      setSubiendoTipo(null);
-    }
-  };
 
   const handleVer = async (documentoId: string) => {
     try {
@@ -1189,8 +1147,8 @@ function DocumentosLotePanel({
           Documentos del lote
         </h4>
         <p className="text-[10px] text-slate-500">
-          La factura comercial, la DIM y el certificado de origen se adjuntan en el expediente
-          aduanero. Aquí no se valida obligatoriedad.
+          La factura comercial, la DIM y el certificado de origen quedan en el expediente aduanero.
+          Aquí no se valida obligatoriedad.
         </p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1199,19 +1157,6 @@ function DocumentosLotePanel({
           return (
             <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
               <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-              <input
-                ref={(el) => {
-                  fileInputRefs.current[tipo] = el;
-                }}
-                type="file"
-                accept="application/pdf,image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleSeleccion(tipo, file);
-                  e.target.value = "";
-                }}
-              />
               {deEsteTipo.length === 0 ? (
                 <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
               ) : (
@@ -1240,19 +1185,6 @@ function DocumentosLotePanel({
                   ))}
                 </ul>
               )}
-              {canManage && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="mt-1.5 h-7 w-full text-[11px]"
-                  disabled={subiendoTipo === tipo}
-                  onClick={() => fileInputRefs.current[tipo]?.click()}
-                >
-                  <Upload className="h-3 w-3 mr-1" />
-                  {subiendoTipo === tipo ? "Subiendo..." : "Adjuntar"}
-                </Button>
-              )}
             </div>
           );
         })}
@@ -1267,7 +1199,6 @@ interface DocumentoExpedienteSlotProps {
   etiqueta: string;
   archivo: { nombre: string; mime: string | null; tamano: number | null } | null;
   canManage: boolean;
-  onSubir: (loteId: string, tipo: TipoDocumentoExpediente, file: File) => Promise<void>;
   onEliminar: (loteId: string, tipo: TipoDocumentoExpediente) => Promise<void>;
   onDescargar: (loteId: string, tipo: TipoDocumentoExpediente) => Promise<Blob>;
 }
@@ -1278,28 +1209,9 @@ function DocumentoExpedienteSlot({
   etiqueta,
   archivo,
   canManage,
-  onSubir,
   onEliminar,
   onDescargar,
 }: DocumentoExpedienteSlotProps) {
-  const [subiendo, setSubiendo] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleSeleccion = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSubiendo(true);
-    try {
-      await onSubir(loteId, tipo, file);
-      toast.success(`${etiqueta} adjuntado.`);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : `Error al subir ${etiqueta}.`);
-    } finally {
-      setSubiendo(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const handleVer = async () => {
     try {
       const blob = await onDescargar(loteId, tipo);
@@ -1321,13 +1233,6 @@ function DocumentoExpedienteSlot({
   return (
     <div className="rounded-md border border-slate-200 p-2.5">
       <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="application/pdf,image/png,image/jpeg,image/webp"
-        className="hidden"
-        onChange={handleSeleccion}
-      />
       {archivo ? (
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <p className="truncate text-[11px] text-slate-700">{archivo.nombre}</p>
@@ -1342,41 +1247,18 @@ function DocumentoExpedienteSlot({
               Ver
             </Button>
             {canManage && (
-              <>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="h-6 px-2 text-[10px]"
-                  disabled={subiendo}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {subiendo ? "..." : "Reemplazar"}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="destructive"
-                  className="h-6 px-2 text-[10px]"
-                  onClick={handleEliminar}
-                >
-                  Eliminar
-                </Button>
-              </>
+              <Button
+                type="button"
+                size="xs"
+                variant="destructive"
+                className="h-6 px-2 text-[10px]"
+                onClick={handleEliminar}
+              >
+                Eliminar
+              </Button>
             )}
           </div>
         </div>
-      ) : canManage ? (
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="mt-1.5 h-7 w-full text-[11px]"
-          disabled={subiendo}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Upload className="h-3 w-3 mr-1" /> {subiendo ? "Subiendo..." : "Adjuntar"}
-        </Button>
       ) : (
         <p className="mt-1.5 text-[11px] text-slate-400">Sin adjuntar</p>
       )}
@@ -1760,7 +1642,6 @@ interface ExpedienteAduaneroPanelProps {
   lote: LoteImportacion;
   canManage: boolean;
   onActualizar: (loteId: string, data: ActualizarExpedienteInput) => Promise<void>;
-  onSubirDocumento: (loteId: string, tipo: TipoDocumentoExpediente, file: File) => Promise<void>;
   onEliminarDocumento: (loteId: string, tipo: TipoDocumentoExpediente) => Promise<void>;
   onDescargarDocumento: (loteId: string, tipo: TipoDocumentoExpediente) => Promise<Blob>;
 }
@@ -1769,7 +1650,6 @@ function ExpedienteAduaneroPanel({
   lote,
   canManage,
   onActualizar,
-  onSubirDocumento,
   onEliminarDocumento,
   onDescargarDocumento,
 }: ExpedienteAduaneroPanelProps) {
@@ -1948,225 +1828,11 @@ function ExpedienteAduaneroPanel({
             etiqueta={etiqueta}
             archivo={expediente?.documentos[DOC_KEY[tipo]] ?? null}
             canManage={canManage}
-            onSubir={onSubirDocumento}
             onEliminar={onEliminarDocumento}
             onDescargar={onDescargarDocumento}
           />
         ))}
       </div>
-    </div>
-  );
-}
-
-interface VistosBuenosPanelProps {
-  lote: LoteImportacion;
-  canManage: boolean;
-  onCrear: (loteId: string, data: CrearVistoBuenoInput) => Promise<void>;
-  onActualizar: (vistoId: string, data: ActualizarVistoBuenoInput) => Promise<void>;
-  onSubirDocumento: (vistoId: string, file: File) => Promise<void>;
-  onDescargarDocumento: (vistoId: string) => Promise<Blob>;
-}
-
-function VistosBuenosPanel({
-  lote,
-  canManage,
-  onCrear,
-  onActualizar,
-  onSubirDocumento,
-  onDescargarDocumento,
-}: VistosBuenosPanelProps) {
-  const [formAbierto, setFormAbierto] = useState(false);
-  const [form, setForm] = useState({ entidad: "", numero: "", fecha: "" });
-  const [guardando, setGuardando] = useState(false);
-  const [subiendoId, setSubiendoId] = useState<string | null>(null);
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-
-  const handleCrear = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.entidad.trim()) return;
-    setGuardando(true);
-    try {
-      await onCrear(lote.id, {
-        entidad: form.entidad.trim(),
-        numero: form.numero.trim() || undefined,
-        fecha: form.fecha || undefined,
-      });
-      toast.success("Visto bueno registrado.");
-      setForm({ entidad: "", numero: "", fecha: "" });
-      setFormAbierto(false);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Error al registrar el visto bueno.");
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const handleCambiarEstado = async (vb: VistoBuenoAduanero, estado: string) => {
-    try {
-      await onActualizar(vb.id, { estado });
-      toast.success(`${vb.entidad}: ${estado}.`);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Error al actualizar el visto bueno.");
-    }
-  };
-
-  const handleSeleccionDocumento = async (vb: VistoBuenoAduanero, file: File) => {
-    setSubiendoId(vb.id);
-    try {
-      await onSubirDocumento(vb.id, file);
-      toast.success("Documento adjuntado.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Error al subir el documento.");
-    } finally {
-      setSubiendoId(null);
-    }
-  };
-
-  const handleVerDocumento = async (vb: VistoBuenoAduanero) => {
-    try {
-      const blob = await onDescargarDocumento(vb.id);
-      window.open(URL.createObjectURL(blob), "_blank");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "No fue posible abrir el documento.");
-    }
-  };
-
-  const vistosBuenos = lote.expediente?.vistosBuenos ?? [];
-
-  return (
-    <div className="rounded-md border border-slate-200 p-3">
-      <div className="flex items-center justify-between">
-        <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
-          Vistos buenos
-        </h4>
-        {canManage && (
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="h-6 px-2 text-[10px]"
-            onClick={() => setFormAbierto((v) => !v)}
-          >
-            <Plus className="h-3 w-3 mr-1" /> Registrar
-          </Button>
-        )}
-      </div>
-
-      {formAbierto && (
-        <form onSubmit={handleCrear} className="mt-2 grid grid-cols-3 gap-2">
-          <Input
-            required
-            placeholder="Entidad (INVIMA, ICA...)"
-            value={form.entidad}
-            onChange={(e) => setForm({ ...form, entidad: e.target.value })}
-            className="h-8 text-[11px] border-slate-300"
-          />
-          <Input
-            placeholder="Número"
-            value={form.numero}
-            onChange={(e) => setForm({ ...form, numero: e.target.value })}
-            className="h-8 text-[11px] border-slate-300"
-          />
-          <div className="flex gap-1">
-            <Input
-              type="date"
-              value={form.fecha}
-              onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-              className="h-8 text-[11px] border-slate-300"
-            />
-            <Button
-              type="submit"
-              size="xs"
-              className="h-8 shrink-0 text-[11px]"
-              disabled={guardando}
-            >
-              {guardando ? "..." : "Guardar"}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {vistosBuenos.length === 0 ? (
-        <p className="mt-2 text-[11px] text-slate-500">Sin vistos buenos registrados.</p>
-      ) : (
-        <div className="mt-2 space-y-1.5">
-          {vistosBuenos.map((vb) => (
-            <div
-              key={vb.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5"
-            >
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-slate-800">
-                  {vb.entidad}
-                  {vb.numero ? ` · ${vb.numero}` : ""}
-                </p>
-                {vb.fecha && (
-                  <p className="text-[10px] text-slate-500">
-                    {new Date(vb.fecha).toLocaleDateString("es-CO")}
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {canManage ? (
-                  <Select value={vb.estado} onValueChange={(val) => handleCambiarEstado(vb, val)}>
-                    <SelectTrigger className="h-6 w-[110px] text-[10px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ESTADOS_VISTO_BUENO.map((estado) => (
-                        <SelectItem key={estado} value={estado} className="text-[11px]">
-                          {estado}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <EstadoBadge estado={vb.estado} />
-                )}
-                {vb.archivo ? (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    className="h-6 px-2 text-[10px]"
-                    onClick={() => handleVerDocumento(vb)}
-                  >
-                    Ver doc.
-                  </Button>
-                ) : (
-                  canManage && (
-                    <>
-                      <input
-                        ref={(el) => {
-                          fileInputRefs.current[vb.id] = el;
-                        }}
-                        type="file"
-                        accept="application/pdf,image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) handleSeleccionDocumento(vb, file);
-                          e.target.value = "";
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        className="h-6 px-2 text-[10px]"
-                        disabled={subiendoId === vb.id}
-                        onClick={() => fileInputRefs.current[vb.id]?.click()}
-                      >
-                        {subiendoId === vb.id ? "..." : "Adjuntar"}
-                      </Button>
-                    </>
-                  )
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

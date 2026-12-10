@@ -2,6 +2,7 @@
 // motivo documentado en document-extraction/pdf-text.ts: el index.js de
 // pdf-parse@1 trae un bloque de "modo debug" que falla bajo Vitest.
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
+import "../document-extraction/pdf-sin-avisos";
 
 /**
  * Un fragmento de texto del PDF con su POSICIÓN. A diferencia de

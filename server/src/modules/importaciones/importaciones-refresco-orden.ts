@@ -5,6 +5,7 @@ import {
 } from "../../integrations/document-extraction/ia-config";
 import type { ExtractorIa } from "../../integrations/document-extraction/extractor-ia-schema";
 import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
+import { registrarHitoTransitoDesdeIa } from "./importaciones-hito-transito-ia";
 
 /**
  * Refresco de datos de UNA orden al pulsar "Consultar estado": además de leer los
@@ -70,6 +71,19 @@ export async function refrescarDatosOrden(
       resultado.ia.estado = "error";
       console.error(
         "[importaciones-refresco] IA:",
+        ordenId,
+        error instanceof Error ? error.name : "error",
+      );
+    }
+  }
+
+  // --- Hito "En tránsito hacia Ricol" desde lecturas de IA ya guardadas ---
+  if (opciones.puedeIa) {
+    try {
+      await registrarHitoTransitoDesdeIa(tenantId, ordenId);
+    } catch (error) {
+      console.error(
+        "[importaciones-refresco] Hito de tránsito:",
         ordenId,
         error instanceof Error ? error.name : "error",
       );

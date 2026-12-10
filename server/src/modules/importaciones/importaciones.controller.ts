@@ -541,11 +541,12 @@ const serializarHitosLote = (l: LoteConDetalle) => {
       tipo: "LEVANTE",
       etiqueta: "Levante aduanero",
       fecha: levanteFecha,
-      origen: levanteFecha ? "Manual" : null,
+      origen: levanteFecha ? "Expediente aduanero" : null,
       fuente: levanteFecha ? "ExpedienteAduanero.fechaLevante" : null,
       registradoPor: null,
       nota: null,
     },
+    desdeFila("TRANSITO_HACIA_PLANTA"),
     recepcion,
   ];
 };
@@ -1662,13 +1663,41 @@ export const recibirPreCompraPlanta = async (req: AuthenticatedRequest, res: Res
     const tenantId = req.user!.tenantId;
     const lote = await prisma.loteImportacion.findFirst({
       where: { id: req.params.id, tenantId },
-      include: { ordenCompra: { include: { items: true } } },
+      include: {
+        ordenCompra: { include: { items: true } },
+        hitos: { select: { tipo: true, fecha: true } },
+      },
     });
     if (!lote) return res.status(404).json({ message: "Lote de importación no encontrado." });
     if (ordenNoOperable(lote.ordenCompra)) {
       return res
         .status(400)
         .json({ message: "La orden de este lote está anulada: no se puede recibir en planta." });
+    }
+
+    // Fecha de recepción opcional (p. ej. la de una prueba de entrega leída del correo y
+    // confirmada por una persona). Mismas reglas que cualquier hito real: no futura y coherente
+    // con los demás hitos. Sin ella, se conserva el comportamiento anterior.
+    let fechaRecepcionIndicada: Date | null = null;
+    const fechaTxt = req.body?.fechaRecepcion;
+    if (fechaTxt !== undefined && fechaTxt !== null && fechaTxt !== "") {
+      if (typeof fechaTxt !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fechaTxt)) {
+        return res.status(400).json({ message: "La fecha de recepción debe ser AAAA-MM-DD." });
+      }
+      fechaRecepcionIndicada = new Date(`${fechaTxt}T00:00:00.000Z`);
+      const existentes: HitosExistentes = {};
+      for (const h of lote.hitos) {
+        if ((TIPOS_HITO_LOTE as readonly string[]).includes(h.tipo)) {
+          existentes[h.tipo as TipoHitoLote] = h.fecha;
+        }
+      }
+      const errorFecha = validarHito(
+        "RECEPCION_PLANTA",
+        fechaRecepcionIndicada,
+        existentes,
+        new Date(),
+      );
+      if (errorFecha) return res.status(400).json({ message: errorFecha });
     }
     if (lote.estado === "Liberado pre-compra" || lote.estado === "Nacionalizado") {
       return res
@@ -1698,7 +1727,7 @@ export const recibirPreCompraPlanta = async (req: AuthenticatedRequest, res: Res
       };
     });
 
-    const fechaRecepcion = lote.fechaLlegadaReal ?? new Date();
+    const fechaRecepcion = fechaRecepcionIndicada ?? lote.fechaLlegadaReal ?? new Date();
 
     try {
       await prisma.$transaction(async (tx) => {
@@ -2035,6 +2064,7 @@ export const anularOrdenCompraIntl = async (req: AuthenticatedRequest, res: Resp
         data: { estado: "Anulada", eliminado: true },
       });
       if (count !== 1) throw new OrdenYaNoAnulableError();
+      await liberarVinculosSiesaDeAnuladas(tx, tenantId, { ordenCompraId: orden.id }, req.user!.id);
       const correoIds = await desvincularCorreosDeOrden(tx, {
         tenantId,
         ordenId: orden.id,
@@ -2721,6 +2751,7 @@ const ETAPA_HITO: Record<TipoHitoLote, string> = {
   EMBARQUE_REAL: "Embarque",
   LLEGADA_PUERTO: "Tránsito",
   INSPECCION_ADUANERA: "Aduana",
+  TRANSITO_HACIA_PLANTA: "Tránsito",
   RECEPCION_PLANTA: "Recepción",
 };
 
@@ -3179,3 +3210,4 @@ export const cerrarOrdenCompraIntl = async (req: AuthenticatedRequest, res: Resp
     return res.status(500).json({ message: "Error al cerrar la orden de compra internacional." });
   }
 };
+import { liberarVinculosSiesaDeAnuladas } from "./importaciones-siesa-vinculo";

@@ -7,9 +7,11 @@ import { fechaEnTexto } from "../../integrations/estado-importacion/html-filas";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
 import {
   crearExtractorIa,
+  crearLectorCorreoIa,
   leerConfigExtractorIa,
 } from "../../integrations/document-extraction/ia-config";
 import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
+import { registrarHitoTransitoDesdeIa } from "./importaciones-hito-transito-ia";
 import {
   adjuntarDocumentosDeCorreo,
   type ResultadoAdjuntos,
@@ -18,8 +20,13 @@ import {
   distribuirDocumentosDeCorreo,
   type ResultadoDistribucion,
 } from "./importaciones-distribucion-correo";
+import { aplicarTablaProveedor, type FilaConFecha } from "./importaciones-tabla-proveedor";
+import { conciliarAduana } from "./importaciones-conciliacion-aduana";
+import { reconocerDocumentosGuardados } from "./importaciones-reconocer-guardados";
+import { leerAvisosDeCorreos, type TextoCorreo } from "./importaciones-avisos-correo";
 import {
   buscarHallazgosEnGmail,
+  LIMITES_REVISION_COMPLETA,
   type AdjuntoCandidato,
   type AdjuntoOmitido,
   type GrupoHallazgos,
@@ -323,7 +330,7 @@ export function proponerEmbarque(hallazgos: Hallazgo[]): PropuestaEmbarque {
 
 type Fallo = { ok: false; status: number; message: string };
 
-async function cargarOrdenYResponsable(tenantId: string, ordenId: string) {
+export async function cargarOrdenYResponsable(tenantId: string, ordenId: string) {
   const orden = await prisma.ordenCompraIntl.findFirst({
     where: { id: ordenId, tenantId, eliminado: false },
     select: {
@@ -348,7 +355,7 @@ async function cargarOrdenYResponsable(tenantId: string, ordenId: string) {
 type OrdenConResponsable = NonNullable<Awaited<ReturnType<typeof cargarOrdenYResponsable>>>;
 
 /** Correo con el que se busca: el elegido en la orden o, si no hay, el del responsable. */
-function correoEfectivo(orden: OrdenConResponsable): string | null {
+export function correoEfectivo(orden: OrdenConResponsable): string | null {
   const elegido = orden.correoSeguimiento?.trim();
   return elegido || orden.responsableUsuario?.email?.trim() || null;
 }
@@ -603,7 +610,7 @@ export async function obtenerContextoDocumentacion(
 
 const ESTADOS_BUZON_BUSQUEDA = ["APROBADO", "ACTIVO"];
 
-function buscarBuzonAprobado(tenantId: string, direccion: string) {
+export function buscarBuzonAprobado(tenantId: string, direccion: string) {
   return prisma.buzonImportaciones.findFirst({
     where: { tenantId, direccion, estado: { in: ESTADOS_BUZON_BUSQUEDA } },
     select: { direccion: true },
@@ -637,6 +644,7 @@ async function ejecutarBusquedaGeneral(
   grupos: GrupoHallazgos[];
   adjuntos: AdjuntoCandidato[];
   omitidos: AdjuntoOmitido[];
+  tablas: FilaConFecha[];
 }> {
   const vacio = (motivo: string) => ({
     resumen: { realizada: false, motivo, consulta: null, mensajes: [] } as BusquedaGeneral,
@@ -644,6 +652,7 @@ async function ejecutarBusquedaGeneral(
     grupos: [] as GrupoHallazgos[],
     adjuntos: [] as AdjuntoCandidato[],
     omitidos: [] as AdjuntoOmitido[],
+    tablas: [] as FilaConFecha[],
   });
   const buzon = await buscarBuzonAprobado(tenantId, correo);
   if (!buzon) {
@@ -702,6 +711,7 @@ async function ejecutarBusquedaGeneral(
     grupos: resultado.grupos,
     adjuntos: resultado.adjuntos ?? [],
     omitidos: resultado.omitidos ?? [],
+    tablas: resultado.tablas ?? [],
   };
 }
 
@@ -861,6 +871,24 @@ export async function aplicarDocumentacionOrden(
   const aplicadas: AplicacionCampo[] = [];
   const revision = [...decision.revision];
 
+  // La tabla del correo del proveedor (por BL) es más precisa que el asunto: va primero.
+  // Exige el mismo permiso que editar el embarque.
+  let tablaConCambios = false;
+  if (opciones.adjuntar?.transito && general.tablas.length > 0) {
+    try {
+      const tabla = await aplicarTablaProveedor(tenantId, ordenId, general.tablas, {
+        id: usuarioId,
+        nombre: opciones.adjuntar.actorNombre,
+      });
+      tablaConCambios = tabla.cambios.length > 0;
+      decision.aplicar = decision.aplicar.filter(
+        (a) => !tabla.completados.has(`${a.loteId}:${a.campo}`),
+      );
+    } catch (error) {
+      console.error("Error al aplicar la tabla del correo:", error);
+    }
+  }
+
   if (decision.aplicar.length > 0) {
     const vigente = await prisma.$transaction(async (tx) => {
       if (!(await bloquearOrdenVigente(tx, tenantId, ordenId))) return false;
@@ -906,7 +934,7 @@ export async function aplicarDocumentacionOrden(
   }
 
   // Documentos de los correos que pertenecen a la importación.
-  let estadosActualizados = false;
+  let estadosActualizados = tablaConCambios;
   let documentos: ResultadoAdjuntos & { distribucion: ResultadoDistribucion } = {
     adjuntados: [],
     yaExistian: [],
@@ -997,6 +1025,8 @@ export interface ResultadoRevisionCorreos {
   errores: number;
 }
 
+const MAX_CORREOS_IA_POR_CICLO = 15;
+
 export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCorreos> {
   const resultado: ResultadoRevisionCorreos = {
     ordenes: 0,
@@ -1008,6 +1038,8 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
   const configIa = leerConfigExtractorIa();
   const extractorIa = crearExtractorIa(configIa);
   const presupuestoIa = { restantes: configIa.maxDocumentosPorCiclo };
+  const lectorCorreo = crearLectorCorreoIa(configIa);
+  const presupuestoCorreos = { restantes: MAX_CORREOS_IA_POR_CICLO };
   const ordenes = await prisma.ordenCompraIntl.findMany({
     where: { eliminado: false, estado: "Confirmada" },
     select: { id: true, tenantId: true },
@@ -1023,7 +1055,15 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
         resultado.omitidas += 1;
         continue;
       }
+      let textos: TextoCorreo[] = [];
       const r = await aplicarDocumentacionOrden(o.tenantId, o.id, null, email, {
+        buscarEnGmail: async (buzon, datos, lotes) => {
+          const hallado = await buscarHallazgosEnGmail(buzon, datos, lotes, {
+            limites: LIMITES_REVISION_COMPLETA,
+          });
+          textos = hallado?.textos ?? [];
+          return hallado;
+        },
         adjuntar: { actorNombre: "Sistema", transito: true, pagos: true },
       });
       if (!r.ok) {
@@ -1037,6 +1077,16 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
           presupuesto: presupuestoIa,
         });
       }
+      if (lectorCorreo) {
+        await leerAvisosDeCorreos(o.tenantId, o.id, textos, {
+          lector: lectorCorreo,
+          presupuesto: presupuestoCorreos,
+        });
+      }
+      await reconocerDocumentosGuardados(o.tenantId, o.id);
+      await conciliarAduana(o.tenantId, o.id);
+      // Independiente del presupuesto de IA: usa lecturas ya guardadas y la fecha de levante vigente.
+      await registrarHitoTransitoDesdeIa(o.tenantId, o.id);
       if (r.documentos.adjuntados.length > 0 || r.estadosActualizados || r.aplicados.length > 0) {
         resultado.conCambios += 1;
       }

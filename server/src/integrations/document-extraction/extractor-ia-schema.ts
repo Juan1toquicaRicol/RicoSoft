@@ -1,15 +1,33 @@
 import { z } from "zod";
 
 /**
- * Contrato de la extracción con IA (solo PROPONE; nunca escribe hitos, pagos,
- * costos ni contenedores). Versión 1.
+ * Contrato de la extracción con IA (solo PROPONE; nunca escribe pagos, costos ni
+ * contenedores; el único hito que puede originar es "En tránsito hacia Ricol", bajo
+ * condiciones estrictas, ver importaciones-hito-transito-ia). Versión 4.
  *
  * El JSON Schema que se envía a Gemini se escribe A MANO y debe coincidir con
  * el esquema Zod (lo verifica una prueba). No se genera desde Zod a propósito:
  * un reporte de la comunidad indica que la conversión puede emitir esquemas que
  * Gemini no acepta, y el fallo sería silencioso.
  */
-export const VERSION_ESQUEMA_IA = 1;
+export const VERSION_ESQUEMA_IA = 4;
+
+/** Tipos de documento de transporte que la IA puede identificar: comodato (hito de tránsito) y prueba de entrega (aviso de entrega). */
+export const TIPOS_DOCUMENTO_TRANSPORTE_IA = ["comodato_contenedor", "prueba_entrega"] as const;
+
+/**
+ * Soportes de la compra que la IA puede reconocer (útil en escaneados, donde las reglas no leen
+ * texto). Solo es una PROPUESTA: una persona confirma antes de archivar.
+ */
+export const TIPOS_DOCUMENTO_SOPORTE_IA = [
+  "certificado_origen",
+  "certificado_analisis",
+  "factura_comercial",
+  "lista_empaque",
+  "certificado_seguro",
+  "certificacion_precios",
+] as const;
+export type TipoDocumentoSoporteIa = (typeof TIPOS_DOCUMENTO_SOPORTE_IA)[number];
 
 export const CLASIFICACIONES_IA = [
   "hito_logistico",
@@ -51,6 +69,9 @@ export const ExtraccionIaSchema = z
           .nullable(),
         ubicacion_o_etapa: texto,
         fecha_hito_real: texto,
+        tipo_documento_transporte: z.enum(TIPOS_DOCUMENTO_TRANSPORTE_IA).nullable(),
+        tipo_documento_soporte: z.enum(TIPOS_DOCUMENTO_SOPORTE_IA).nullable(),
+        fecha_documento: texto,
         fecha_comprometida: texto,
         quien_tenia_el_turno: texto,
         insumo_nuestro_a_tiempo: z.boolean().nullable(),
@@ -178,6 +199,13 @@ export const ESQUEMA_JSON_EXTRACCION_IA = objeto({
     },
     ubicacion_o_etapa: anyOfTexto,
     fecha_hito_real: anyOfTexto,
+    tipo_documento_transporte: {
+      anyOf: [{ type: "string", enum: [...TIPOS_DOCUMENTO_TRANSPORTE_IA] }, { type: "null" }],
+    },
+    tipo_documento_soporte: {
+      anyOf: [{ type: "string", enum: [...TIPOS_DOCUMENTO_SOPORTE_IA] }, { type: "null" }],
+    },
+    fecha_documento: anyOfTexto,
     fecha_comprometida: anyOfTexto,
     quien_tenia_el_turno: anyOfTexto,
     insumo_nuestro_a_tiempo: anyOfBool,

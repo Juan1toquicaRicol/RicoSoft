@@ -72,15 +72,12 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import {
   useImportaciones,
   obtenerTrmOficial,
-  subirDocumentoOrdenCompraIntlStandalone,
   useBuscarItemsSiesa,
   useResponsablesImportacion,
   useConsecutivoImportaciones,
-  TIPOS_DOCUMENTO_ORDEN_INTL,
   type ItemOrdenInput,
   type TrmOficial,
   type ItemBusquedaSiesa,
-  type TipoDocumentoOrdenIntl,
 } from "@/hooks/use-importaciones";
 import { useProveedorBusqueda } from "@/hooks/use-proveedores";
 import { useCatalogo } from "@/hooks/use-catalogos";
@@ -464,16 +461,6 @@ function NuevaOrdenIntlPage({
   } = useCatalogo("UNIDAD_MEDIDA");
 
   const [guardando, setGuardando] = useState(false);
-  // Documentos iniciales (Cotización/Proforma Invoice/Oferta comercial/
-  // Otros): la orden todavía no existe en este punto del formulario, así
-  // que los archivos se "quedan en memoria" (File del navegador, nunca se
-  // suben todavía) y solo se envían al backend DESPUÉS de que la orden se
-  // crea exitosamente (ver handleConfirmarRegistro) — mismo id que necesita
-  // el endpoint POST /importaciones/:id/documentos/:tipo.
-  const [documentosPendientes, setDocumentosPendientes] = useState<
-    { tipo: TipoDocumentoOrdenIntl; file: File }[]
-  >([]);
-  const documentInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   // Explícito: si no hay proveedor catalogado, se debe marcar a propósito
   // "No catalogado / proveedor externo" para habilitar el nombre libre — no
   // es simplemente "dejar el selector vacío", así se evita el caso de una
@@ -786,25 +773,6 @@ function NuevaOrdenIntlPage({
           : `Orden ${numeroFinal} registrada.`,
       );
 
-      // La orden ya existe (tiene id): recién ahora se suben los documentos
-      // iniciales que quedaron en memoria. Un documento que falle no revierte
-      // la orden ya creada (nunca se pierde el registro por un adjunto) —
-      // solo se avisa cuál falló, para que el usuario lo reintente desde el
-      // detalle.
-      if (documentosPendientes.length > 0) {
-        const resultados = await Promise.allSettled(
-          documentosPendientes.map(({ tipo, file }) =>
-            subirDocumentoOrdenCompraIntlStandalone(creada.id, tipo, file),
-          ),
-        );
-        const fallidos = resultados.filter((r) => r.status === "rejected").length;
-        if (fallidos > 0) {
-          toast.error(
-            `${fallidos} documento(s) no se pudieron adjuntar. Puedes reintentarlo desde el detalle de la orden.`,
-          );
-        }
-      }
-
       setPreflightAbierto(false);
       navigate({
         to: "/importaciones/$id",
@@ -818,14 +786,6 @@ function NuevaOrdenIntlPage({
     } finally {
       setGuardando(false);
     }
-  };
-
-  const handleSeleccionarDocumento = (tipo: TipoDocumentoOrdenIntl, file: File) => {
-    setDocumentosPendientes((prev) => [...prev, { tipo, file }]);
-  };
-
-  const handleQuitarDocumentoPendiente = (index: number) => {
-    setDocumentosPendientes((prev) => prev.filter((_, i) => i !== index));
   };
 
   return (
@@ -1608,80 +1568,6 @@ function NuevaOrdenIntlPage({
                   </div>
                 </section>
 
-                {/* Documentos iniciales */}
-                <section className="space-y-2">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                      Documentos Iniciales
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Cotización, Proforma Invoice, oferta comercial u otros documentos de soporte.
-                      Se adjuntan a la orden justo después de registrarla.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {TIPOS_DOCUMENTO_ORDEN_INTL.map(({ tipo, etiqueta }) => (
-                      <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-                        <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
-                        <input
-                          ref={(el) => {
-                            documentInputRefs.current[tipo] = el;
-                          }}
-                          type="file"
-                          accept="application/pdf,image/png,image/jpeg,image/webp"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleSeleccionarDocumento(tipo, file);
-                            e.target.value = "";
-                          }}
-                        />
-                        {documentosPendientes
-                          .map((d, i) => ({ ...d, index: i }))
-                          .filter((d) => d.tipo === tipo).length === 0 ? (
-                          <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
-                        ) : (
-                          <ul className="mt-1.5 space-y-1">
-                            {documentosPendientes
-                              .map((d, i) => ({ ...d, index: i }))
-                              .filter((d) => d.tipo === tipo)
-                              .map((d) => (
-                                <li
-                                  key={d.index}
-                                  className="flex items-center justify-between gap-1.5"
-                                >
-                                  <span
-                                    className="truncate text-[11px] text-slate-700"
-                                    title={d.file.name}
-                                  >
-                                    {d.file.name}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    aria-label={`Quitar documento ${d.file.name}`}
-                                    className="shrink-0 text-slate-400 hover:text-red-600"
-                                    onClick={() => handleQuitarDocumentoPendiente(d.index)}
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                </li>
-                              ))}
-                          </ul>
-                        )}
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          className="mt-1.5 h-7 w-full text-[11px]"
-                          onClick={() => documentInputRefs.current[tipo]?.click()}
-                        >
-                          Adjuntar
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
                 {/* Observaciones */}
                 <section className="space-y-1">
                   <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -1758,10 +1644,6 @@ function NuevaOrdenIntlPage({
                   <div>
                     <dt className="inline text-slate-500">Ítems: </dt>
                     <dd className="inline font-semibold">{items.length}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline text-slate-500">Documentos por adjuntar: </dt>
-                    <dd className="inline font-semibold">{documentosPendientes.length}</dd>
                   </div>
                 </dl>
               </section>
