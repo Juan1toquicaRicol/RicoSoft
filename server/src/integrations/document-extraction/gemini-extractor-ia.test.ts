@@ -22,6 +22,9 @@ const extraccionValida = (): ExtraccionIa => ({
     pagos: null,
     ubicacion_o_etapa: null,
     fecha_hito_real: null,
+    tipo_documento_transporte: null,
+    tipo_documento_soporte: null,
+    fecha_documento: null,
     fecha_comprometida: null,
     quien_tenia_el_turno: null,
     insumo_nuestro_a_tiempo: null,
@@ -157,6 +160,49 @@ describe("GeminiExtractorIa", () => {
       });
       await expect(crear(cliente).extraer(pdf)).rejects.toMatchObject({ codigo: "cuota" });
       expect(generateContent).toHaveBeenCalledTimes(3);
+    });
+
+    const conRespaldo = (cliente: ClienteGenerativo) =>
+      new GeminiExtractorIa(cliente, {
+        modelo: "principal",
+        modeloRespaldo: "respaldo",
+        timeoutMs: 5000,
+        esperar: sinEspera,
+      });
+    const modelos = (f: { mock: { calls: unknown[][] } }) =>
+      f.mock.calls.map((c) => (c[0] as PeticionPrueba).model);
+
+    it("si el principal sigue saturado usa el respaldo y registra qué modelo respondió", async () => {
+      let llamadas = 0;
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        llamadas += 1;
+        if (llamadas <= 3) throw fallo({ status: 503 });
+        return { text: JSON.stringify(extraccionValida()) };
+      });
+      const extractor = conRespaldo(cliente);
+      await expect(extractor.extraer(pdf)).resolves.toBeDefined();
+      expect(modelos(generateContent)).toEqual(["principal", "principal", "principal", "respaldo"]);
+      expect(extractor.modelo).toBe("respaldo");
+    });
+
+    it("si ambos están saturados informa sobrecarga", async () => {
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        throw fallo({ status: 503 });
+      });
+      await expect(conRespaldo(cliente).extraer(pdf)).rejects.toMatchObject({
+        codigo: "sobrecarga",
+      });
+      expect(generateContent).toHaveBeenCalledTimes(6);
+    });
+
+    it("un fallo que no es saturación no pasa al respaldo", async () => {
+      const { cliente, generateContent } = clienteQueResponde(async () => {
+        throw fallo({ status: 403 });
+      });
+      await expect(conRespaldo(cliente).extraer(pdf)).rejects.toMatchObject({
+        codigo: "credenciales",
+      });
+      expect(modelos(generateContent)).toEqual(["principal"]);
     });
 
     it("un error que no es transitorio (clave rechazada) no se reintenta", async () => {

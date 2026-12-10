@@ -5,3 +5,18 @@ declare module "pdf-parse/lib/pdf-parse.js" {
   import pdfParse from "pdf-parse";
   export default pdfParse;
 }
+
+// Solo lo que usa pdf-sin-avisos.ts del worker de pdf.js.
+declare module "pdf-parse/lib/pdf.js/v1.10.100/build/pdf.worker.js" {
+  const pdfWorker: {
+    WorkerMessageHandler: {
+      setup(
+        handler: {
+          on(accion: string, manejador: (datos: { verbosity: number }) => void): void;
+        },
+        port: null,
+      ): void;
+    };
+  };
+  export default pdfWorker;
+}

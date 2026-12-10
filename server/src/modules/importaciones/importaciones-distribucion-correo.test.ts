@@ -49,6 +49,7 @@ vi.mock("../../config/prisma", () => {
     },
     importacionHistorial: { create: f("historial") },
     auditoria: { create: f("auditoria") },
+    importacionNovedad: { findFirst: f("novedadFind"), create: f("novedadCreate") },
   };
   prisma.$transaction = async (arg: unknown) =>
     typeof arg === "function"
@@ -177,6 +178,38 @@ describe("DIM y factura comercial → expediente aduanero", () => {
     expect(
       JSON.parse(m.fn.ledgerUpdate.mock.calls[0][0].data.datosExtraidos).destinos,
     ).toHaveLength(1);
+  });
+
+  it("con constancia de levante lo registra en el expediente (fechaLevante) si estaba vacío", async () => {
+    await correr(
+      cand("Declaración de importación", {
+        "Documento de transporte (BL)": "100GX21391",
+        "Número de aceptación": "123456789",
+        "Fecha de aceptación": "2026-12-09",
+        "Fecha de levante": "2026-12-09",
+      }),
+    );
+    expect(m.fn.expCreate.mock.calls[0][0].data.fechaLevante.toISOString()).toBe(
+      "2026-12-09T00:00:00.000Z",
+    );
+  });
+
+  it("no pisa una fecha de levante que ya tiene el expediente", async () => {
+    m.fn.expFind.mockResolvedValue({
+      id: "e-1",
+      tenantId: T,
+      dimRuta: "l-1/x.pdf",
+      numeroDIM: "123456789",
+      fechaDIM: new Date("2026-12-09"),
+      fechaLevante: new Date("2026-12-08"),
+    });
+    await correr(
+      cand("Declaración de importación", {
+        "Documento de transporte (BL)": "100GX21391",
+        "Fecha de levante": "2026-12-09",
+      }),
+    );
+    expect(m.fn.expUpdate).not.toHaveBeenCalled();
   });
 
   it("no reemplaza un DIM ya cargado: solo completa número/fecha vacíos", async () => {
@@ -443,5 +476,101 @@ describe("B/L o AWB → archivo del embarque", () => {
       tipo: "B/L o AWB",
     });
     expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("comodato de contenedor → hito En tránsito hacia Ricol", () => {
+  const comodato = (datos: Record<string, string> = {}) =>
+    cand(
+      "Comodato de contenedor",
+      { BL: "100GX21391", Contenedor: "FYCU7123098", "Fecha del comodato": "2026-12-07", ...datos },
+      { hallazgos: [{ campo: "bl", valor: "100GX21391", evidencia: null }] },
+    );
+  const conLevante = (extra = {}) =>
+    lote({ expediente: { fechaLevante: new Date("2026-12-09") }, ...extra });
+
+  it("con levante registra el hito con la fecha del documento y origen Documento de correo", async () => {
+    m.fn.lotesFind.mockResolvedValue([
+      conLevante({ hitos: [{ tipo: "LLEGADA_PUERTO", fecha: new Date("2026-12-06") }] }),
+    ]);
+    const r = await correr(comodato());
+    expect(String(m.fn.hitoCreate.mock.calls[0][0].data.nota)).toBe("Leído de «doc.pdf»");
+    expect(m.fn.hitoCreate.mock.calls[0][0].data).toMatchObject({
+      tipo: "TRANSITO_HACIA_PLANTA",
+      origen: "Documento de correo",
+      tenantId: T,
+      loteId: "l-1",
+    });
+    expect(m.fn.hitoCreate.mock.calls[0][0].data.fecha.toISOString().slice(0, 10)).toBe(
+      "2026-12-07",
+    );
+    expect(r.estados.join(" ")).toMatch(/En tránsito hacia Ricol: 2026-12-07/);
+  });
+  it("sin levante en el expediente no registra el hito", async () => {
+    m.fn.lotesFind.mockResolvedValue([lote({ expediente: { fechaLevante: null } })]);
+    await correr(comodato());
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+  it("sin fecha legible en el documento no registra el hito (no inventa la fecha)", async () => {
+    m.fn.lotesFind.mockResolvedValue([conLevante()]);
+    await correr(comodato({ "Fecha del comodato": "" }));
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+  it("no pisa un hito existente", async () => {
+    m.fn.lotesFind.mockResolvedValue([
+      conLevante({ hitos: [{ tipo: "TRANSITO_HACIA_PLANTA", fecha: new Date("2026-12-08") }] }),
+    ]);
+    await correr(comodato());
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+  it("no lo registra si la fecha es anterior a la llegada a puerto", async () => {
+    m.fn.lotesFind.mockResolvedValue([
+      conLevante({ hitos: [{ tipo: "LLEGADA_PUERTO", fecha: new Date("2026-12-10") }] }),
+    ]);
+    await correr(comodato());
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+  it("sin permiso de tránsito no registra el hito", async () => {
+    m.fn.lotesFind.mockResolvedValue([conLevante()]);
+    await correr(comodato(), { transito: false, pagos: true });
+    expect(m.fn.hitoCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("pago que cubre varios pedidos", () => {
+  const compartido = (): AdjuntoCandidato => ({
+    ...cand(
+      "Comprobante de pago",
+      {},
+      {
+        pago: {
+          valor: 48400000,
+          moneda: "COP",
+          fecha: "2026-12-04",
+          destinatario: "Agencia",
+          referencia: null,
+        },
+      },
+    ),
+    pagoCompartido: true,
+  });
+
+  it("no registra el pago: crea una alerta que la sincronización automática no cierra", async () => {
+    m.fn.novedadFind.mockResolvedValue(null);
+    await correr(compartido());
+    expect(m.fn.pagoCreate).not.toHaveBeenCalled();
+    expect(m.fn.novedadCreate.mock.calls[0][0].data).toMatchObject({
+      tenantId: T,
+      ordenCompraId: O,
+      automatica: false,
+      tipo: "ProblemaFinanciero",
+    });
+  });
+
+  it("no repite la alerta", async () => {
+    m.fn.novedadFind.mockResolvedValue({ id: "n-1" });
+    await correr(compartido());
+    expect(m.fn.novedadCreate).not.toHaveBeenCalled();
+    expect(m.fn.pagoCreate).not.toHaveBeenCalled();
   });
 });

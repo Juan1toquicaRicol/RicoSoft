@@ -11,6 +11,9 @@ import {
 } from "./importaciones-documentacion-correo";
 import { refrescarDatosOrden } from "./importaciones-refresco-orden";
 import { asociarDocumentoAlEmbarque } from "./importaciones-asociacion-ia";
+import { confirmarSoporteIa } from "./importaciones-soporte-ia";
+import { obtenerCorreoDeDocumento } from "./importaciones-correo-completo";
+import { listarAvisosCorreo } from "./importaciones-avisos-correo";
 import { consultarConIa, mensajeErrorConsultaIa } from "./importaciones-consulta-ia";
 import { TIPOS_DOCUMENTO_LOTE } from "../../domain/importaciones/documentos-lote";
 
@@ -159,6 +162,33 @@ export const asociarDocumentoEmbarqueIa = async (req: AuthenticatedRequest, res:
   }
 };
 
+/**
+ * POST /importaciones/:id/documentos-correo/:docId/confirmar-soporte — la persona confirma el tipo
+ * que la IA propuso para un documento escaneado y se archiva. No recibe datos del cliente.
+ * Requiere IMPORTACIONES_GESTIONAR_TRANSITO (en la ruta).
+ */
+export const confirmarSoporteDocumento = async (req: AuthenticatedRequest, res: Response) => {
+  const { tenantId, id: usuarioId, nombre } = req.user!;
+  const orden = await prisma.ordenCompraIntl.findFirst({
+    where: { id: req.params.id, tenantId, eliminado: false },
+    select: { id: true, estado: true },
+  });
+  if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
+  if (orden.estado === "Anulada")
+    return res.status(409).json({ message: "La orden está anulada." });
+  try {
+    const r = await confirmarSoporteIa(tenantId, orden.id, req.params.docId, {
+      id: usuarioId,
+      nombre,
+    });
+    if (r.estado !== "archivado") return res.status(409).json({ message: r.motivo });
+    return res.json(r);
+  } catch (error) {
+    console.error("Error al confirmar el tipo de documento:", error);
+    return res.status(500).json({ message: "No se pudo archivar el documento." });
+  }
+};
+
 /** GET /importaciones/:id/correo-seguimiento — correo elegido y opciones disponibles. */
 export const obtenerCorreoSeguimiento = async (req: AuthenticatedRequest, res: Response) => {
   const { tenantId } = req.user!;
@@ -228,5 +258,63 @@ export const consultarIaImportacion = async (req: AuthenticatedRequest, res: Res
       error instanceof Error ? error.name : "error",
     );
     return res.status(500).json({ message: "No se pudo procesar la consulta." });
+  }
+};
+
+/**
+ * GET /importaciones/:id/avisos-correo — novedades que la IA leyó en los correos de la orden.
+ * Traen asunto y frases del correo: exige importaciones.correos_ver (ruta).
+ */
+export const obtenerAvisosCorreo = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const orden = await prisma.ordenCompraIntl.findFirst({
+      where: { id: req.params.id, tenantId, eliminado: false },
+      select: { id: true },
+    });
+    if (!orden) return res.status(404).json({ message: "Orden no encontrada." });
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ avisos: await listarAvisosCorreo(tenantId, orden.id) });
+  } catch (error) {
+    console.error("[importaciones] Error al listar los avisos de correo:", error);
+    return res.status(500).json({ message: "Error al consultar los avisos del correo." });
+  }
+};
+
+/**
+ * GET /importaciones/:id/documentos-correo/:docId/correo — correo completo (solo texto) del que
+ * llegó un documento, pedido a Gmail bajo demanda. Exige importaciones.correos_ver (ruta).
+ */
+export const obtenerCorreoDocumento = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { tenantId, id: usuarioId } = req.user!;
+    const r = await obtenerCorreoDeDocumento(tenantId, req.params.id, req.params.docId, {
+      usuarioId,
+    });
+    // El contenido de un correo no se guarda en cachés del navegador ni de intermediarios.
+    res.setHeader("Cache-Control", "no-store");
+    switch (r.estado) {
+      case "ok":
+        return res.json(r.correo);
+      case "documento_no_encontrado":
+        return res.status(404).json({ message: "Documento no encontrado." });
+      case "sin_correo_origen":
+        return res
+          .status(404)
+          .json({ message: "Este documento no tiene un correo de origen registrado." });
+      case "buzon_no_aprobado":
+        return res.status(409).json({
+          message: "El buzón de esta orden no está aprobado para consultar correos.",
+        });
+      case "no_disponible":
+        return res.status(404).json({ message: "El correo ya no está disponible en el buzón." });
+      default:
+        return res
+          .status(502)
+          .json({ message: "No se pudo consultar el buzón de correo en este momento." });
+    }
+  } catch (error) {
+    console.error("[importaciones] Error al abrir el correo de un documento:", error);
+    return res.status(500).json({ message: "Error al abrir el correo." });
   }
 };

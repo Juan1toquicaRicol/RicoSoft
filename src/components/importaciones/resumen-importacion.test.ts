@@ -347,3 +347,20 @@ describe("facturaDelPago", () => {
     expect(facturaDelPago("Pago a Naves S.A.", noFactura)).toBeNull();
   });
 });
+
+describe("BL del embarque frente a Siesa", () => {
+  const orden = (blAwb: string) =>
+    ({
+      observaciones: "IMPTA 1632 BL MAEU 200000046 CONT MRSU0000001",
+      lotes: [{ blAwb }],
+      documentos: [],
+      items: [],
+      pagos: [],
+    }) as never;
+
+  it("avisa si el embarque tiene otro BL y calla si es el mismo", () => {
+    expect(puntosDeRevision(orden("280785177")).join(" ")).toContain("no coincide");
+    expect(puntosDeRevision(orden("200000046")).join(" ")).not.toContain("no coincide");
+    expect(puntosDeRevision(orden("MAEU200000046")).join(" ")).not.toContain("no coincide");
+  });
+});

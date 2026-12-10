@@ -188,3 +188,142 @@ Total a pagar 53,55`;
     expect(a.datos.BL).toBe("100GX21391");
   });
 });
+
+describe("comodato de contenedor", () => {
+  const TEXTO =
+    "CONTRATO COMODATO PARA ELEMENTOS DE TRANSPORTE No. 17658 CIUDAD BUENAVENTURA FECHA 07-12-2026 " +
+    "USUARIO REPRESENTACIONES INDUSTRIALES DE COLOMBIA RICOL SAS CONTENEDOR No. FYCU7123098 " +
+    "NAVIERA WAN HAI LINE BL No. 100GX21391 MOTONAVE WAN HAI 372 VIAJE E031";
+  it("lo clasifica y lee BL, contenedor y la fecha dd-mm-aaaa como YYYY-MM-DD", () => {
+    const r = analizarDocumentoImportacion(TEXTO);
+    expect(r.clasificacion).toBe("Comodato de contenedor");
+    expect(r.datos).toMatchObject({
+      BL: "100GX21391",
+      Contenedor: "FYCU7123098",
+      "Fecha del comodato": "2026-12-07",
+    });
+    expect(r.hallazgos.map((h) => h.campo)).toEqual(["bl", "contenedor"]);
+  });
+  it("sin fecha legible no inventa una", () => {
+    const r = analizarDocumentoImportacion(TEXTO.replace("FECHA 07-12-2026", ""));
+    expect(r.clasificacion).toBe("Comodato de contenedor");
+    expect(r.datos["Fecha del comodato"]).toBeUndefined();
+  });
+  it("un texto cualquiera que menciona comodato no se clasifica como comodato de contenedor", () => {
+    expect(
+      analizarDocumentoImportacion(
+        "Acuerdo de comodato de un vehículo entre dos personas, texto largo de prueba.",
+      ).clasificacion,
+    ).toBe("Documento de correo");
+  });
+});
+
+describe("levante dentro de la DIM", () => {
+  const DIM =
+    "REPÚBLICA DE COLOMBIA Declaración de Importación 132 . No. Aceptación declaración 352026000893345 133 . Fecha: 2026 - 12 - 09 " +
+    "La nacionalización de mercancías para la declaración de importación con número de aceptación 352026000893345 SE AUTORIZA " +
+    "Datos del levante otorgado Automático Número : 352026000000001 Fecha : 2026-12-09 11:05:53 Autoadhesivo : 91000000000001 " +
+    "44 . Documento de transporte No. 100GX21391 Aceptación declaración";
+  it("lee número y fecha del levante otorgado", () => {
+    const r = analizarDocumentoImportacion(DIM);
+    expect(r.clasificacion).toBe("Declaración de importación");
+    expect(r.datos["Número de levante"]).toBe("352026000000001");
+    expect(r.datos["Fecha de levante"]).toBe("2026-12-09");
+  });
+  it("sin constancia de levante no inventa la fecha", () => {
+    const r = analizarDocumentoImportacion(
+      DIM.replace(/Datos del levante otorgado.*?Autoadhesivo : \d+ /, ""),
+    );
+    expect(r.datos["Fecha de levante"]).toBeUndefined();
+  });
+});
+
+describe("BL con número solo de dígitos (formato Maersk)", () => {
+  const bl = [
+    "MAEU SCAC B/L No.",
+    "BILL OF LADING FOR OCEAN TRANSPORT",
+    "280785177",
+    "Shipper (As principal) DEMO SUPPLIER LLC",
+    "Consignee (Negotiable only if consigned to order) DEMO IMPORTER SAS",
+    "CAAU0000003 40 DRY 990 BAGS 25199.000 KGS",
+    "B/L: 280785177",
+  ].join("\n");
+
+  it("lo reconoce como B/L y lee el número", () => {
+    expect(analizarDocumentoImportacion(bl)).toMatchObject({
+      clasificacion: "B/L o AWB",
+      datos: { BL: "280785177" },
+    });
+  });
+
+  it("un documento que solo menciona un número de BL, sin ser el formulario, no es un B/L", () => {
+    const certificado = [
+      "INSURANCE CERTIFICATE for the goods shipped under bill of lading",
+      "B/L: 280785177",
+      "Insured: DEMO IMPORTER SAS, shipment details and conditions of coverage apply",
+    ].join("\n");
+    expect(analizarDocumentoImportacion(certificado).clasificacion).not.toBe("B/L o AWB");
+  });
+});
+
+describe("soportes del proveedor extranjero (texto con palabras partidas)", () => {
+  it("reconoce un certificado de análisis y lee lote, producto y fecha", () => {
+    const r = analizarDocumentoImportacion(
+      "DEMO CHEMICALS LLC CERTIFICA TE OF ANALYSIS TO WHOM IT MA Y CONCERN DATE : 05 OCT OBER 2026 COMMODITY : HDPE X100 DEMO'S REFERENCE : 1-9.000 LOT NO. : 25000000000001 WE HEREBY CERTIFY THAT THE ABOVE GOODS ARE TESTED",
+    );
+    expect(r.clasificacion).toBe("Certificado de análisis (COA)");
+    expect(r.datos).toEqual({
+      Producto: "HDPE X100",
+      "Lote del fabricante": "25000000000001",
+      Fecha: "2026-10-05",
+    });
+  });
+
+  it("reconoce la factura de venta del proveedor y unifica el formato de los montos", () => {
+    const r = analizarDocumentoImportacion(
+      "INVOICE Demo Chemicals LLC Bill To: Empresa Demo Colombia Invoice Number: 575000 Invoice Date: 21 November 2026 DUE DATE: 19 February 2027 Payment Terms: 90 days from B/L date CIF Buenaventura Invoice Amount: $ 29,700.00 FOB VALUE: 25.358,73 USD FREIGHT VALUE: 4.332,00 USD INSURANCE VALUE: 9,27 USD",
+    );
+    expect(r.clasificacion).toBe("Factura comercial");
+    expect(r.datos).toMatchObject({
+      "Factura No.": "575000",
+      Fecha: "2026-11-21",
+      Vence: "2027-02-19",
+      "Total (USD)": "29,700.00",
+      "FOB (USD)": "25,358.73",
+      "Flete (USD)": "4,332.00",
+      "Seguro (USD)": "9.27",
+    });
+  });
+
+  it("no toma una proforma como factura comercial", () => {
+    const r = analizarDocumentoImportacion(
+      "PROFORMA INVOICE Demo Chemicals LLC Bill To: Empresa Demo Colombia Invoice Number: 1 CIF Buenaventura Invoice Amount: $ 10.00",
+    );
+    expect(r.clasificacion).toBe("Documento de correo");
+  });
+
+  it("reconoce lista de empaque y certificado de seguro", () => {
+    const lista = analizarDocumentoImportacion(
+      "TO WHOM IT MAY CONCERN CARRIER : DEMO LINE Container ID Seal Lot Bags ABCU1234567 3099 25000000000001 660 PACKING LIST DESCRIPTION OF GOODS WEIGHT NET WEIGHT GROSS WEIGHT",
+    );
+    expect(lista.clasificacion).toBe("Lista de empaque");
+    expect(lista.datos["Contenedores"]).toBe("ABCU1234567");
+    const seguro = analizarDocumentoImportacion(
+      "INSURANCE CERTIFICATE Certificate of Insurance Reference No B100000000XX26 Loss or damage recoverable under this insurance is payable on surrender of the original certificate",
+    );
+    expect(seguro.clasificacion).toBe("Certificado de seguro");
+    expect(seguro.datos["Certificado No."]).toBe("B100000000XX26");
+  });
+
+  it("lee BL, factura y arribo de la certificación de precios", () => {
+    const r = analizarDocumentoImportacion(
+      "Sres. Direccion de Impuestos y Aduanas Nacionales DIAN CERTIFICACION Con la presente hacemos constar que, se cerró negociación, para la importación. Este material fue despachado con el B L 280000001 , Factura No. 575000 fecha 21 de noviembre de 202 6 , fecha de arribo a Buenaventura el 17 de diciem bre de 202 6 , en el momento",
+    );
+    expect(r.clasificacion).toBe("Certificación de precios");
+    expect(r.datos).toEqual({
+      BL: "280000001",
+      "Factura No.": "575000",
+      "Arribo estimado": "2026-12-17",
+    });
+  });
+});

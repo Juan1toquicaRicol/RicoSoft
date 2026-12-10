@@ -7,6 +7,8 @@ import {
   documentosDelEmbarque,
   resumenPagos,
   derivarAlertasEmbarque,
+  ultimoCorreoDelEmbarque,
+  entregaDetectadaPorIa,
   derivarChecklistEmbarque,
   derivarPendientesOrden,
   loteLlegoAPuerto,
@@ -409,5 +411,141 @@ describe("derivarSituacionEmbarque", () => {
       derivarSituacionEmbarque(base({ hitos: [hito("RECEPCION_PLANTA", "2026-12-12")] }), ahora)
         .ubicacion,
     ).toBe("En planta");
+  });
+
+  it("con el hito En tránsito hacia Ricol: estado, ubicación y fuente (documento y correo) visibles", () => {
+    const nota =
+      "Leído por IA de «COMODATO.pdf» · correo «Comodato 17658» de transportes@x.test 2026-12-09 · confianza 0.95";
+    const h = {
+      ...(hito("TRANSITO_HACIA_PLANTA", "2026-12-07") as object),
+      origen: "Lectura IA",
+      nota,
+    };
+    const s = derivarSituacionEmbarque(
+      base({
+        hitos: [hito("LLEGADA_PUERTO", "2026-12-06"), h as never],
+        expediente: { estado: "Levantado", fechaLevante: "2026-12-09" } as never,
+      }),
+      ahora,
+    );
+    expect(s.estado).toBe("En tránsito hacia Ricol");
+    expect(s.ubicacion).toContain("planta de Ricol");
+    expect(s.detalle.join(" ")).toContain("Levante autorizado");
+    expect(s.respaldo).toMatchObject({ fecha: "2026-12-07", origen: "Lectura IA", fuente: nota });
+  });
+
+  it("En tránsito hacia Ricol: informa los días en ruta y NO inventa un plazo ni un retraso", () => {
+    const lote = base({ hitos: [hito("TRANSITO_HACIA_PLANTA", "2026-12-07")] });
+    const s = derivarSituacionEmbarque(lote, new Date("2026-12-11T15:00:00Z"));
+    expect(s.detalle.join(" ")).toContain("lleva 4 día(s) en ruta");
+    expect(s.detalle.join(" ")).not.toMatch(/atraso|retraso|plazo|debe llegar/i);
+    expect(
+      derivarAlertasEmbarque(lote, new Date("2026-12-20T00:00:00Z")).some((a) =>
+        /hacia planta|plazo/.test(a.texto),
+      ),
+    ).toBe(false);
+  });
+
+  it("la recepción en planta tiene prioridad sobre En tránsito hacia Ricol", () => {
+    expect(
+      derivarSituacionEmbarque(
+        base({
+          hitos: [
+            hito("TRANSITO_HACIA_PLANTA", "2026-12-07"),
+            hito("RECEPCION_PLANTA", "2026-12-12"),
+          ],
+        }),
+        ahora,
+      ).estado,
+    ).toBe("Recibido en planta");
+  });
+});
+
+describe("ultimoCorreoDelEmbarque", () => {
+  const doc = (origenFecha: string | null, clasificacion: string) => ({
+    nombreOriginal: "x.pdf",
+    origenFecha,
+    datosExtraidos: { clasificacion, datos: {} },
+  });
+  it("devuelve el correo más reciente e ignora documentos sin fecha de correo", () => {
+    expect(
+      ultimoCorreoDelEmbarque([
+        doc("2026-12-07T10:00:00Z", "DIM"),
+        doc("2026-12-09T13:00:00Z", "Comodato de contenedor"),
+        doc(null, "Otro"),
+      ]),
+    ).toEqual({ fecha: "2026-12-09T13:00:00Z", clasificacion: "Comodato de contenedor" });
+    expect(ultimoCorreoDelEmbarque([])).toBeNull();
+  });
+});
+
+describe("entregaDetectadaPorIa", () => {
+  const loteTransito = () =>
+    lote({ hitos: [hito("TRANSITO_HACIA_PLANTA", "2026-12-07") as never] });
+  const doc = (over: Record<string, unknown> = {}, datos: Record<string, unknown> = {}) => ({
+    nombreOriginal: "POD.pdf",
+    origenFecha: "2026-12-10T10:00:00Z",
+    datosExtraidos: {
+      clasificacion: "Otro",
+      datos: {},
+      extraccion_ia: {
+        estado: "ok" as const,
+        discrepancias: [],
+        resultado: {
+          datos_extraidos: {
+            tipo_documento_transporte: "prueba_entrega",
+            fecha_documento: "2026-12-10",
+            bl: "BL123456",
+            ...datos,
+          },
+          evidencia_y_confianza: {
+            confianza: 0.95,
+            requiere_revision_humana: false,
+            motivo_revision: null,
+          },
+        },
+        ...over,
+      },
+    },
+  });
+
+  it("detecta la entrega cuando se cumplen todas las condiciones", () => {
+    expect(entregaDetectadaPorIa(loteTransito(), [doc() as never])).toMatchObject({
+      fecha: "2026-12-10",
+      documento: "POD.pdf",
+      confianza: 0.95,
+    });
+  });
+
+  it("no detecta si falta una condición: baja confianza, revisión, discrepancias, otro BL, fecha anterior o tipo distinto", () => {
+    const malos = [doc({}, {})];
+    expect(malos).toHaveLength(1);
+    const casos = [
+      doc({ estado: "error" }),
+      doc({ discrepancias: [{ campo: "BL", reglas: "a", ia: "b" }] }),
+      doc({}, { bl: "OTRO123456" }),
+      doc({}, { fecha_documento: "2026-12-06" }),
+      doc({}, { fecha_documento: "10/12/2026" }),
+      doc({}, { tipo_documento_transporte: "comodato_contenedor" }),
+    ];
+    for (const c of casos) expect(entregaDetectadaPorIa(loteTransito(), [c as never])).toBeNull();
+    const baja = doc() as never as {
+      datosExtraidos: {
+        extraccion_ia: { resultado: { evidencia_y_confianza: { confianza: number } } };
+      };
+    };
+    baja.datosExtraidos.extraccion_ia.resultado.evidencia_y_confianza.confianza = 0.8;
+    expect(entregaDetectadaPorIa(loteTransito(), [baja as never])).toBeNull();
+  });
+
+  it("no detecta sin tránsito hacia planta ni si ya hay recepción", () => {
+    expect(entregaDetectadaPorIa(lote({}), [doc() as never])).toBeNull();
+    const recibido = lote({
+      hitos: [
+        hito("TRANSITO_HACIA_PLANTA", "2026-12-07") as never,
+        hito("RECEPCION_PLANTA", "2026-12-10") as never,
+      ],
+    });
+    expect(entregaDetectadaPorIa(recibido, [doc() as never])).toBeNull();
   });
 });

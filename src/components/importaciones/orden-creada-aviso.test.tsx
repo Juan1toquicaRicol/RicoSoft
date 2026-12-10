@@ -14,7 +14,7 @@ describe("OrdenCreadaAviso", () => {
       <OrdenCreadaAviso
         codigo="IMP-TEST-1"
         onCerrar={vi.fn()}
-        onAdjuntarDocumentos={vi.fn()}
+        onVerDocumentos={vi.fn()}
         onCrearLotes={vi.fn()}
       />,
     );
@@ -24,15 +24,13 @@ describe("OrdenCreadaAviso", () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain("Siguiente paso:");
     // Los documentos van primero: se suben después de persistir la orden.
-    expect(html.indexOf("Adjuntar documentos")).toBeLessThan(
-      html.indexOf("Crear lotes de embarque"),
-    );
+    expect(html.indexOf("Ver documentos")).toBeLessThan(html.indexOf("Crear lotes de embarque"));
   });
 
   it("omite las acciones que no corresponden (sin permiso/estado)", () => {
     const html = renderToStaticMarkup(<OrdenCreadaAviso codigo="IMP-TEST-1" onCerrar={vi.fn()} />);
     expect(html).not.toContain("Siguiente paso:");
-    expect(html).not.toContain("Adjuntar documentos");
+    expect(html).not.toContain("Ver documentos");
     expect(html).not.toContain("Crear lotes de embarque");
   });
 });

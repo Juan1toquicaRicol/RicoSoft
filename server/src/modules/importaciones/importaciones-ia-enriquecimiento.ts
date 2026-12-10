@@ -4,6 +4,7 @@ import { prisma } from "../../config/prisma";
 import { UPLOADS_DIR_ORDENES_COMPRA_INTL } from "../../middleware/upload.middleware";
 import {
   VERSION_ESQUEMA_IA,
+  CODIGOS_ERROR_IA_REINTENTABLES,
   ExtractorIaError,
   type ExtraccionIa,
   type ExtractorIa,
@@ -128,6 +129,19 @@ function rutaContenida(directorio: string, ruta: string): string | null {
 }
 
 /**
+ * La saturación y la cuota de la API son pasajeras y no dicen nada del documento: no deben
+ * agotar sus intentos en unos minutos. Se les da un margen mucho mayor (con el job cada 10 min
+ * y 3 intentos base, unas 5 horas); los demás errores conservan el tope normal.
+ */
+export const FACTOR_INTENTOS_TRANSITORIOS = 10;
+
+function topeIntentos(codigo: unknown, maxIntentos: number): number {
+  return (CODIGOS_ERROR_IA_REINTENTABLES as readonly unknown[]).includes(codigo)
+    ? maxIntentos * FACTOR_INTENTOS_TRANSITORIOS
+    : maxIntentos;
+}
+
+/**
  * Procesa como máximo `presupuesto.restantes` documentos PDF de correo de la orden
  * (tenant + orden verificados en la consulta). Un fallo en un documento no detiene los demás.
  */
@@ -157,7 +171,7 @@ export async function enriquecerDocumentosConIa(
       continue;
     }
     const intentosPrevios = typeof previo?.intentos === "number" ? previo.intentos : 0;
-    if (intentosPrevios >= opciones.maxIntentos) {
+    if (intentosPrevios >= topeIntentos(previo?.codigo, opciones.maxIntentos)) {
       resultado.omitidos += 1;
       continue;
     }
@@ -214,7 +228,7 @@ export async function enriquecerDocumentosConIa(
     } catch (error) {
       resultado.errores += 1;
       const codigo = error instanceof ExtractorIaError ? error.codigo : "api";
-      const agotado = intentos >= opciones.maxIntentos;
+      const agotado = intentos >= topeIntentos(codigo, opciones.maxIntentos);
       const bloque: BloqueIa = {
         estado: "error",
         origen: "ia",

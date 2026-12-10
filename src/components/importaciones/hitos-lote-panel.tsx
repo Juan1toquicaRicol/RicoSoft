@@ -20,6 +20,7 @@ const HITOS_MANUALES: TipoHitoLoteManual[] = [
   "EMBARQUE_REAL",
   "LLEGADA_PUERTO",
   "INSPECCION_ADUANERA",
+  "TRANSITO_HACIA_PLANTA",
 ];
 
 export interface HitosLotePanelProps {
@@ -117,6 +118,9 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
                     }`
                   : "Sin registrar"}
               </span>
+              {h.fecha && h.nota && (
+                <span className="basis-full pl-1 text-[10px] text-slate-500">Fuente: {h.nota}</span>
+              )}
               {manual && canManage && (
                 <span className="ml-auto flex items-center gap-1">
                   <Input

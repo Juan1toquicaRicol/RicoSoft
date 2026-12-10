@@ -14,10 +14,20 @@ export interface ReferenciasObservaciones {
   facturas: string[];
   /** Referencia corta del pedido ante la agencia, ej. "IMP P452". */
   referenciasImp: string[];
+  /** Número del pedido ("IMPTA 1632" → "1632"): en los correos aparece como "IMP 1632" o "IMP P1632". */
+  pedidos: string[];
 }
 
 const unicos = (xs: string[]) => [...new Set(xs)];
 const PATRON_CONT_VALIDO = /^[A-Z]{4}\d{7}$/;
+
+/**
+ * Números de pedido que menciona un texto ("IMP 1632", "IMP P452", "IMPTA 1632"). No toma los
+ * consecutivos con guion ("IMP-422" de Siesa, "IMP-2026-020" de RicoSoft): son otra numeración.
+ */
+export function pedidosMencionados(texto: string): string[] {
+  return unicos([...texto.matchAll(/\bIMP(?:TA)?[ \t.:#]*P?(\d{3,5})\b/gi)].map((m) => m[1]));
+}
 
 export function extraerReferenciasObservaciones(
   observaciones: string | null | undefined,
@@ -29,10 +39,15 @@ export function extraerReferenciasObservaciones(
     contenedoresInvalidos: [],
     facturas: [],
     referenciasImp: [],
+    pedidos: [],
   };
   if (!texto.trim()) return vacio;
 
-  const bls = [...texto.matchAll(/\bBL\s*[:#-]?\s*([A-Z0-9]{6,25})\b/g)]
+  // Siesa antepone el código de la naviera ("BL MAEU 200000046", "BL MAEU200000246"); en el
+  // BL y en los correos va solo el número.
+  const bls = [
+    ...texto.matchAll(/\bBL\s*[:#-]?\s*(?:MAEU\s*|[A-Z]{4}\s+(?=\d{6}))?([A-Z0-9]{6,25})\b/g),
+  ]
     .map((m) => m[1])
     .filter((v) => /\d/.test(v));
 
@@ -49,13 +64,15 @@ export function extraerReferenciasObservaciones(
     .map((m) => m[1])
     .filter((v) => /\d/.test(v));
 
-  const referenciasImp = [...texto.matchAll(/\bIMPTA\s+(\d{2,6})\b/g)].map((m) => `IMP P${m[1]}`);
+  const pedidos = unicos([...texto.matchAll(/\bIMPTA\s+(\d{2,6})\b/g)].map((m) => m[1]));
+  const referenciasImp = pedidos.map((p) => `IMP P${p}`);
 
   return {
     bls: unicos(bls),
     contenedores: unicos(contenedores),
     contenedoresInvalidos: unicos(invalidos),
     facturas: unicos(facturas),
-    referenciasImp: unicos(referenciasImp),
+    referenciasImp,
+    pedidos,
   };
 }

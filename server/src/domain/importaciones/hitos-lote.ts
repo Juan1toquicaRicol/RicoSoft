@@ -8,9 +8,12 @@
  * distintos y nunca se escriben unos sobre otros.
  *
  * Tipos:
- *  - EMBARQUE_REAL, LLEGADA_PUERTO, INSPECCION_ADUANERA: los registra una
+ *  - EMBARQUE_REAL, LLEGADA_PUERTO, INSPECCION_ADUANERA, TRANSITO_HACIA_PLANTA
+ *    (la mercancía salió del puerto rumbo a la planta): los registra una
  *    persona (confirmación humana / dato del forwarder o la agencia) con
- *    importaciones.gestionar_transito.
+ *    importaciones.gestionar_transito. TRANSITO_HACIA_PLANTA también la puede
+ *    registrar el sistema al leer un documento de transporte por correo, pero solo
+ *    si el expediente ya tiene fecha de levante (ver importaciones-distribucion-correo).
  *  - RECEPCION_PLANTA: solo la deriva el sistema al recibir el lote en planta
  *    (importaciones.recibir); no se puede forjar desde el endpoint manual.
  *
@@ -24,6 +27,7 @@ export const TIPOS_HITO_LOTE = [
   "EMBARQUE_REAL",
   "LLEGADA_PUERTO",
   "INSPECCION_ADUANERA",
+  "TRANSITO_HACIA_PLANTA",
   "RECEPCION_PLANTA",
 ] as const;
 export type TipoHitoLote = (typeof TIPOS_HITO_LOTE)[number];
@@ -33,12 +37,14 @@ export const TIPOS_HITO_MANUAL: readonly TipoHitoLote[] = [
   "EMBARQUE_REAL",
   "LLEGADA_PUERTO",
   "INSPECCION_ADUANERA",
+  "TRANSITO_HACIA_PLANTA",
 ];
 
 export const ETIQUETA_HITO: Record<TipoHitoLote, string> = {
   EMBARQUE_REAL: "Embarque (real)",
   LLEGADA_PUERTO: "Llegada a puerto (real)",
   INSPECCION_ADUANERA: "Inspección aduanera",
+  TRANSITO_HACIA_PLANTA: "En tránsito hacia Ricol",
   RECEPCION_PLANTA: "Recepción física en planta",
 };
 
@@ -54,6 +60,8 @@ export function esTipoHitoManual(valor: unknown): valor is TipoHitoLote {
 const ORDEN_CRONOLOGICO: ReadonlyArray<readonly [TipoHitoLote, TipoHitoLote]> = [
   ["EMBARQUE_REAL", "LLEGADA_PUERTO"],
   ["LLEGADA_PUERTO", "INSPECCION_ADUANERA"],
+  ["LLEGADA_PUERTO", "TRANSITO_HACIA_PLANTA"],
+  ["TRANSITO_HACIA_PLANTA", "RECEPCION_PLANTA"],
   ["LLEGADA_PUERTO", "RECEPCION_PLANTA"],
 ];
 

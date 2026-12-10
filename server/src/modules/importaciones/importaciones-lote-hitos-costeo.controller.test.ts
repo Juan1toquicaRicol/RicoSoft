@@ -162,6 +162,7 @@ const LOTE = {
   blAwb: "BL-1",
   estado: "En puerto",
   fechaLlegadaReal: null,
+  hitos: [] as Array<{ tipo: string; fecha: Date }>,
   ordenCompra: ORDEN,
   expediente: { estado: "Levantado", vistosBuenos: [] },
 };
@@ -341,6 +342,40 @@ describe("recibirPreCompraPlanta", () => {
     expect(filas).toHaveLength(2);
     expect(filas.every((f) => f.esProvisional)).toBe(true);
     expect(m.historialCreate.mock.calls[0][0].data.etapa).toBe("Recepción");
+  });
+
+  it("acepta una fecha de recepción indicada (p. ej. de una prueba de entrega) y la usa en lote e hito", async () => {
+    m.loteFindFirst.mockResolvedValue(LOTE_EN_TRANSITO);
+    const res = respuesta();
+    await recibirPreCompraPlanta(
+      peticion({ id: "lote-1" }, { fechaRecepcion: "2026-12-08" }),
+      res as never,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(m.hitoUpsert.mock.calls[0][0].create.fecha).toEqual(
+      new Date("2026-12-08T00:00:00.000Z"),
+    );
+    expect(m.loteUpdateMany.mock.calls[0][0].data.fechaLlegadaReal).toEqual(
+      new Date("2026-12-08T00:00:00.000Z"),
+    );
+  });
+
+  it("rechaza una fecha de recepción mal formada, futura o anterior al tránsito hacia planta", async () => {
+    for (const [fechaRecepcion, hitos] of [
+      ["08/12/2026", []],
+      ["2999-01-01", []],
+      [
+        "2026-12-06",
+        [{ tipo: "TRANSITO_HACIA_PLANTA", fecha: new Date("2026-12-07T00:00:00.000Z") }],
+      ],
+    ] as const) {
+      m.loteFindFirst.mockResolvedValue({ ...LOTE_EN_TRANSITO, hitos: [...hitos] });
+      const res = respuesta();
+      await recibirPreCompraPlanta(peticion({ id: "lote-1" }, { fechaRecepcion }), res as never);
+      expect(res.statusCode).toBe(400);
+    }
+    expect(m.costeoCreateMany).not.toHaveBeenCalled();
+    expect(m.hitoUpsert).not.toHaveBeenCalled();
   });
 
   it("recepción simultánea: el segundo proceso recibe 409 y no duplica costeo ni hito", async () => {

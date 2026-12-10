@@ -8,7 +8,7 @@ export interface OrdenCreadaAvisoProps {
   /** Número DEFINITIVO devuelto por el servidor (orden.codigo). */
   codigo: string;
   /** Si se omite, no se muestra la acción (p. ej. falta de permiso). */
-  onAdjuntarDocumentos?: () => void;
+  onVerDocumentos?: () => void;
   onCrearLotes?: () => void;
   onCerrar: () => void;
 }
@@ -20,7 +20,7 @@ export interface OrdenCreadaAvisoProps {
  */
 export function OrdenCreadaAviso({
   codigo,
-  onAdjuntarDocumentos,
+  onVerDocumentos,
   onCrearLotes,
   onCerrar,
 }: OrdenCreadaAvisoProps) {
@@ -43,7 +43,7 @@ export function OrdenCreadaAviso({
     temporizador.current = setTimeout(() => setMensajeCopia(""), 4000);
   };
 
-  const haySiguientePaso = !!onAdjuntarDocumentos || !!onCrearLotes;
+  const haySiguientePaso = !!onVerDocumentos || !!onCrearLotes;
 
   return (
     <section
@@ -90,18 +90,18 @@ export function OrdenCreadaAviso({
       {haySiguientePaso && (
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
           <span className="text-xs font-bold text-slate-700">Siguiente paso:</span>
-          {onAdjuntarDocumentos && (
+          {onVerDocumentos && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={onAdjuntarDocumentos}
+              onClick={onVerDocumentos}
               className="gap-2 border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100"
             >
-              <FileText className="h-4 w-4" aria-hidden="true" /> Adjuntar documentos
+              <FileText className="h-4 w-4" aria-hidden="true" /> Ver documentos
             </Button>
           )}
-          {onAdjuntarDocumentos && onCrearLotes && (
+          {onVerDocumentos && onCrearLotes && (
             <span aria-hidden="true" className="text-slate-400">
               ›
             </span>

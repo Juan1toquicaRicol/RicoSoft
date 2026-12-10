@@ -206,14 +206,23 @@ export class GoogleWorkspaceEmailProvider implements EmailProvider {
   ): Promise<EmailMessage[]> {
     signal?.throwIfAborted();
     const gmail = await this.obtenerCliente();
-    const tope = Math.min(Math.max(1, Math.floor(maxResults)), 50);
-    let ids: string[];
+    const tope = Math.min(Math.max(1, Math.floor(maxResults)), 200);
+    const ids: string[] = [];
     try {
-      const respuesta = await gmail.users.messages.list(
-        { userId: "me", q: consulta, maxResults: tope },
-        ...(signal ? [{ signal, retry: false }] : []),
-      );
-      ids = (respuesta.data.messages ?? []).flatMap((m) => (m.id ? [m.id] : []));
+      let pageToken: string | undefined;
+      do {
+        const respuesta = await gmail.users.messages.list(
+          {
+            userId: "me",
+            q: consulta,
+            maxResults: Math.min(tope - ids.length, 100),
+            ...(pageToken ? { pageToken } : {}),
+          },
+          ...(signal ? [{ signal, retry: false }] : []),
+        );
+        ids.push(...(respuesta.data.messages ?? []).flatMap((m) => (m.id ? [m.id] : [])));
+        pageToken = respuesta.data.nextPageToken ?? undefined;
+      } while (pageToken && ids.length < tope);
     } catch (error) {
       throw new EmailProviderError("Error al buscar mensajes en Gmail.", error);
     }
