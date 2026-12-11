@@ -1073,3 +1073,11 @@ Todo alta, corrección o retiro de un hito de embarque pasa por `registrarHito` 
 ## Importaciones: una sola regla para asociar por BL (2026-12-10)
 
 Aprobado por el responsable. Dos BL/AWB son el mismo si son idénticos (sin separadores) o si uno termina en el otro y el más corto tiene al menos 8 caracteres ("MAEU100GX21391" = "100GX21391"). Un embarque con BL idéntico gana sobre uno parcial; si quedan varios candidatos no se asigna ninguno. La regla vive en `server/src/domain/importaciones/bl.ts`, con copia en `src/lib/bl-importacion.ts` (una prueba verifica que coincidan). El cruce con el reporte de Agecoldex sigue exigiendo BL exacto.
+
+## Proformas: una sola creación, sin HTTP (2026-12-10)
+
+El formulario de proforma y la creación desde una cotización usan `registrarProforma` (`server/src/modules/proformas/proformas-creacion.ts`). No llamar el controlador con `req`/`res` simulados. La proforma desde un pedido sigue en su propio servicio (reglas distintas).
+
+## Importaciones: pantallas de detalle y nueva orden por piezas (2026-12-10)
+
+`importaciones.$id.tsx` reparte sus pestañas y diálogos en `src/components/importaciones/detalle/`; `importaciones.nueva.tsx` reparte sus etapas en `src/components/importaciones/nueva-orden/`. Las reglas de revisión antes de crear una orden están en `verificar-orden.ts`. Cambios de una pestaña o etapa van en su archivo, no en la ruta.
