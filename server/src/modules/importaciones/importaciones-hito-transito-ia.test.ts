@@ -170,3 +170,14 @@ describe("registrarHitoTransitoDesdeIa", () => {
     expect(await correr()).toBe(0);
   });
 });
+
+describe("BL sin el prefijo de la naviera", () => {
+  it("asocia el documento al embarque registrado con prefijo", async () => {
+    expect(await correr([doc()], [lote({ blAwb: "MAEU100GX21391" })])).toBe(1);
+  });
+
+  it("si coincide con dos embarques no adivina", async () => {
+    const lotes = [lote({ blAwb: "MAEU100GX21391" }), lote({ id: "l-2", blAwb: "COSU100GX21391" })];
+    expect(await correr([doc()], lotes)).toBe(0);
+  });
+});

@@ -16,6 +16,7 @@ import { extraerTextoPdf } from "../../integrations/document-extraction/pdf-text
 import { leerTablaEmbarqueProveedor } from "../../integrations/document-extraction/tabla-embarque-proveedor";
 import type { FilaConFecha } from "./importaciones-tabla-proveedor";
 import { RegexDocumentExtractionProvider } from "../../integrations/document-extraction/regex-extraction-provider";
+import { mismoBl } from "../../domain/importaciones/bl";
 
 /**
  * Búsqueda GENERAL (sin filtrar por etiqueta) en el buzón elegido en la orden,
@@ -214,12 +215,6 @@ function tieneIdentificadores(r?: ReferenciasObservaciones): boolean {
   return Boolean(
     r && (r.pedidos.length || r.bls.length || r.contenedores.length || r.facturas.length),
   );
-}
-
-/** Compara BL ignorando el prefijo de naviera ("MAEU200000046" = "200000046"). */
-export function mismoBl(a: string, b: string): boolean {
-  const [x, y] = [normalizar(a), normalizar(b)];
-  return x === y || (Math.min(x.length, y.length) >= 8 && (x.endsWith(y) || y.endsWith(x)));
 }
 
 /** Texto escrito en el propio mensaje, sin lo citado de correos anteriores. */

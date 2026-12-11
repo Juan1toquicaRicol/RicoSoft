@@ -8,6 +8,7 @@ import {
   type TipoHitoLote,
 } from "../../domain/importaciones/hitos-lote";
 import { ORIGEN_CORREO } from "./importaciones-adjuntos-correo";
+import { embarquesDelBl, normalizarBl } from "../../domain/importaciones/bl";
 
 /**
  * Hito "En tránsito hacia Ricol" a partir de la lectura de IA de un comodato de contenedor que
@@ -30,7 +31,6 @@ export const ORIGEN_HITO_IA = "Lectura IA";
 export const CONFIANZA_MINIMA_HITO_IA = 0.9;
 const TIPO: TipoHitoLote = "TRANSITO_HACIA_PLANTA";
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const esUnico = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
@@ -104,7 +104,7 @@ export async function registrarHitoTransitoDesdeIa(
 
       const blIa = typeof d?.bl === "string" ? normalizarBl(d.bl) : "";
       if (!blIa) continue;
-      const coinciden = lotes.filter((l) => normalizarBl(l.blAwb) === blIa);
+      const coinciden = embarquesDelBl(lotes, blIa);
       if (coinciden.length !== 1) continue;
       const lote = coinciden[0];
 

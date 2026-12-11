@@ -806,3 +806,22 @@ describe("revisarCorreosImportaciones (job)", () => {
     expect(m.ordenFindFirst.mock.calls.map((c) => c[0].where.tenantId)).toEqual(["t1", "t2", "t3"]);
   });
 });
+
+describe("decidirDatosEmbarque · BL sin el prefijo de la naviera", () => {
+  it("asigna los datos al embarque registrado con prefijo", () => {
+    const d = decidirDatosEmbarque(
+      [lote({ blAwb: "MAEU100GX21391" })],
+      [h("bl", "100GX21391"), h("contenedor", "MSKU1234567")],
+    );
+    expect(d.revision).toEqual([]);
+    expect(d.aplicar.map((a) => a.campo)).toContain("contenedor");
+  });
+
+  it("el mismo BL escrito con y sin prefijo no cuenta como dos", () => {
+    const d = decidirDatosEmbarque(
+      [lote({ blAwb: "MAEU100GX21391" })],
+      [h("bl", "100GX21391"), h("bl", "MAEU100GX21391"), h("contenedor", "MSKU1234567")],
+    );
+    expect(d.revision).toEqual([]);
+  });
+});

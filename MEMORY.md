@@ -1069,3 +1069,7 @@ La tarea automática y el botón "Consultar estado" usan `completarOrdenTrasCorr
 ## Importaciones: los hitos se escriben en un solo módulo (2026-12-10)
 
 Todo alta, corrección o retiro de un hito de embarque pasa por `registrarHito` / `retirarHito` (`server/src/modules/importaciones/importaciones-hitos.ts`), dentro de una transacción: guarda hito, historial, auditoría (si aplica) y el estado de tránsito derivado. No escribir `loteImportacionHito` desde otro archivo.
+
+## Importaciones: una sola regla para asociar por BL (2026-12-10)
+
+Aprobado por el responsable. Dos BL/AWB son el mismo si son idénticos (sin separadores) o si uno termina en el otro y el más corto tiene al menos 8 caracteres ("MAEU100GX21391" = "100GX21391"). Un embarque con BL idéntico gana sobre uno parcial; si quedan varios candidatos no se asigna ninguno. La regla vive en `server/src/domain/importaciones/bl.ts`, con copia en `src/lib/bl-importacion.ts` (una prueba verifica que coincidan). El cruce con el reporte de Agecoldex sigue exigiendo BL exacto.

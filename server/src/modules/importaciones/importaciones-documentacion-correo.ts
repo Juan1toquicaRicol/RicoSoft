@@ -30,6 +30,7 @@ import {
   type OrdenParaBusqueda,
   type ResultadoBusquedaGmail,
 } from "./importaciones-documentacion-gmail";
+import { embarquesDelBl, mismoBl, normalizarBl } from "../../domain/importaciones/bl";
 
 /**
  * Descubrimiento de documentación para tracking a partir de los correos que la
@@ -90,8 +91,6 @@ export interface DecisionDocumentacion {
   sinEmbarque: boolean;
 }
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
 function distintos(hallazgos: Hallazgo[], campo: string, normalizar: (v: string) => string) {
   const mapa = new Map<string, Hallazgo>();
   for (const h of hallazgos) {
@@ -133,7 +132,8 @@ export function decidirDatosEmbarque(
 
   let objetivo: LoteParaDecision | null = null;
   if (blsDocs.length > 0) {
-    objetivo = lotes.find((l) => blsDocs.includes(normalizarBl(l.blAwb))) ?? null;
+    const candidatos = [...new Set(blsDocs.flatMap((b) => embarquesDelBl(lotes, b)))];
+    objetivo = candidatos[0] ?? null;
     if (!objetivo) {
       decision.revision.push({
         campo: "bl",
@@ -142,7 +142,8 @@ export function decidirDatosEmbarque(
       });
       return decision;
     }
-    if (blsDocs.length > 1 && blsDocs.some((b) => b !== normalizarBl(objetivo!.blAwb))) {
+    const { blAwb } = objetivo;
+    if (candidatos.length > 1 || blsDocs.some((b) => !mismoBl(b, blAwb))) {
       decision.revision.push({
         campo: "bl",
         valores: identificadoresBl.map((h) => h.valor),
@@ -728,9 +729,8 @@ export function completarPropuestaConNotas(
     datos.blAwb = refs.bls[0];
     evidencias.blAwb = `${fuente}: BL ${refs.bls[0]}`;
   }
-  const mismoBl =
-    datos.blAwb !== null && refs.bls.some((b) => normalizarBl(b) === normalizarBl(datos.blAwb!));
-  if (mismoBl && !datos.contenedor && refs.contenedores.length > 0) {
+  const blDeSiesa = datos.blAwb !== null && refs.bls.some((b) => mismoBl(b, datos.blAwb!));
+  if (blDeSiesa && !datos.contenedor && refs.contenedores.length > 0) {
     datos.contenedor = refs.contenedores[0];
     evidencias.contenedor =
       `${fuente}: contenedores ${[...refs.contenedores, ...refs.contenedoresInvalidos].join(", ")}`.slice(
@@ -755,15 +755,12 @@ export interface CandidatoEmbarque {
 
 /** Un candidato por correo que trae un BL/AWB; sin duplicar el mismo BL. */
 export function candidatosDeGrupos(grupos: GrupoHallazgos[]): CandidatoEmbarque[] {
-  const vistos = new Set<string>();
   const candidatos: CandidatoEmbarque[] = [];
   for (const g of grupos) {
     const propuesta = proponerEmbarque(g.hallazgos);
     const bl = propuesta.datos.blAwb;
     if (!bl) continue;
-    const clave = normalizarBl(bl);
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
+    if (candidatos.some((c) => mismoBl(c.propuesta.datos.blAwb!, bl))) continue;
     candidatos.push({ fecha: g.fecha, remitente: g.remitente, asunto: g.asunto, propuesta });
   }
   return candidatos;

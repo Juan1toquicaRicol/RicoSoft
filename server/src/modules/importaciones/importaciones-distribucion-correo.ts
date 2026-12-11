@@ -16,6 +16,7 @@ import type { AnalisisDocumento } from "../../integrations/document-extraction/a
 import type { AdjuntoCandidato } from "./importaciones-documentacion-gmail";
 import { registrarHito } from "./importaciones-hitos";
 import { UPLOADS_DIR_PAGOS_IMPORTACION } from "./importaciones-uploads";
+import { embarquesDelBl } from "../../domain/importaciones/bl";
 
 /**
  * Lleva los documentos de correo ya adjuntados a la orden (ver
@@ -60,7 +61,6 @@ export interface ResultadoDistribucion {
   pendientes: Array<{ documento: string; motivo: string }>;
 }
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const fechaCorta = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (iso: string | undefined | null) => {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
@@ -126,16 +126,8 @@ export function contenedoresLeidos(texto: string | undefined): string[] {
  */
 export function loteDelDocumento(a: AnalisisDocumento | null, lotes: LoteDist[]): LoteDist | null {
   const bl = a?.datos["BL"] ?? a?.datos["Documento de transporte (BL)"];
-  if (bl) {
-    const n = normalizarBl(bl);
-    return (
-      lotes.find((l) => {
-        const m = normalizarBl(l.blAwb);
-        return m === n || (Math.min(m.length, n.length) >= 8 && (m.endsWith(n) || n.endsWith(m)));
-      }) ?? null
-    );
-  }
-  return lotes.length === 1 ? lotes[0] : null;
+  const candidatos = bl ? embarquesDelBl(lotes, bl) : lotes;
+  return candidatos.length === 1 ? candidatos[0] : null;
 }
 
 export async function distribuirDocumentosDeCorreo(params: {

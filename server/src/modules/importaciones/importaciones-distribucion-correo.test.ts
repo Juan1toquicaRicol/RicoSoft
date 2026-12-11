@@ -592,3 +592,20 @@ describe("pago que cubre varios pedidos", () => {
     expect(m.fn.pagoCreate).not.toHaveBeenCalled();
   });
 });
+
+describe("loteDelDocumento · BL sin el prefijo de la naviera", () => {
+  it("si coincide con dos embarques no elige ninguno", () => {
+    const analisis: AnalisisDocumento = {
+      clasificacion: "Certificado de fletes",
+      datos: { BL: "100GX21391" },
+      hallazgos: [],
+      legible: true,
+    };
+    const lotes = [
+      lote({ id: "a", blAwb: "MAEU100GX21391" }),
+      lote({ id: "b", blAwb: "COSU100GX21391" }),
+    ];
+    expect(loteDelDocumento(analisis, lotes)).toBeNull();
+    expect(loteDelDocumento(analisis, [lotes[0]])?.id).toBe("a");
+  });
+});

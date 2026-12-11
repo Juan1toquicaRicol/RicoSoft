@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
 import type { FilaEmbarqueProveedor } from "../../integrations/document-extraction/tabla-embarque-proveedor";
+import { embarquesDelBl } from "../../domain/importaciones/bl";
 
 /**
  * Aplica al embarque lo que dice la tabla del correo del proveedor:
@@ -20,7 +21,6 @@ export interface ResultadoTablaProveedor {
   completados: Set<string>;
 }
 
-const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const aFecha = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const corta = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -64,7 +64,7 @@ async function aplicarFilas(
   for (const lote of lotes) {
     // El correo más reciente que trae este BL es el que manda.
     const fila = filas
-      .filter((f) => normalizar(f.blAwb) === normalizar(lote.blAwb))
+      .filter((f) => embarquesDelBl(lotes, f.blAwb).includes(lote))
       .sort((a, b) => b.fechaCorreo.localeCompare(a.fechaCorreo))[0];
     if (!fila) continue;
 

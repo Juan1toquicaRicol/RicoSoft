@@ -9,6 +9,7 @@ import {
 } from "../../integrations/document-extraction/extractor-ia-schema";
 import { ORIGEN_CORREO } from "./importaciones-adjuntos-correo";
 import { distribuirDocumentosDeCorreo } from "./importaciones-distribucion-correo";
+import { embarquesDelBl, normalizarBl } from "../../domain/importaciones/bl";
 
 /**
  * Confirmación por una persona del tipo que la IA propuso para un documento que las reglas no
@@ -38,7 +39,6 @@ const rechazo = (motivo: string): ResultadoConfirmacionSoporte => ({
   estado: "no_confirmable",
   motivo,
 });
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 function leerJson(texto: string | null): Record<string, unknown> {
   try {
@@ -92,7 +92,7 @@ export async function confirmarSoporteIa(
     select: { id: true, blAwb: true },
   });
   const blIa = typeof leido?.bl === "string" ? normalizarBl(leido.bl) : "";
-  const candidatos = blIa ? lotes.filter((l) => normalizarBl(l.blAwb) === blIa) : lotes;
+  const candidatos = blIa ? embarquesDelBl(lotes, blIa) : lotes;
   if (candidatos.length !== 1) {
     return rechazo(
       blIa && candidatos.length === 0

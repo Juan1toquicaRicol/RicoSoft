@@ -5,6 +5,7 @@ import {
   fechaHito,
   resumenPagos,
 } from "./seguimiento-derivado";
+import { mismoBl } from "@/lib/bl-importacion";
 
 /** Indicadores del resumen de la importación, derivados SOLO de lo ya registrado. */
 export interface Indicador {
@@ -123,7 +124,6 @@ const millones = (n: number) => `$${fmt(n / 1_000_000, 1)} M`;
  * (misma lectura que importaciones-observaciones.ts en el servidor).
  */
 function blsQueNoCoincidenConSiesa(orden: OrdenCompraIntl): string[] {
-  const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const deSiesa = [
     ...(orden.observaciones ?? "")
       .toUpperCase()
@@ -133,10 +133,7 @@ function blsQueNoCoincidenConSiesa(orden: OrdenCompraIntl): string[] {
     .filter((v) => /\d/.test(v));
   if (deSiesa.length === 0) return [];
   return (orden.lotes ?? [])
-    .filter((l) => {
-      const bl = normalizar(l.blAwb);
-      return !deSiesa.some((s) => bl.endsWith(s) || s.endsWith(bl));
-    })
+    .filter((l) => !deSiesa.some((s) => mismoBl(s, l.blAwb)))
     .map(
       (l) =>
         `El BL del embarque (${l.blAwb}) no coincide con el que registra Siesa (${deSiesa.join(", ")}). Verifica que el embarque y sus documentos sean de esta importación.`,
