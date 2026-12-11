@@ -19,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { confirmar } from "@/components/ui/confirmar";
 
 export const Route = createFileRoute("/configuracion/departamentos")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.DEPARTAMENTOS_VER),
@@ -107,7 +108,13 @@ function DepartamentosConfigPage() {
       nuevo === "GENERAL"
         ? `¿Convertir "${departamento.nombre}" en GENERAL? Quedará disponible para todas las empresas.`
         : `¿Convertir "${departamento.nombre}" en exclusivo de esta empresa? Otras empresas dejarán de poder usarlo (se bloqueará si ya lo están usando).`;
-    if (!confirm(mensaje)) return;
+    if (
+      !(await confirmar({
+        titulo: mensaje,
+        accion: nuevo === "GENERAL" ? "Convertir en general" : "Convertir en exclusivo",
+      }))
+    )
+      return;
     try {
       await fetchAuth(`/departamentos/${departamento.id}`, {
         method: "PATCH",
@@ -122,7 +129,14 @@ function DepartamentosConfigPage() {
   };
 
   const handleEliminar = async (departamento: DepartamentoApi) => {
-    if (!confirm(`¿Eliminar el departamento "${departamento.nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el departamento "${departamento.nombre}"?`,
+        accion: "Eliminar departamento",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await fetchAuth(`/departamentos/${departamento.id}`, { method: "DELETE" });
       fetchDepartamentos();
@@ -240,7 +254,7 @@ function DepartamentosConfigPage() {
                       {d.alcance === "GENERAL" ? (
                         <Badge
                           variant="outline"
-                          className="border-emerald-200 bg-emerald-50 text-emerald-700 gap-1"
+                          className="border-estado-success-border bg-estado-success-bg text-estado-success-fg gap-1"
                         >
                           <Globe2 className="h-3 w-3" /> General
                         </Badge>
@@ -256,10 +270,10 @@ function DepartamentosConfigPage() {
                   </TableCell>
                   <TableCell className="text-slate-600">
                     <span className="flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-slate-400" /> {d.usuariosAsignados}
+                      <Users className="h-3.5 w-3.5 text-slate-500" /> {d.usuariosAsignados}
                       {d.membresiasAsignadas > 0 && (
                         <span
-                          className="text-xs text-slate-400"
+                          className="text-xs text-slate-500"
                           title="Accesos de membresía (incluye acceso a otra empresa) que usan este departamento"
                         >
                           (+{d.membresiasAsignadas} membresía
@@ -304,7 +318,7 @@ function DepartamentosConfigPage() {
                       ) : (
                         <button
                           onClick={() => handleEliminar(d)}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
                           title="Eliminar departamento"
                         >
                           <Trash2 className="h-3.5 w-3.5 inline" />

@@ -21,12 +21,13 @@ import { FacturaDocumento } from "@/components/factura-documento";
 import { useDetalleFacturaVenta } from "@/hooks/use-ventas";
 import { money, formatCantidadPeso } from "@/lib/data";
 import { numeroDocumentoCartera } from "@/lib/estado-cuenta";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const fechaSiesa = (iso?: string | null) =>
   // Las fechas de Siesa llegan a medianoche UTC: sin timeZone se verían un día antes.
   iso ? new Date(iso).toLocaleDateString("es-CO", { timeZone: "UTC" }) : "—";
 
-const cabecera = "px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600";
+const cabecera = "px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600";
 
 /** Contenido de la factura (valores, factura electrónica y líneas); sin marco, para usar en diálogo o embebido. */
 function CuerpoDetalleFactura({
@@ -61,7 +62,7 @@ function CuerpoDetalleFactura({
 
   return (
     <>
-      {loading && <p className="py-6 text-center text-xs text-slate-500">Cargando detalle...</p>}
+      {loading && <BloqueCargando className="py-6" etiqueta="Cargando detalle..." />}
 
       {!loading && detalle && !detalle.disponible && (
         <p className="py-6 text-center text-xs text-slate-500">
@@ -87,7 +88,7 @@ function CuerpoDetalleFactura({
               },
             ].map((k) => (
               <div key={k.label} className="rounded-lg border border-slate-200 bg-white p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {k.label}
                 </p>
                 <p className="num mt-1 text-sm font-bold text-slate-900">{k.value}</p>
@@ -98,7 +99,7 @@ function CuerpoDetalleFactura({
           <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
             {fe ? (
               <div className="min-w-0 flex-1 space-y-1 text-xs text-slate-800">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Factura electrónica (DIAN)
                 </p>
                 <p>
@@ -107,15 +108,17 @@ function CuerpoDetalleFactura({
                 </p>
                 <p>
                   Estado:{" "}
-                  <span className={fe.rechazada ? "font-semibold text-red-700" : "font-semibold"}>
+                  <span
+                    className={
+                      fe.rechazada ? "font-semibold text-estado-danger-fg" : "font-semibold"
+                    }
+                  >
                     {fe.rechazada
                       ? `Rechazada${fe.motivoRechazo ? `: ${fe.motivoRechazo}` : ""}`
                       : (fe.mensaje ?? "—")}
                   </span>
                 </p>
-                <p className="break-all font-mono text-[10px] text-slate-600">
-                  CUFE: {fe.cufe ?? "—"}
-                </p>
+                <p className="break-all font-mono text-xs text-slate-600">CUFE: {fe.cufe ?? "—"}</p>
                 {fe.urlQr && /^https:\/\/[\w.-]*dian\.gov\.co\//i.test(fe.urlQr) && (
                   <a
                     href={fe.urlQr}

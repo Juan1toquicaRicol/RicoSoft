@@ -10,6 +10,7 @@ import path from "path";
 import { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import {
   UPLOADS_DIR_EXPEDIENTES,
@@ -41,7 +42,7 @@ import {
   type HitosExistentes,
   type TipoHitoLote,
 } from "../../domain/importaciones/hitos-lote";
-import { sincronizarEstadoTransito } from "./importaciones-estado-transito";
+import { registrarHito, retirarHito } from "./importaciones-hitos";
 import { obtenerTrmOficial } from "../../integrations/trm/trm.service";
 import {
   buscarItemsSiesa,
@@ -735,14 +736,6 @@ const INCLUDE_ORDEN_DETALLE = {
   pagos: { orderBy: { fechaVencimiento: "asc" as const } },
   documentos: { orderBy: { createdAt: "desc" as const } },
 };
-
-async function resolverCiaSiesa(tenantId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
 
 /**
  * Autocompletado de ítem para la tabla de "Ítems de la Orden" del modal de
@@ -1737,34 +1730,20 @@ export const recibirPreCompraPlanta = async (req: AuthenticatedRequest, res: Res
         });
         if (cambiado.count === 0) throw new ConflictoEstadoLoteError();
 
-        await tx.loteImportacionHito.upsert({
-          where: { loteId_tipo: { loteId: lote.id, tipo: "RECEPCION_PLANTA" } },
-          create: {
-            tenantId,
-            loteId: lote.id,
-            tipo: "RECEPCION_PLANTA",
-            fecha: fechaRecepcion,
-            origen: "Sistema",
-            registradoPorId: req.user!.id,
-            registradoPorNombre: req.user!.nombre,
-          },
-          update: {
-            fecha: fechaRecepcion,
-            origen: "Sistema",
-            registradoPorId: req.user!.id,
-            registradoPorNombre: req.user!.nombre,
+        await registrarHito(tx, {
+          tenantId,
+          lote,
+          tipo: "RECEPCION_PLANTA",
+          fecha: fechaRecepcion,
+          origen: "Sistema",
+          autor: req.user!,
+          corregir: true,
+          historial: {
+            accion: "Recibido en planta (pre-compra)",
+            detalle: `Lote ${lote.blAwb}: costeo provisional generado para ${costeosProvisionales.length} ítem(s).`,
           },
         });
         await tx.costeoImportacionDetalle.createMany({ data: costeosProvisionales });
-        await tx.importacionHistorial.create({
-          data: {
-            ordenCompraId: lote.ordenCompraId,
-            actor: req.user!.nombre,
-            accion: "Recibido en planta (pre-compra)",
-            detalle: `Lote ${lote.blAwb}: costeo provisional generado para ${costeosProvisionales.length} ítem(s).`,
-            etapa: "Recepción",
-          },
-        });
       });
     } catch (error) {
       if (error instanceof ConflictoEstadoLoteError) {
@@ -2747,14 +2726,6 @@ export const eliminarDocumentoOrdenCompraIntl = async (
 // datos con dueños distintos. Registrar o corregir deja el valor anterior en
 // ImportacionHistorial (append-only), en la misma transacción.
 
-const ETAPA_HITO: Record<TipoHitoLote, string> = {
-  EMBARQUE_REAL: "Embarque",
-  LLEGADA_PUERTO: "Tránsito",
-  INSPECCION_ADUANERA: "Aduana",
-  TRANSITO_HACIA_PLANTA: "Tránsito",
-  RECEPCION_PLANTA: "Recepción",
-};
-
 const esErrorUnicoPrisma = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
@@ -2807,31 +2778,17 @@ export const registrarHitoLote = async (req: AuthenticatedRequest, res: Response
       typeof req.body.nota === "string" && req.body.nota.trim() ? req.body.nota.trim() : null;
 
     try {
-      await prisma.$transaction(async (tx) => {
-        await tx.loteImportacionHito.upsert({
-          where: { loteId_tipo: { loteId: lote.id, tipo } },
-          create: {
-            tenantId,
-            loteId: lote.id,
-            tipo,
-            fecha,
-            origen: "Manual",
-            nota,
-            registradoPorId: req.user!.id,
-            registradoPorNombre: req.user!.nombre,
-          },
-          update: {
-            fecha,
-            origen: "Manual",
-            nota,
-            registradoPorId: req.user!.id,
-            registradoPorNombre: req.user!.nombre,
-          },
-        });
-        await tx.importacionHistorial.create({
-          data: {
-            ordenCompraId: lote.ordenCompraId,
-            actor: req.user!.nombre,
+      await prisma.$transaction((tx) =>
+        registrarHito(tx, {
+          tenantId,
+          lote,
+          tipo,
+          fecha,
+          origen: "Manual",
+          nota,
+          autor: req.user!,
+          corregir: true,
+          historial: {
             accion: anterior
               ? `Hito corregido: ${ETIQUETA_HITO[tipo]}`
               : `Hito registrado: ${ETIQUETA_HITO[tipo]}`,
@@ -2839,16 +2796,9 @@ export const registrarHitoLote = async (req: AuthenticatedRequest, res: Response
               anterior ? ` (antes: ${fechaCorta(anterior.fecha)})` : ""
             }${nota ? `. ${nota}` : ""}`,
             origen: "Manual",
-            etapa: ETAPA_HITO[tipo],
           },
-        });
-        await sincronizarEstadoTransito(tx, {
-          tenantId,
-          loteId: lote.id,
-          ordenCompraId: lote.ordenCompraId,
-          blAwb: lote.blAwb,
-        });
-      });
+        }),
+      );
     } catch (error) {
       if (esErrorUnicoPrisma(error)) {
         return res.status(409).json({
@@ -2893,29 +2843,19 @@ export const eliminarHitoLote = async (req: AuthenticatedRequest, res: Response)
       return res.status(404).json({ message: "Este lote no tiene ese hito registrado." });
     }
 
-    const eliminado = await prisma.$transaction(async (tx) => {
-      const borrados = await tx.loteImportacionHito.deleteMany({
-        where: { id: existente.id, tenantId },
-      });
-      if (borrados.count === 0) return false;
-      await tx.importacionHistorial.create({
-        data: {
-          ordenCompraId: lote.ordenCompraId,
+    const eliminado = await prisma.$transaction((tx) =>
+      retirarHito(tx, {
+        tenantId,
+        lote,
+        hito: { id: existente.id, tipo },
+        historial: {
           actor: req.user!.nombre,
           accion: `Hito eliminado: ${ETIQUETA_HITO[tipo]}`,
           detalle: `Lote ${lote.blAwb}: se retiró la fecha ${fechaCorta(existente.fecha)}.`,
           origen: "Manual",
-          etapa: ETAPA_HITO[tipo],
         },
-      });
-      await sincronizarEstadoTransito(tx, {
-        tenantId,
-        loteId: lote.id,
-        ordenCompraId: lote.ordenCompraId,
-        blAwb: lote.blAwb,
-      });
-      return true;
-    });
+      }),
+    );
     if (!eliminado) {
       return res.status(404).json({ message: "Este lote no tiene ese hito registrado." });
     }

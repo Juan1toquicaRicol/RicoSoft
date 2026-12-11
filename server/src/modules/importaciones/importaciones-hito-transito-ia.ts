@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { registrarHito } from "./importaciones-hitos";
 import {
   ETIQUETA_HITO,
   validarHito,
@@ -7,6 +8,7 @@ import {
   type TipoHitoLote,
 } from "../../domain/importaciones/hitos-lote";
 import { ORIGEN_CORREO } from "./importaciones-adjuntos-correo";
+import { embarquesDelBl, normalizarBl } from "../../domain/importaciones/bl";
 
 /**
  * Hito "En tránsito hacia Ricol" a partir de la lectura de IA de un comodato de contenedor que
@@ -29,7 +31,6 @@ export const ORIGEN_HITO_IA = "Lectura IA";
 export const CONFIANZA_MINIMA_HITO_IA = 0.9;
 const TIPO: TipoHitoLote = "TRANSITO_HACIA_PLANTA";
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const esUnico = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
@@ -103,7 +104,7 @@ export async function registrarHitoTransitoDesdeIa(
 
       const blIa = typeof d?.bl === "string" ? normalizarBl(d.bl) : "";
       if (!blIa) continue;
-      const coinciden = lotes.filter((l) => normalizarBl(l.blAwb) === blIa);
+      const coinciden = embarquesDelBl(lotes, blIa);
       if (coinciden.length !== 1) continue;
       const lote = coinciden[0];
 
@@ -116,40 +117,26 @@ export async function registrarHitoTransitoDesdeIa(
 
       const nombre = doc.nombreOriginal.slice(0, 120);
       const fechaCorta = fecha.toISOString().slice(0, 10);
-      await prisma.$transaction([
-        prisma.loteImportacionHito.create({
-          data: {
-            tenantId,
-            loteId: lote.id,
-            tipo: TIPO,
-            fecha,
-            origen: ORIGEN_HITO_IA,
-            nota: `Leído por IA de «${nombre}» (confianza ${ev.confianza})`.slice(0, 500),
-            registradoPorId: null,
-            registradoPorNombre: "Sistema (IA)",
-          },
-        }),
-        prisma.importacionHistorial.create({
-          data: {
-            ordenCompraId: ordenId,
-            actor: "Sistema (IA)",
+      await prisma.$transaction((tx) =>
+        registrarHito(tx, {
+          tenantId,
+          lote: { id: lote.id, ordenCompraId: ordenId, blAwb: lote.blAwb },
+          tipo: TIPO,
+          fecha,
+          origen: ORIGEN_HITO_IA,
+          nota: `Leído por IA de «${nombre}» (confianza ${ev.confianza})`.slice(0, 500),
+          autor: { id: null, nombre: "Sistema (IA)" },
+          historial: {
             accion: `Hito registrado por lectura de IA: ${ETIQUETA_HITO[TIPO]}`,
             detalle: `Lote ${lote.blAwb}: ${fechaCorta} (${nombre})`,
             origen: "Sistema",
-            etapa: "Tránsito",
           },
-        }),
-        prisma.auditoria.create({
-          data: {
-            tenantId,
-            usuarioId: null,
+          auditoria: {
             accion: ACCION_HITO_TRANSITO_IA,
-            entidadTipo: "LoteImportacion",
-            entidadId: lote.id,
             detalle: `${ETIQUETA_HITO[TIPO]} ${fechaCorta} leído por IA de ${nombre}.`,
           },
         }),
-      ]);
+      );
       lote.hitos.push({ tipo: TIPO, fecha });
       registrados += 1;
     } catch (error) {

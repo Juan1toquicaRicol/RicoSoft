@@ -1,5 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, ChevronDown, ChevronRight, Info, Search, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Info,
+  Search,
+  Users,
+} from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -44,14 +53,20 @@ import {
   agruparPendientesPorCliente,
   claveAgrupacionPendiente,
   filtrarPedidosPendientes,
+  filtrarPorAntiguedad,
   ordenarPendientes,
+  resumenAntiguedad,
+  totalesPendientes,
+  tramoAntiguedad,
   type CampoOrdenPendientes,
   type CriterioAgrupacionPendientes,
+  type TramoAntiguedad,
 } from "@/lib/pedidos-pendientes";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const ETIQUETA_ESTADO_IMP = {
   ELABORACION: "en elaboración",
@@ -81,7 +96,7 @@ export const Route = createFileRoute("/ventas")({
 const ESTADO_INFO: Record<DisponibilidadComercial["estado"], { label: string; classes: string }> = {
   disponible: {
     label: "Disponible para venta",
-    classes: "bg-emerald-50 border-emerald-200 text-emerald-700",
+    classes: "bg-estado-success-bg border-estado-success-border text-estado-success-fg",
   },
   requiere_produccion: {
     label: "Requiere producción",
@@ -89,11 +104,11 @@ const ESTADO_INFO: Record<DisponibilidadComercial["estado"], { label: string; cl
   },
   requiere_produccion_y_compra: {
     label: "Requiere producción y compra",
-    classes: "bg-amber-50 border-amber-200 text-amber-700",
+    classes: "bg-estado-warning-bg border-estado-warning-border text-estado-warning-fg",
   },
   requiere_compra_directa: {
     label: "Requiere compra directa",
-    classes: "bg-red-50 border-red-200 text-red-700",
+    classes: "bg-estado-danger-bg border-estado-danger-border text-estado-danger-fg",
   },
 };
 
@@ -138,7 +153,7 @@ function AutocompletadoProducto({
 
   return (
     <div className="relative space-y-1">
-      <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+      <Label className="text-xs font-semibold text-slate-500 uppercase">
         Referencia o producto
       </Label>
       {seleccionado ? (
@@ -148,7 +163,7 @@ function AutocompletadoProducto({
           </span>
           <button
             type="button"
-            className="ml-2 shrink-0 text-slate-400 hover:text-slate-700"
+            className="ml-2 shrink-0 text-slate-500 hover:text-slate-700"
             onClick={() => {
               onSeleccionar(null);
               setTexto("");
@@ -169,8 +184,8 @@ function AutocompletadoProducto({
       )}
       {!seleccionado && abierto && (loading || sugerencias.length > 0 || motivo) && (
         <div className="absolute z-10 mt-1 w-64 rounded-md border border-slate-200 bg-white shadow-lg">
-          {loading && <p className="p-2 text-xs text-slate-400">Buscando...</p>}
-          {!loading && motivo && <p className="p-2 text-xs text-slate-400">{motivo}</p>}
+          {loading && <p className="p-2 text-xs text-slate-500">Buscando...</p>}
+          {!loading && motivo && <p className="p-2 text-xs text-slate-500">{motivo}</p>}
           {!loading &&
             sugerencias.map((item) => (
               <button
@@ -184,7 +199,7 @@ function AutocompletadoProducto({
                 }}
               >
                 <span className="font-semibold text-slate-800">{item.descripcion}</span>
-                {item.referencia && <span className="text-slate-400"> · {item.referencia}</span>}
+                {item.referencia && <span className="text-slate-500"> · {item.referencia}</span>}
               </button>
             ))}
         </div>
@@ -200,7 +215,7 @@ function PanelContextoProducto({ contexto }: { contexto: ContextoProducto }) {
   }
   return (
     <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
         <span>
           Costo actual:{" "}
           <span className="num font-semibold">
@@ -224,14 +239,14 @@ function PanelContextoProducto({ contexto }: { contexto: ContextoProducto }) {
       </div>
       {(contexto.clientes ?? []).length > 0 && (
         <div className="mt-2 border-t border-slate-200 pt-2">
-          <p className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
+          <p className="flex items-center gap-1 text-xs font-bold text-slate-600">
             <Users className="h-3 w-3" /> A quién se le vende
           </p>
           <ul className="mt-1 space-y-0.5">
             {(contexto.clientes ?? []).slice(0, 5).map((c) => (
               <li
                 key={c.clienteRowId ?? c.clienteNombre}
-                className="flex items-center justify-between text-[11px]"
+                className="flex items-center justify-between text-xs"
               >
                 <span className="min-w-0 truncate text-slate-600">
                   {c.clienteNombre ?? "Cliente sin nombre"}
@@ -245,7 +260,7 @@ function PanelContextoProducto({ contexto }: { contexto: ContextoProducto }) {
         </div>
       )}
       {(contexto.clientes ?? []).length === 0 && (
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-xs text-slate-500">
           Sin clientes con compras recientes de este producto.
         </p>
       )}
@@ -306,7 +321,7 @@ function PanelDisponibilidad() {
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <AutocompletadoProducto seleccionado={itemSeleccionado} onSeleccionar={handleSeleccionar} />
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+          <Label className="text-xs font-semibold text-slate-500 uppercase">
             Cantidad solicitada
           </Label>
           <Input
@@ -336,14 +351,14 @@ function PanelDisponibilidad() {
               <p className="text-xs font-bold">
                 {resultado.descripcion ?? `Ítem ${resultado.itemRowId}`}
               </p>
-              <p className="text-[11px] opacity-80">{resultado.referencia}</p>
+              <p className="text-xs opacity-80">{resultado.referencia}</p>
             </div>
-            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold">
+            <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-bold">
               {ESTADO_INFO[resultado.estado].label}
             </span>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
             <span>
               Solicitado:{" "}
               <span className="num font-semibold">
@@ -396,7 +411,7 @@ function PanelDisponibilidad() {
             <section className="mt-3 space-y-1" aria-label="Existencia por bodega">
               <h3 className="text-xs font-bold">Existencia por bodega</h3>
               <div className="overflow-x-auto rounded-md bg-white/70">
-                <table className="w-full text-[11px]">
+                <table className="w-full text-xs">
                   <thead>
                     <tr className="text-left text-slate-500">
                       <th className="px-2 py-1 font-semibold">Bodega</th>
@@ -444,7 +459,7 @@ function PanelDisponibilidad() {
                   </tfoot>
                 </table>
               </div>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 El total de Siesa se calcula sobre la suma de todas las bodegas; el disponible del
                 total se calcula con las sumas, no con la suma de los disponibles.
               </p>
@@ -501,9 +516,9 @@ function PanelDisponibilidad() {
 
           {resultado.necesidadesCompra.length > 0 && (
             <div className="mt-3 space-y-1">
-              <p className="text-[11px] font-bold">Materias primas a comprar:</p>
+              <p className="text-xs font-bold">Materias primas a comprar:</p>
               {resultado.necesidadesCompra.map((n) => (
-                <p key={n.componenteRowId} className="text-[11px]">
+                <p key={n.componenteRowId} className="text-xs">
                   {n.descripcion ?? `Ítem ${n.componenteRowId}`} — faltan {compact(n.deficit)}
                 </p>
               ))}
@@ -515,7 +530,7 @@ function PanelDisponibilidad() {
               resultado.estado === "requiere_produccion_y_compra") && (
               <Link
                 to="/plan-produccion"
-                className="rounded-md bg-white/80 px-3 py-1.5 text-[11px] font-bold hover:bg-white"
+                className="rounded-md bg-white/80 px-3 py-1.5 text-xs font-bold hover:bg-white"
               >
                 Crear plan de producción
               </Link>
@@ -531,7 +546,7 @@ function PanelDisponibilidad() {
                     "Insumo sin descripción",
                   cantidad: resultado.necesidadesCompra[0]?.deficit ?? resultado.deficit,
                 }}
-                className="rounded-md bg-white/80 px-3 py-1.5 text-[11px] font-bold hover:bg-white"
+                className="rounded-md bg-white/80 px-3 py-1.5 text-xs font-bold hover:bg-white"
               >
                 Generar solicitud de compra
               </Link>
@@ -562,7 +577,7 @@ function fechaCorta(iso: string | null): string {
 const SIN_LOTE = "__sin_lote__";
 
 const cabeceraLote =
-  "px-3 py-2 text-[11px] font-bold tracking-wide text-slate-600 uppercase whitespace-nowrap";
+  "px-3 py-2 text-xs font-bold tracking-wide text-slate-600 uppercase whitespace-nowrap";
 
 /** Lotes facturados de un producto: participación por lote y, al abrir un lote, sus facturas. */
 function TablaLotes({
@@ -624,7 +639,7 @@ function TablaLotes({
                       aria-expanded={abierto}
                       disabled={f.documentos === 0}
                     >
-                      <Chevron className="h-3.5 w-3.5 text-slate-400" />
+                      <Chevron className="h-3.5 w-3.5 text-slate-500" />
                       {f.lote ?? "Sin lote"}
                     </button>
                   </TableCell>
@@ -656,16 +671,10 @@ function TablaLotes({
                 {abierto && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={7} className="border-l-2 border-blue-600 bg-slate-50 p-3">
-                      {docs === undefined && (
-                        <p className="text-[11px] text-slate-500">Cargando facturas...</p>
-                      )}
-                      {typeof docs === "string" && (
-                        <p className="text-[11px] text-slate-500">{docs}</p>
-                      )}
+                      {docs === undefined && <BloqueCargando etiqueta="Cargando facturas..." />}
+                      {typeof docs === "string" && <p className="text-xs text-slate-500">{docs}</p>}
                       {Array.isArray(docs) && docs.length === 0 && (
-                        <p className="text-[11px] text-slate-500">
-                          No hay facturas para este lote.
-                        </p>
+                        <p className="text-xs text-slate-500">No hay facturas para este lote.</p>
                       )}
                       {Array.isArray(docs) && docs.length > 0 && (
                         <Table>
@@ -680,7 +689,7 @@ function TablaLotes({
                               </TableHead>
                             </TableRow>
                           </TableHeader>
-                          <TableBody className="text-[11px] text-slate-700">
+                          <TableBody className="text-xs text-slate-700">
                             {docs.map((d) => (
                               <TableRow key={d.docRowId} className="bg-white">
                                 <TableCell className="px-3 py-1.5 whitespace-nowrap">
@@ -830,7 +839,7 @@ function PanelLotesProducto() {
           }}
         />
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+          <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
           <Input
             type="date"
             value={desde}
@@ -839,7 +848,7 @@ function PanelLotesProducto() {
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+          <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
           <Input
             type="date"
             value={hasta}
@@ -891,8 +900,30 @@ function AvanceFacturado({ porcentaje }: { porcentaje: number }) {
   );
 }
 
+/** Días abierto; desde 61 días se marca con ícono y texto (no solo color). */
+function DiasAbierto({ dias }: { dias: number }) {
+  const t = tramoAntiguedad(dias);
+  if (t !== "61-90" && t !== "90+") return <span className="text-slate-700">{dias}</span>;
+  const critico = t === "90+";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-bold",
+        critico
+          ? "bg-estado-danger-bg text-estado-danger-fg"
+          : "bg-estado-warning-bg text-estado-warning-fg",
+      )}
+      title={critico ? "Más de 90 días abierto" : "Más de 60 días abierto"}
+    >
+      <AlertTriangle className="h-3 w-3" aria-hidden />
+      {dias}
+      <span className="sr-only">{critico ? " (más de 90 días)" : " (más de 60 días)"}</span>
+    </span>
+  );
+}
+
 const cabeceraPend =
-  "px-3 py-2 text-[11px] font-bold tracking-wide whitespace-nowrap text-slate-600 uppercase";
+  "px-3 py-2 text-xs font-bold tracking-wide whitespace-nowrap text-slate-600 uppercase";
 
 /**
  * Pedidos de venta con saldo por facturar, frente a lo ya facturado. Valores sin IVA (misma base
@@ -914,11 +945,17 @@ function PanelPedidosPendientes() {
   const [campoOrden, setCampoOrden] = useState<CampoOrdenPendientes>("pendiente");
   const [direccion, setDireccion] = useState<"asc" | "desc">("desc");
   const [detalle, setDetalle] = useState<PedidoPendienteFacturar | null>(null);
+  const [tramo, setTramo] = useState<TramoAntiguedad | null>(null);
 
-  const pedidos = useMemo(
+  const porTexto = useMemo(
     () => filtrarPedidosPendientes(datos?.pedidos ?? [], filtro),
     [datos, filtro],
   );
+  // Los tramos se cuentan sobre la búsqueda (no sobre el tramo elegido) para que sigan visibles.
+  const tramos = useMemo(() => resumenAntiguedad(porTexto), [porTexto]);
+  const pedidos = useMemo(() => filtrarPorAntiguedad(porTexto, tramo), [porTexto, tramo]);
+  const totales = useMemo(() => totalesPendientes(pedidos), [pedidos]);
+  const hayFiltro = filtro.trim() !== "" || tramo !== null;
   const gruposPedidos = useMemo(
     () =>
       agruparFilas(
@@ -944,15 +981,15 @@ function PanelPedidosPendientes() {
       description="Lo pedido que aún no se factura, frente a lo ya facturado. Valores sin IVA."
       actions={
         resumen ? (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+          <span className="rounded-full bg-estado-warning-bg px-2 py-0.5 text-xs font-bold text-estado-warning-fg">
             {money(resumen.valorPendiente)}
           </span>
         ) : undefined
       }
     >
-      {loading && !datos && <p className="text-xs text-slate-500">Cargando pedidos...</p>}
+      {loading && !datos && <BloqueCargando etiqueta="Cargando pedidos..." />}
       {!loading && error && (
-        <p className="text-xs text-red-600">
+        <p className="text-xs text-estado-danger-fg">
           {error}{" "}
           <button type="button" className="font-semibold underline" onClick={refresh}>
             Reintentar
@@ -967,39 +1004,90 @@ function PanelPedidosPendientes() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+              <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                 Pendiente por facturar
               </p>
               <p className="num mt-1 text-lg font-bold text-slate-900">
                 {money(resumen.valorPendiente)}
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {resumen.pedidos} {resumen.pedidos === 1 ? "pedido" : "pedidos"} ·{" "}
                 {resumen.clientes} {resumen.clientes === 1 ? "cliente" : "clientes"}
               </p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+              <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                 Ya facturado de estos pedidos
               </p>
               <p className="num mt-1 text-lg font-bold text-slate-900">
                 {money(resumen.valorFacturado)}
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {resumen.porcentajeFacturado.toFixed(1).replace(".", ",")}% de{" "}
                 {money(resumen.valorPedido)} pedidos
               </p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+              <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                 Facturado en el mes
               </p>
               <p className="num mt-1 text-lg font-bold text-slate-900">
                 {money(datos.facturadoMes?.neto ?? 0)}
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {datos.facturadoMes?.documentos ?? 0} facturas · {mesFacturado}
               </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
+              Antigüedad de lo pendiente
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {tramos.map((t) => {
+                const activo = tramo === t.clave;
+                const viejo = t.clave === "61-90" || t.clave === "90+";
+                return (
+                  <button
+                    key={t.clave}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => setTramo(activo ? null : t.clave)}
+                    disabled={t.pedidos === 0 && !activo}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                      activo
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex items-center gap-1 text-xs font-semibold",
+                        activo
+                          ? "text-white"
+                          : viejo && t.pedidos > 0
+                            ? t.clave === "90+"
+                              ? "text-estado-danger-fg"
+                              : "text-estado-warning-fg"
+                            : "text-slate-500",
+                      )}
+                    >
+                      {viejo && t.pedidos > 0 && <AlertTriangle className="h-3 w-3" />}
+                      {t.etiqueta}
+                    </span>
+                    <span className="num mt-0.5 block text-sm font-bold">
+                      {money(t.valorPendiente)}
+                    </span>
+                    <span
+                      className={cn("block text-xs", activo ? "text-slate-300" : "text-slate-500")}
+                    >
+                      {t.pedidos} {t.pedidos === 1 ? "pedido" : "pedidos"}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1035,7 +1123,7 @@ function PanelPedidosPendientes() {
               aria-label="Buscar pedidos pendientes"
             />
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
               <Input
                 type="date"
                 value={desde}
@@ -1045,7 +1133,7 @@ function PanelPedidosPendientes() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
               <Input
                 type="date"
                 value={hasta}
@@ -1102,22 +1190,54 @@ function PanelPedidosPendientes() {
                     aria-label={direccion === "desc" ? "Orden descendente" : "Orden ascendente"}
                     onClick={() => setDireccion((d) => (d === "desc" ? "asc" : "desc"))}
                   >
-                    {direccion === "desc" ? "↓ Mayor a menor" : "↑ Menor a mayor"}
+                    {direccion === "desc" ? (
+                      <>
+                        <ArrowDown className="h-3.5 w-3.5" /> Mayor a menor
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUp className="h-3.5 w-3.5" /> Menor a mayor
+                      </>
+                    )}
                   </Button>
                 </div>
               </>
             )}
           </div>
           {!rangoValido && (
-            <p className="text-xs text-red-600">
+            <p className="text-xs text-estado-danger-fg">
               La fecha inicial no puede ser posterior a la fecha final.
             </p>
           )}
 
+          {hayFiltro && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span>
+                Mostrando{" "}
+                <strong className="text-slate-900">
+                  {totales.pedidos} {totales.pedidos === 1 ? "pedido" : "pedidos"}
+                </strong>{" "}
+                · pendiente{" "}
+                <strong className="num text-slate-900">{money(totales.valorPendiente)}</strong> de{" "}
+                <span className="num">{money(totales.valorPedido)}</span> pedidos
+              </span>
+              <button
+                type="button"
+                className="font-semibold text-slate-900 underline"
+                onClick={() => {
+                  setFiltro("");
+                  setTramo(null);
+                }}
+              >
+                Quitar filtros
+              </button>
+            </div>
+          )}
+
           {pedidos.length === 0 ? (
             <p className="text-xs text-slate-500">
-              {filtro.trim()
-                ? "Ningún pedido coincide con la búsqueda."
+              {hayFiltro
+                ? "Ningún pedido coincide con los filtros."
                 : "No hay pedidos pendientes de facturar."}
             </p>
           ) : (
@@ -1181,7 +1301,7 @@ function PanelPedidosPendientes() {
                               <AvanceFacturado porcentaje={p.porcentajeFacturado} />
                             </TableCell>
                             <TableCell className="num px-3 py-2 text-right">
-                              {p.diasAbierto}
+                              <DiasAbierto dias={p.diasAbierto} />
                             </TableCell>
                             <TableCell className="px-3 py-2 text-right">
                               <Button
@@ -1217,15 +1337,29 @@ function PanelPedidosPendientes() {
                   </TableHeader>
                   <TableBody className="text-xs text-slate-800">
                     {clientes.map((c) => (
-                      <TableRow key={c.clave}>
+                      <TableRow
+                        key={c.clave}
+                        className="cursor-pointer"
+                        title="Ver los pedidos de este cliente"
+                        onClick={() => {
+                          setFiltro(c.clienteNit ?? c.clienteNombre ?? "");
+                          setVista("pedido");
+                        }}
+                      >
                         <TableCell className="px-3 py-2">
-                          <div className="max-w-[260px] truncate font-semibold">
+                          <button
+                            type="button"
+                            className="max-w-[260px] truncate text-left font-semibold underline-offset-2 hover:underline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFiltro(c.clienteNit ?? c.clienteNombre ?? "");
+                              setVista("pedido");
+                            }}
+                          >
                             {c.clienteNombre ?? "Sin cliente"}
-                          </div>
+                          </button>
                           {c.clienteNit && (
-                            <div className="font-mono text-[11px] text-slate-500">
-                              {c.clienteNit}
-                            </div>
+                            <div className="font-mono text-xs text-slate-500">{c.clienteNit}</div>
                           )}
                         </TableCell>
                         <TableCell className="num px-3 py-2 text-right">{c.pedidos}</TableCell>
@@ -1274,7 +1408,7 @@ function Ventas() {
       <PanelLotesProducto key={`lotes-${user?.tenantId ?? "sin-empresa"}`} />
       <PanelPedidosPendientes key={`pendientes-${user?.tenantId ?? "sin-empresa"}`} />
 
-      {loading && <p className="mt-4 text-xs text-slate-500">Cargando...</p>}
+      {loading && <BloqueCargando className="mt-4" etiqueta="Cargando..." />}
 
       {!loading && !centro.disponible && (
         <div className="mt-4 panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -1290,12 +1424,13 @@ function Ventas() {
               defaultOpen={false}
               title={
                 <span className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-orange-600" /> No comprometer sin revisar
+                  <AlertTriangle className="h-4 w-4 text-estado-orange-fg" /> No comprometer sin
+                  revisar
                 </span>
               }
               description="Productos con riesgo real de quedarse sin stock — revisa antes de prometer una fecha de entrega"
               actions={
-                <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
+                <span className="rounded-full bg-estado-orange-bg px-2 py-0.5 text-xs font-bold text-estado-orange-fg">
                   {(centro.productosEnRiesgoQuiebre ?? []).length}
                 </span>
               }
@@ -1304,16 +1439,16 @@ function Ventas() {
                 {(centro.productosEnRiesgoQuiebre ?? []).slice(0, 10).map((p) => (
                   <div
                     key={p.itemRowId}
-                    className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2"
+                    className="rounded-lg border border-estado-orange-border bg-estado-orange-bg px-3 py-2"
                   >
-                    <p className="text-xs font-bold text-orange-800">{p.titulo}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">{p.motivo}</p>
+                    <p className="text-xs font-bold text-estado-orange-fg">{p.titulo}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{p.motivo}</p>
                   </div>
                 ))}
               </div>
               <Link
                 to="/inventario"
-                className="mt-3 inline-block text-[11px] font-semibold text-blue-700 hover:underline"
+                className="mt-3 inline-block text-xs font-semibold text-blue-700 hover:underline"
               >
                 Ver Centro de Decisiones
               </Link>
@@ -1326,7 +1461,7 @@ function Ventas() {
             </div>
           )}
 
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               Clientes en riesgo (inactivos y con caídas fuertes) ahora vive en{" "}

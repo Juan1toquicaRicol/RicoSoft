@@ -11,6 +11,7 @@ import {
 } from "@/hooks/use-despachos";
 import type { RemisionDespacho } from "@/hooks/use-comercial";
 import { etiquetaPorRemision, remisionesSinDespacho } from "@/lib/despachos-pedido";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 /**
  * Despachos logísticos del pedido (seguimiento nativo de RicoSoft: preparación,
@@ -61,7 +62,7 @@ export function PanelDespachosLogisticos({
           {etiquetaPorRemision(estadoRemision)}
         </p>
       )}
-      {loading && <p className="mt-2 text-xs text-slate-500">Cargando...</p>}
+      {loading && <BloqueCargando className="mt-2" etiqueta="Cargando..." />}
       {!loading && items.length === 0 && (
         <p className="mt-2 text-xs text-slate-500">
           Este pedido aún no tiene despachos: se crean solos cuando Siesa genera una remisión.
@@ -74,12 +75,12 @@ export function PanelDespachosLogisticos({
               <span className="font-medium text-slate-800">
                 {d.siesaDocReferencia ?? d.siesaDocRowId}
               </span>
-              <span className="text-[10px] uppercase text-slate-400">
+              <span className="text-xs uppercase text-slate-500">
                 {d.origenTipo === "REMISION" ? "Remisión" : "Factura"}
               </span>
               <EstadoBadge estado={d.estado} />
               {estaAtrasado(d) && (
-                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                <span className="rounded bg-estado-danger-bg px-1.5 py-0.5 text-xs font-semibold text-estado-danger-fg">
                   Atrasado
                 </span>
               )}

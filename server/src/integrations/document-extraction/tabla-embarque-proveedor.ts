@@ -7,6 +7,8 @@
  *
  * Solo se lee el texto NUEVO del mensaje: lo citado de correos anteriores es información vieja.
  */
+import { mismoBl, normalizarBl } from "../../domain/importaciones/bl";
+
 export interface FilaEmbarqueProveedor {
   blAwb: string;
   /** AAAA-MM-DD */
@@ -35,8 +37,6 @@ const MESES: Record<string, number> = {
   dic: 12,
   dec: 12,
 };
-
-const normalizar = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** Líneas no vacías del texto propio del mensaje (se corta donde empieza lo citado). */
 function lineasPropias(texto: string): string[] {
@@ -78,8 +78,7 @@ export function leerTablaEmbarqueProveedor(
   blAwb: string,
   fechaCorreo: Date,
 ): FilaEmbarqueProveedor | null {
-  const bl = normalizar(blAwb);
-  if (bl.length < 6) return null;
+  if (normalizarBl(blAwb).length < 6) return null;
   const lineas = lineasPropias(texto);
   const columna = (nombre: RegExp, desde: number, hasta: number) => {
     for (let i = Math.max(0, desde); i < Math.min(lineas.length, hasta); i++) {
@@ -97,7 +96,7 @@ export function leerTablaEmbarqueProveedor(
   if (eta < 0) return null;
 
   for (let i = booking + 1; i < lineas.length; i++) {
-    if (normalizar(lineas[i]) !== bl) continue;
+    if (!mismoBl(lineas[i], blAwb)) continue;
     const celda = (encabezado: number) =>
       encabezado < 0 ? null : (lineas[i + (encabezado - booking)] ?? null);
     const fechaEta = fechaSinAnio(celda(eta) ?? "", fechaCorreo);

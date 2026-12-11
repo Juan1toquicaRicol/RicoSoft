@@ -27,8 +27,9 @@ import {
 import { guardarColumnasVisibles, leerColumnasVisibles } from "@/lib/columnas-visibles";
 import { formatCantidad, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
-const CABECERA = "text-[11px] uppercase tracking-wider text-slate-600 font-bold";
+const CABECERA = "text-xs uppercase tracking-wider text-slate-600 font-bold";
 const OPCIONES_LIMITE = [10, 20, 50, 100] as const;
 
 const pct = (n: number | null) => (n === null ? "—" : `${n.toFixed(1).replace(".", ",")}%`);
@@ -109,7 +110,10 @@ const COLUMNAS: ColumnaProducto[] = [
     soloCostos: true,
     celda: (p) => ({
       contenido: p.utilidad === null ? "—" : money(p.utilidad),
-      clase: cn("font-semibold", (p.utilidad ?? 0) < 0 ? "text-red-600" : "text-slate-900"),
+      clase: cn(
+        "font-semibold",
+        (p.utilidad ?? 0) < 0 ? "text-estado-danger-fg" : "text-slate-900",
+      ),
     }),
     total: (t) => (t.utilidad === null ? "—" : money(t.utilidad)),
   },
@@ -120,7 +124,10 @@ const COLUMNAS: ColumnaProducto[] = [
     soloCostos: true,
     celda: (p) => ({
       contenido: pct(p.margenPct),
-      clase: cn("font-semibold", (p.margenPct ?? 0) < 0 ? "text-red-600" : "text-slate-800"),
+      clase: cn(
+        "font-semibold",
+        (p.margenPct ?? 0) < 0 ? "text-estado-danger-fg" : "text-slate-800",
+      ),
     }),
     total: (t) => pct(t.margenPct),
   },
@@ -170,7 +177,7 @@ export function ProductosVendidosObjetivo({ id }: { id: string }) {
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Package className="h-4 w-4 text-slate-500" /> Productos más vendidos
           </h3>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Ordenados por venta neta en el período del objetivo. Valores sin IVA.
             {totales
               ? ` ${totales.productos} ${totales.productos === 1 ? "producto vendido" : "productos vendidos"}${
@@ -189,7 +196,7 @@ export function ProductosVendidosObjetivo({ id }: { id: string }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 bg-white">
-              <DropdownMenuLabel className="text-[11px] text-slate-500">
+              <DropdownMenuLabel className="text-xs text-slate-500">
                 Columnas a mostrar
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -230,9 +237,9 @@ export function ProductosVendidosObjetivo({ id }: { id: string }) {
       </div>
 
       {loading && productos.length === 0 && (
-        <p className="p-5 text-xs text-slate-500">Cargando...</p>
+        <BloqueCargando className="p-5" etiqueta="Cargando..." />
       )}
-      {error && <p className="p-5 text-xs text-red-600">{error}</p>}
+      {error && <p className="p-5 text-xs text-estado-danger-fg">{error}</p>}
       {!loading && !error && !datos.disponible && (
         <p className="p-5 text-xs text-slate-500">
           {datos.motivo ?? "Productos más vendidos no disponible."}

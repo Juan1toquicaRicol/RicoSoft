@@ -133,7 +133,7 @@ export function DialogoSubirExtracto({ abierto, onCerrar, onCargado }: Props) {
                   <span className="min-w-0 flex-1 truncate font-medium text-slate-800">
                     {archivo.name}
                   </span>
-                  <span className="text-slate-400">{formatTamano(archivo.size)}</span>
+                  <span className="text-slate-500">{formatTamano(archivo.size)}</span>
                 </>
               ) : (
                 <>
@@ -178,7 +178,7 @@ export function DialogoSubirExtracto({ abierto, onCerrar, onCargado }: Props) {
           {error && (
             <p
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              className="rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
             >
               {error}
             </p>

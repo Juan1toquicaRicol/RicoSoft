@@ -143,7 +143,7 @@ function PerfilPage() {
                   <ShieldCheck className="h-3 w-3" />
                   {user.isSuperadmin ? "Superadministrador" : (user.rol ?? "Sin rol asignado")}
                 </Badge>
-                <span className="text-[11px] font-semibold text-slate-400">
+                <span className="text-xs font-semibold text-slate-500">
                   Estado: {user.activo ? "Activo" : "Inactivo"}
                 </span>
               </div>
@@ -184,7 +184,7 @@ function PerfilPage() {
                 />
               </div>
               {!cuentaCompletada && (
-                <p className="text-[11px] text-slate-500 sm:col-span-2">
+                <p className="text-xs text-slate-500 sm:col-span-2">
                   Tu nombre registrado es «{user.nombre}». Puedes completar nombres y apellidos por
                   separado (opcional); mientras tanto se conserva tal como está.
                 </p>
@@ -203,7 +203,7 @@ function PerfilPage() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-400">Correo (no editable)</Label>
+              <Label className="text-xs font-semibold text-slate-500">Correo (no editable)</Label>
               <Input
                 value={user.email}
                 disabled
@@ -264,7 +264,7 @@ function PerfilPage() {
                 onChange={(e) => setPasswordNueva(e.target.value)}
                 className="h-9 text-sm border-slate-300"
               />
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-500">
                 Mínimo 8 caracteres, con mayúscula, minúscula y número.
               </p>
             </div>

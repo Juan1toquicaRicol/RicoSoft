@@ -69,7 +69,7 @@ interface PaginaAsociaciones {
   totalPages: number;
 }
 
-const TH = "text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
+const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
 const BASE_URL = "/gestion-humana/biometrico/fuentes";
 
 export function BiometricoFuentesPanel({
@@ -337,7 +337,7 @@ export function BiometricoFuentesPanel({
                 className="h-9 border-slate-300 text-xs"
                 required
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Entre 3 y 50 caracteres. El proveedor será Anviz.
               </p>
             </div>
@@ -360,7 +360,7 @@ export function BiometricoFuentesPanel({
         {error && (
           <div
             role="alert"
-            className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+            className="rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
           >
             {error}
           </div>
@@ -423,7 +423,7 @@ export function BiometricoFuentesPanel({
                       type="button"
                       size="xs"
                       variant={fuenteSeleccionadaId === fuente.id ? "default" : "outline"}
-                      className="h-7 text-[11px]"
+                      className="h-7 text-xs"
                       aria-controls="biometrico-asociaciones"
                       aria-pressed={fuenteSeleccionadaId === fuente.id}
                       onClick={() => administrarFuente(fuente.id)}
@@ -527,7 +527,7 @@ export function BiometricoFuentesPanel({
                             </option>
                           ))}
                       </datalist>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         {usuariosBiometrico.length > 0
                           ? "Elige un usuario del biométrico que aún no esté asociado, o escribe su ID."
                           : "Escribe el ID tal como aparece en CrossChex."}
@@ -571,7 +571,7 @@ export function BiometricoFuentesPanel({
                 !empleadosCargando &&
                 !errorEmpleados &&
                 empleados.length === 0 && (
-                  <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+                  <Alert className="border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg">
                     <AlertDescription className="text-xs">
                       No hay colaboradores activos disponibles para asociar. Regístralos o verifica
                       que pertenezcan a esta empresa antes de vincular IDs.
@@ -589,7 +589,7 @@ export function BiometricoFuentesPanel({
               {errorAsociaciones && (
                 <div
                   role="alert"
-                  className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+                  className="rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
                 >
                   {errorAsociaciones}
                 </div>
@@ -600,7 +600,7 @@ export function BiometricoFuentesPanel({
                   <Loader2 className="h-4 w-4 animate-spin" /> Cargando asociaciones...
                 </p>
               ) : errorAsociaciones ? (
-                <p className="py-6 text-center text-xs text-red-700" role="alert">
+                <p className="py-6 text-center text-xs text-estado-danger-fg" role="alert">
                   No fue posible mostrar las asociaciones. Revisa el error anterior y pulsa
                   Actualizar para reintentar.
                 </p>
@@ -635,7 +635,7 @@ export function BiometricoFuentesPanel({
                               {asociacion.usuarioBiometrico?.nombre ??
                                 "Sin nombre en el biométrico"}
                             </span>
-                            <span className="block text-[11px] text-slate-500">
+                            <span className="block text-xs text-slate-500">
                               ID {asociacion.externalUserId}
                             </span>
                           </TableCell>

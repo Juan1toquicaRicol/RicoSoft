@@ -51,34 +51,34 @@ export function TablaDocumentosCartera({
       <Table>
         <TableHeader className="sticky top-0 bg-slate-100">
           <TableRow className="hover:bg-slate-100">
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Tipo
             </TableHead>
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Número
             </TableHead>
             {mostrarCuota && (
-              <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600 text-right">
+              <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 text-right">
                 Cuota
               </TableHead>
             )}
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Fecha
             </TableHead>
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Vence
             </TableHead>
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600 text-right">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 text-right">
               Saldo
             </TableHead>
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600 text-right">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 text-right">
               Días mora
             </TableHead>
-            <TableHead className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+            <TableHead className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Estado
             </TableHead>
             {onVerDetalle && (
-              <TableHead className="px-3 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-600">
+              <TableHead className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider text-slate-600">
                 Detalle
               </TableHead>
             )}
@@ -111,7 +111,7 @@ export function TablaDocumentosCartera({
                 <TableCell
                   className={cn(
                     "num px-3 py-2 text-right",
-                    d.diasMora > 0 ? "font-bold text-red-600" : "text-slate-400",
+                    d.diasMora > 0 ? "font-bold text-estado-danger-fg" : "text-slate-500",
                   )}
                 >
                   {d.diasMora > 0 ? d.diasMora : "—"}
@@ -124,7 +124,7 @@ export function TablaDocumentosCartera({
                     <Button
                       size="xs"
                       variant="outline"
-                      className="h-6 gap-1 text-[10px] font-bold"
+                      className="h-6 gap-1 text-xs font-bold"
                       onClick={() => onVerDetalle(d)}
                     >
                       <Eye className="h-3 w-3" /> Ver

@@ -28,9 +28,9 @@ function formatearFechaUTC(valor: string | Date): string {
 function Dato({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</p>
       <p className="mt-0.5 truncate text-sm font-bold text-slate-900">{value}</p>
-      {sub && <p className="truncate text-[11px] text-slate-500">{sub}</p>}
+      {sub && <p className="truncate text-xs text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -49,16 +49,18 @@ export function ImportacionHeader({
     <div
       className={cn(
         "panel rounded-lg border p-5 shadow-2xs",
-        atencion ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white",
+        atencion
+          ? "border-estado-warning-border bg-estado-warning-bg"
+          : "border-slate-200 bg-white",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Orden</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Orden</p>
             <p className="text-lg font-extrabold text-slate-900">{orden.codigo}</p>
             {orden.numeroOrden !== orden.codigo && (
-              <p className="text-[11px] text-slate-500">{orden.numeroOrden}</p>
+              <p className="text-xs text-slate-500">{orden.numeroOrden}</p>
             )}
           </div>
           <div className="h-10 w-px bg-slate-200 hidden sm:block" />
@@ -70,7 +72,7 @@ export function ImportacionHeader({
           />
           <div className="h-10 w-px bg-slate-200 hidden sm:block" />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Estado</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Estado</p>
             <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <EstadoBadge estado={orden.estado} />
               <BotonConsultarEstado ordenId={orden.id} lotes={orden.lotes} onCambio={onCambio} />
@@ -84,13 +86,15 @@ export function ImportacionHeader({
           <div
             className={cn(
               "rounded-md border px-3 py-2",
-              atencion ? "border-amber-300 bg-amber-100/60" : "border-blue-200 bg-blue-50",
+              atencion
+                ? "border-estado-warning-border bg-amber-100/60"
+                : "border-blue-200 bg-blue-50",
             )}
           >
             <p
               className={cn(
-                "flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider",
-                atencion ? "text-amber-700" : "text-blue-700",
+                "flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider",
+                atencion ? "text-estado-warning-fg" : "text-blue-700",
               )}
             >
               {atencion ? (
@@ -104,12 +108,12 @@ export function ImportacionHeader({
               {atencion || orden.situacionActual.proximaAccion}
             </p>
             {atencion && orden.situacionActual.diasRetraso != null && (
-              <p className="text-[11px] text-amber-700">
+              <p className="text-xs text-estado-warning-fg">
                 {orden.situacionActual.diasRetraso} día(s) de retraso
               </p>
             )}
             {atencion && orden.situacionActual.proximaAccion && (
-              <p className="mt-1 text-[11px] text-slate-600">
+              <p className="mt-1 text-xs text-slate-600">
                 Próxima acción: {orden.situacionActual.proximaAccion}
               </p>
             )}
@@ -127,7 +131,7 @@ export function ImportacionHeader({
 function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">{titulo}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">{titulo}</p>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-3">{children}</dl>
     </div>
   );
@@ -147,11 +151,11 @@ const dineroFob = (valor: number, moneda: string) =>
 function Campo({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase font-semibold text-slate-500">{label}</dt>
+      <dt className="text-xs uppercase font-semibold text-slate-500">{label}</dt>
       <dd className="mt-0.5 truncate text-xs font-bold text-slate-900" title={sub}>
         {value}
       </dd>
-      {sub && <p className="truncate text-[10px] text-slate-500">{sub}</p>}
+      {sub && <p className="truncate text-xs text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -197,8 +201,8 @@ export function ImportacionResumen({ orden }: { orden: OrdenCompraIntl }) {
         />
         {orden.detallePago && (
           <div className="col-span-2">
-            <dt className="text-[10px] uppercase font-semibold text-slate-500">Detalle de pago</dt>
-            <dd className="mt-0.5 whitespace-pre-wrap text-[11px] text-slate-700">
+            <dt className="text-xs uppercase font-semibold text-slate-500">Detalle de pago</dt>
+            <dd className="mt-0.5 whitespace-pre-wrap text-xs text-slate-700">
               {orden.detallePago}
             </dd>
           </div>
@@ -327,15 +331,15 @@ const ICONO_ETAPA: Record<EstadoEtapaVisual, typeof CheckCircle2> = {
 const ESTILO_ETAPA: Record<EstadoEtapaVisual, string> = {
   completada: "border-blue-200 bg-blue-50 text-blue-700",
   actual: "border-slate-900 bg-slate-900 text-white",
-  pendiente: "border-slate-200 bg-white text-slate-400",
-  novedad: "border-amber-300 bg-amber-50 text-amber-700",
+  pendiente: "border-slate-200 bg-white text-slate-500",
+  novedad: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
 };
 
 export function ImportacionProgreso({ orden }: { orden: OrdenCompraIntl }) {
   const etapas = derivarEtapas(orden);
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
         Progreso de la importación
       </p>
       <div className="flex items-start gap-1 overflow-x-auto pb-1">
@@ -354,8 +358,8 @@ export function ImportacionProgreso({ orden }: { orden: OrdenCompraIntl }) {
                 </span>
                 <p
                   className={cn(
-                    "text-center text-[10px] font-semibold leading-tight",
-                    etapa.estado === "pendiente" ? "text-slate-400" : "text-slate-700",
+                    "text-center text-xs font-semibold leading-tight",
+                    etapa.estado === "pendiente" ? "text-slate-500" : "text-slate-700",
                   )}
                 >
                   {etapa.nombre}
@@ -415,7 +419,7 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
         Acciones pendientes
       </p>
 
@@ -427,18 +431,16 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
         <div className="space-y-3">
           {requiereAtencion.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">
-                Requiere atención
-              </p>
+              <p className="text-xs font-bold uppercase text-slate-500 mb-1">Requiere atención</p>
               <ul className="space-y-1">
                 {requiereAtencion.map((r, i) => (
                   <li
                     key={i}
                     className={cn(
-                      "rounded-md border px-2.5 py-1.5 text-[11px] font-semibold text-slate-800",
+                      "rounded-md border px-2.5 py-1.5 text-xs font-semibold text-slate-800",
                       r.nivel === "alta"
-                        ? "border-red-300 bg-red-50"
-                        : "border-amber-200 bg-amber-50",
+                        ? "border-estado-danger-border bg-estado-danger-bg"
+                        : "border-estado-warning-border bg-estado-warning-bg",
                     )}
                   >
                     {r.texto}
@@ -450,7 +452,7 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
 
           {actividadesPendientes.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Actividades</p>
+              <p className="text-xs font-bold uppercase text-slate-500 mb-1">Actividades</p>
               <ul className="space-y-1">
                 {actividadesPendientes.map((a) => {
                   const vencida = a.fechaLimite && new Date(a.fechaLimite).getTime() < Date.now();
@@ -458,8 +460,10 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
                     <li
                       key={a.id}
                       className={cn(
-                        "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[11px]",
-                        vencida ? "border-amber-300 bg-amber-50" : "border-slate-200",
+                        "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs",
+                        vencida
+                          ? "border-estado-warning-border bg-estado-warning-bg"
+                          : "border-slate-200",
                       )}
                     >
                       <span className="truncate font-semibold text-slate-800">{a.nombre}</span>
@@ -477,16 +481,16 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
 
           {novedadesAbiertas.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Novedades</p>
+              <p className="text-xs font-bold uppercase text-slate-500 mb-1">Novedades</p>
               <ul className="space-y-1">
                 {novedadesAbiertas.map((n) => (
                   <li
                     key={n.id}
                     className={cn(
-                      "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[11px]",
+                      "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs",
                       n.prioridad === "Alta"
-                        ? "border-red-300 bg-red-50"
-                        : "border-amber-200 bg-amber-50",
+                        ? "border-estado-danger-border bg-estado-danger-bg"
+                        : "border-estado-warning-border bg-estado-warning-bg",
                     )}
                   >
                     <span className="truncate font-semibold text-slate-800">
@@ -501,12 +505,12 @@ export function ImportacionAccionesPendientes({ orden }: { orden: OrdenCompraInt
 
           {pagosPendientes.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Pagos</p>
+              <p className="text-xs font-bold uppercase text-slate-500 mb-1">Pagos</p>
               <ul className="space-y-1">
                 {pagosPendientes.map((p) => (
                   <li
                     key={p.id}
-                    className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px]"
+                    className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs"
                   >
                     <span className="truncate font-semibold text-slate-800">{p.concepto}</span>
                     <span className="shrink-0 text-slate-500">{money(p.valor, p.moneda)}</span>
@@ -530,25 +534,23 @@ export function ImportacionMercanciaResumen({ orden }: { orden: OrdenCompraIntl 
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border border-slate-200 bg-white p-3">
-        <p className="text-[10px] uppercase font-bold text-slate-500">FOB total</p>
+        <p className="text-xs uppercase font-bold text-slate-500">FOB total</p>
         <p className="num mt-0.5 text-sm font-bold text-slate-900">
           {dineroFob(fobTotalOrden(orden), orden.moneda)}
         </p>
-        <p className="text-[10px] text-slate-500">
+        <p className="text-xs text-slate-500">
           Costo estimado: {money(orden.valorEstimadoTotal, "COP")}
         </p>
       </div>
       <div className="rounded-lg border border-slate-200 bg-white p-3">
-        <p className="text-[10px] uppercase font-bold text-slate-500">Peso físico total</p>
+        <p className="text-xs uppercase font-bold text-slate-500">Peso físico total</p>
         <p className="num mt-0.5 text-sm font-bold text-slate-900">
           {pesoTotal > 0 ? formatCantidadPeso(pesoTotal, "KG") : "—"}
         </p>
-        <p className="text-[10px] text-slate-500">
-          Distinto de la cantidad comercial de cada ítem.
-        </p>
+        <p className="text-xs text-slate-500">Distinto de la cantidad comercial de cada ítem.</p>
       </div>
       <div className="rounded-lg border border-slate-200 bg-white p-3">
-        <p className="text-[10px] uppercase font-bold text-slate-500">Ítems</p>
+        <p className="text-xs uppercase font-bold text-slate-500">Ítems</p>
         <p className="num mt-0.5 text-sm font-bold text-slate-900">{orden.items.length}</p>
       </div>
     </div>
@@ -582,7 +584,7 @@ export function TabCounterBadge({ n }: { n: number }) {
   return (
     <Badge
       variant="outline"
-      className="ml-1.5 h-4 min-w-4 items-center justify-center rounded-full border-slate-300 bg-slate-100 px-1 text-[10px] font-bold text-slate-600"
+      className="ml-1.5 h-4 min-w-4 items-center justify-center rounded-full border-slate-300 bg-slate-100 px-1 text-xs font-bold text-slate-600"
     >
       {n}
     </Badge>

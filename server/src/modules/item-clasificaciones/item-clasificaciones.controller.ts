@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { ClasificacionFuncionalItem } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { listarItemsMaestroSiesa } from "../integraciones-siesa/siesa-inventario.service";
 
@@ -23,14 +24,6 @@ const CLASIFICACIONES_SEMILLA = [
   { codigo: "PRODUCCION", nombre: "Producción", orden: 4 },
   { codigo: "COMERCIAL", nombre: "Comercial", orden: 5 },
 ];
-
-async function resolverCiaSiesa(tenantId: string): Promise<number | null> {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
 
 const serializarClasificacion = (
   c: ClasificacionFuncionalItem & { _count?: { asignaciones: number } },

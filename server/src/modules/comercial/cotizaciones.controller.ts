@@ -11,10 +11,9 @@ import {
   accionConObservacionSchema,
   asignarErpCotizacionSchema,
 } from "./comercial.schemas";
-import {
-  crearProforma as crearProformaHandler,
-  resolverCiaSiesa,
-} from "../proformas/proformas.controller";
+import { responderRegistroProforma } from "../proformas/proformas.controller";
+import { registrarProforma } from "../proformas/proformas-creacion";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { leerCotizacionSiesa } from "../integraciones-siesa/siesa-pedidos.service";
 
 /** Numeración propia de Cotizacion — formato visible COT-XXXXX, pero el
@@ -583,11 +582,8 @@ export const eliminarCotizacion = async (req: AuthenticatedRequest, res: Respons
 };
 
 /** POST /comercial/cotizaciones/:id/proforma — crea una Proforma desde una
- * Cotización interna, REUTILIZANDO el endpoint/lógica ya existente de
- * Proforma (crearProforma en proformas.controller.ts): construye el mismo
- * payload que usaría el formulario de Proforma a partir del snapshot de la
- * cotización, y delega la creación/anti-duplicado/numeración/auditoría a esa
- * misma función — nunca se duplica esa lógica aquí. */
+ * Cotización interna: arma los datos a partir del snapshot de la cotización y
+ * usa registrarProforma, la misma creación del formulario de Proforma. */
 export const crearProformaDesdeCotizacion = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
   const parseo = idParamSchema.safeParse(req.params);
@@ -633,23 +629,5 @@ export const crearProformaDesdeCotizacion = async (req: AuthenticatedRequest, re
     })),
   };
 
-  // Reutiliza directamente el handler HTTP de Proforma (misma validación,
-  // numeración transaccional, anti-duplicado y auditoría) — sin duplicar
-  // ese código, construyendo el request/response mínimo que necesita.
-  const fakeReq = { ...req, body: payload } as AuthenticatedRequest;
-  let statusCode = 200;
-  let payloadRespuesta: unknown = null;
-  const fakeRes = {
-    status(code: number) {
-      statusCode = code;
-      return this;
-    },
-    json(data: unknown) {
-      payloadRespuesta = data;
-      return this;
-    },
-  } as Response;
-
-  await crearProformaHandler(fakeReq, fakeRes);
-  return res.status(statusCode).json(payloadRespuesta);
+  return responderRegistroProforma(res, await registrarProforma(tenantId, req.user!, payload));
 };

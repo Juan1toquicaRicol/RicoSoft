@@ -3,7 +3,18 @@ import { fetchAuth } from "@/lib/session";
 import type { Empleado, Permiso, FaltaStrike } from "@/lib/data";
 import { cargarSeccionesGestionHumana } from "@/lib/gestion-humana-carga";
 
-export function useGestionHumana() {
+/**
+ * Colaboradores, permisos laborales y faltas del tenant activo. Permisos y faltas
+ * solo se consultan con su permiso de lectura (D-12): sin él no se dispara un 403
+ * en cada carga.
+ */
+export function useGestionHumana({
+  verPermisos,
+  verFaltas,
+}: {
+  verPermisos: boolean;
+  verFaltas: boolean;
+}) {
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [permisos, setPermisos] = useState<Permiso[]>([]);
   const [faltas, setFaltas] = useState<FaltaStrike[]>([]);
@@ -20,8 +31,8 @@ export function useGestionHumana() {
     try {
       const resultado = await cargarSeccionesGestionHumana({
         empleados: () => fetchAuth("/gestion-humana/empleados"),
-        permisos: () => fetchAuth("/gestion-humana/permisos"),
-        faltas: () => fetchAuth("/gestion-humana/faltas"),
+        permisos: () => (verPermisos ? fetchAuth("/gestion-humana/permisos") : Promise.resolve([])),
+        faltas: () => (verFaltas ? fetchAuth("/gestion-humana/faltas") : Promise.resolve([])),
       });
       if (resultado.empleados.datos !== undefined) setEmpleados(resultado.empleados.datos);
       setErrorEmpleados(resultado.empleados.error);
@@ -32,7 +43,7 @@ export function useGestionHumana() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [verPermisos, verFaltas]);
 
   useEffect(() => {
     refresh();
@@ -67,28 +78,6 @@ export function useGestionHumana() {
       await fetchAuth(`/gestion-humana/empleados/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const updateSalarioEmpleado = useCallback(
-    async (id: string, nuevoSalario: number, motivo: string) => {
-      await fetchAuth(`/gestion-humana/empleados/${id}/salario`, {
-        method: "PATCH",
-        body: JSON.stringify({ nuevoSalario, motivo }),
-      });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const liquidarEmpleado = useCallback(
-    async (id: string, fechaLiquidacion: string) => {
-      await fetchAuth(`/gestion-humana/empleados/${id}/liquidar`, {
-        method: "PATCH",
-        body: JSON.stringify({ fechaLiquidacion }),
       });
       await refresh();
     },
@@ -148,8 +137,6 @@ export function useGestionHumana() {
     refresh,
     addEmpleado,
     editarEmpleado,
-    updateSalarioEmpleado,
-    liquidarEmpleado,
     eliminarEmpleado,
     addPermiso,
     updateEstadoPermiso,

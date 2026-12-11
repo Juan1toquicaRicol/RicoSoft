@@ -128,7 +128,7 @@ export function BotonImpSiesa({ puedeCrear = false }: { puedeCrear?: boolean }) 
             </label>
             {docs && <span className="text-muted-foreground">{docs.length} documentos</span>}
           </div>
-          {mensaje && <p className="text-sm text-orange-600">{mensaje}</p>}
+          {mensaje && <p className="text-sm text-estado-orange-fg">{mensaje}</p>}
           {cargando && <p className="text-sm text-muted-foreground">Consultando Siesa…</p>}
           {docs && docs.length > 0 && (
             <Table>

@@ -101,17 +101,21 @@ describe("avanzarContadorProforma (monotónico)", () => {
 });
 
 describe("GET siguiente-numero y creación automática comparten UNA sola función de cálculo", () => {
-  const fuente = readFileSync(join(__dirname, "proformas.controller.ts"), "utf8");
+  const leer = (archivo: string) => readFileSync(join(__dirname, archivo), "utf8");
+  const controller = leer("proformas.controller.ts");
+  const creacion = leer("proformas-creacion.ts");
 
-  it("el controller importa el helper y no redefine el cálculo", () => {
-    expect(fuente).toMatch(/from "\.\/proformas-consecutivo"/);
-    expect(fuente).not.toMatch(/function calcularSiguienteNumero|PRIMER_NUMERO_PROFORMA\s*=/);
+  it("controller y creación importan el helper y no redefinen el cálculo", () => {
+    for (const fuente of [controller, creacion]) {
+      expect(fuente).toMatch(/from "\.\/proformas-consecutivo"/);
+      expect(fuente).not.toMatch(/function calcularSiguienteNumero|PRIMER_NUMERO_PROFORMA\s*=/);
+    }
   });
 
   it("GET, configuración comercial y la transacción de creación invocan siguienteNumeroProforma; la creación avanza el contador", () => {
-    expect(fuente).toMatch(/siguienteNumeroProforma\(prisma, tenantId\)/); // GET
-    expect(fuente).toMatch(/siguienteNumeroProforma\(db, tenantId\)/); // GET/PUT config
-    expect(fuente).toMatch(/siguienteNumeroProforma\(tx, tenantId\)/); // creación
-    expect(fuente).toMatch(/avanzarContadorProforma\(tx, tenantId, proformaCreada\.numero\)/);
+    expect(controller).toMatch(/siguienteNumeroProforma\(prisma, tenantId\)/); // GET
+    expect(controller).toMatch(/siguienteNumeroProforma\(db, tenantId\)/); // GET/PUT config
+    expect(creacion).toMatch(/siguienteNumeroProforma\(tx, tenantId\)/); // creación
+    expect(creacion).toMatch(/avanzarContadorProforma\(tx, tenantId, proformaCreada\.numero\)/);
   });
 });

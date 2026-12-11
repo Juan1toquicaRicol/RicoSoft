@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNotificaciones, type NotificacionApi } from "@/hooks/use-notificaciones";
 import { cn } from "@/lib/utils";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 function tiempoRelativo(fecha: string): string {
   const ms = Date.now() - new Date(fecha).getTime();
@@ -33,7 +34,7 @@ function AccionIcono({
       title={titulo}
       aria-label={titulo}
       onClick={onClick}
-      className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+      className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
     >
       {children}
     </button>
@@ -77,7 +78,7 @@ export function NotificationBell() {
         >
           <Bell className="h-4.5 w-4.5" />
           {noLeidas > 0 && (
-            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
+            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-xs font-bold text-white">
               {noLeidas > 9 ? "9+" : noLeidas}
             </span>
           )}
@@ -90,7 +91,7 @@ export function NotificationBell() {
             <button
               type="button"
               onClick={marcarTodasLeidas}
-              className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900"
+              className="flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900"
             >
               <CheckCheck className="h-3 w-3" /> Marcar todas
             </button>
@@ -106,7 +107,7 @@ export function NotificationBell() {
               type="button"
               onClick={() => setVerArchivadas(t.archivadas)}
               className={cn(
-                "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                "rounded-full px-2.5 py-0.5 text-xs font-semibold",
                 verArchivadas === t.archivadas
                   ? "bg-blue-50 text-blue-800"
                   : "text-slate-500 hover:bg-slate-100",
@@ -118,12 +119,12 @@ export function NotificationBell() {
         </div>
         <div className="max-h-96 overflow-y-auto">
           {loading && notificaciones.length === 0 && (
-            <p className="p-6 text-center text-xs text-slate-400">Cargando...</p>
+            <BloqueCargando className="p-6" etiqueta="Cargando..." />
           )}
           {!loading && notificaciones.length === 0 && (
             <div className="flex flex-col items-center gap-2 p-8 text-center">
               <Inbox className="h-6 w-6 text-slate-300" />
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 {verArchivadas
                   ? "No tienes notificaciones archivadas."
                   : "No tienes notificaciones."}
@@ -154,8 +155,8 @@ export function NotificationBell() {
                     {n.titulo}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 line-clamp-2">{n.mensaje}</p>
-                <span className="text-[10px] text-slate-400">
+                <p className="text-xs text-slate-500 line-clamp-2">{n.mensaje}</p>
+                <span className="text-xs text-slate-500">
                   {n.categoria === "ACCION" && "Requiere acción · "}
                   {n.categoria === "ALERTA" && "Alerta · "}
                   {tiempoRelativo(n.createdAt)}

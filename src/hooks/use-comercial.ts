@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAuth } from "@/lib/session";
 import type { ParametrosFiltroBandeja } from "@/lib/filtros-bandeja-comercial";
 import type { ResultadoSincronizacionCotizaciones } from "@/lib/sincronizacion-cotizaciones";
@@ -173,8 +173,11 @@ export function useDocumentosComerciales(params: {
   const { tipo, search, estado, incluirCompromiso, filtros, page = 1, pageSize = 25 } = params;
   // Clave estable: el objeto de filtros se recrea en cada render.
   const filtrosClave = JSON.stringify(filtros ?? {});
+  // Solo se aplica la respuesta de la última consulta (evita que una lenta pise a una nueva).
+  const ultimaConsulta = useRef(0);
 
   const refresh = useCallback(async () => {
+    const consulta = ++ultimaConsulta.current;
     setLoading(true);
     setError("");
     try {
@@ -191,13 +194,15 @@ export function useDocumentosComerciales(params: {
         if (valor !== undefined && valor !== "") qs.set(clave, String(valor));
       }
       const data = await fetchAuth(`/comercial/documentos?${qs.toString()}`);
+      if (consulta !== ultimaConsulta.current) return;
       setItems(data.items ?? []);
       setTotal(data.total ?? 0);
       setCompromisoDisponible(data.compromisoDisponible !== false);
     } catch (err: unknown) {
+      if (consulta !== ultimaConsulta.current) return;
       setError(err instanceof Error ? err.message : "No fue posible cargar la bandeja comercial.");
     } finally {
-      setLoading(false);
+      if (consulta === ultimaConsulta.current) setLoading(false);
     }
   }, [tipo, search, estado, incluirCompromiso, filtrosClave, page, pageSize]);
 

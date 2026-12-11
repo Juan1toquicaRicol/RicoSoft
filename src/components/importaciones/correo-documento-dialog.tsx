@@ -30,7 +30,7 @@ export function CorreoContenido({ correo }: { correo: CorreoDocumento }) {
           <ul className="list-disc space-y-0.5 pl-4 text-slate-800">
             {correo.adjuntos.map((a, i) => (
               <li key={`${a.nombre}-${i}`} className="break-words">
-                {a.nombre} <span className="text-slate-400">· {formatoTamano(a.tamano)}</span>
+                {a.nombre} <span className="text-slate-500">· {formatoTamano(a.tamano)}</span>
               </li>
             ))}
           </ul>
@@ -42,7 +42,7 @@ export function CorreoContenido({ correo }: { correo: CorreoDocumento }) {
           {correo.texto || "(el correo no trae texto)"}
         </pre>
         {correo.truncado && (
-          <p className="mt-1 text-[11px] text-amber-700">
+          <p className="mt-1 text-xs text-estado-warning-fg">
             El mensaje es muy largo: se muestra solo el comienzo.
           </p>
         )}
@@ -111,7 +111,7 @@ export function CorreoDocumentoDialog({
         {error && (
           <p
             role="alert"
-            className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700"
+            className="rounded border border-estado-danger-border bg-estado-danger-bg p-2 text-xs text-estado-danger-fg"
           >
             {error}
           </p>

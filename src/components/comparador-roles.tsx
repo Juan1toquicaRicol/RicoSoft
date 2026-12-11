@@ -43,7 +43,7 @@ export function ComparadorRoles({
         {titulo} ({codigos.length})
       </p>
       {codigos.length === 0 ? (
-        <p className="text-xs text-slate-400">Ninguno</p>
+        <p className="text-xs text-slate-500">Ninguno</p>
       ) : (
         <ul className="max-h-64 space-y-1 overflow-y-auto text-xs text-slate-600">
           {codigos.map((c) => (

@@ -1,6 +1,5 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
-import { prisma } from "../../config/prisma";
 import { obtenerObligacionesAbiertas } from "../analitica/analitica.controller";
 import { construirContextoPlaneacionSiesa } from "../inventario/inventario.controller";
 import { calcularPatronesRecurrentesTenant } from "../toma-fisica/toma-fisica.controller";
@@ -16,6 +15,7 @@ import {
   type EntradaFinanzas,
   type EntradaVentas,
 } from "../../domain/gerencial/indicadores";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 const ESTADOS_SOLICITUD_ACTIVOS = ["Pendiente", "En Cotización"];
@@ -67,10 +67,7 @@ export const obtenerCentroGerencial = async (req: AuthenticatedRequest, res: Res
   const tenantId = req.user!.tenantId;
   const ahora = new Date();
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
   // Finanzas: siempre disponible (no depende de Siesa) — RicoSoft es la fuente de verdad de Factura/Pago.
   const obligaciones = (await obtenerObligacionesAbiertas(req, tenantId)).filter(
@@ -157,7 +154,7 @@ export const obtenerCentroGerencial = async (req: AuthenticatedRequest, res: Res
   };
   let motivoSiesaNoDisponible: string | null = null;
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     motivoSiesaNoDisponible =
       "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.";
   } else {
@@ -174,9 +171,9 @@ export const obtenerCentroGerencial = async (req: AuthenticatedRequest, res: Res
       );
 
       const [contexto, serieVentas, topClientesVenta] = await Promise.all([
-        construirContextoPlaneacionSiesa(req, tenantId, tenant.siesaCiaId),
-        leerVentasMensualesSiesa(tenant.siesaCiaId, desdeSerieMensual),
-        leerTopClientesVentaSiesa(tenant.siesaCiaId, inicioMesActual, inicioMesSiguiente, 5),
+        construirContextoPlaneacionSiesa(req, tenantId, siesaCiaId),
+        leerVentasMensualesSiesa(siesaCiaId, desdeSerieMensual),
+        leerTopClientesVentaSiesa(siesaCiaId, inicioMesActual, inicioMesSiguiente, 5),
       ]);
 
       const resumenVentas = calcularResumenVentas(serieVentas, topClientesVenta, ahoraUtc);

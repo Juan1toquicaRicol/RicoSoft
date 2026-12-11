@@ -16,6 +16,7 @@ import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 /**
  * Comercial > Clientes — Motor de Decisiones, Fase 2.1 P0: responde "¿qué
@@ -63,7 +64,7 @@ function ComercialClientesPage() {
             </div>
             {(centro.totalVentaEnRiesgo ?? 0) > 0 && (
               <div className="text-right">
-                <p className="text-[11px] font-semibold text-slate-500">Venta en riesgo (est.)</p>
+                <p className="text-xs font-semibold text-slate-500">Venta en riesgo (est.)</p>
                 <p className="num text-sm font-bold text-slate-900">
                   {money(centro.totalVentaEnRiesgo ?? 0)}
                 </p>
@@ -72,7 +73,7 @@ function ComercialClientesPage() {
           </div>
 
           {cargandoOportunidad && cargandoRiesgo && (
-            <p className="p-5 text-xs text-slate-500">Cargando...</p>
+            <BloqueCargando className="p-5" etiqueta="Cargando..." />
           )}
           {!cargandoRiesgo && !centro.disponible && (
             <p className="p-5 text-xs text-slate-500">
@@ -91,13 +92,13 @@ function ComercialClientesPage() {
                   <Table>
                     <TableHeader className="bg-slate-100/80">
                       <TableRow className="hover:bg-slate-100/80">
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Cliente
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Inactivo hace
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Venta estimada perdida
                         </TableHead>
                       </TableRow>
@@ -197,7 +198,7 @@ function ComercialClientesPage() {
             </div>
             {(oportunidad.totalPotencialVenta ?? 0) > 0 && (
               <div className="text-right">
-                <p className="text-[11px] font-semibold text-slate-500">Potencial total</p>
+                <p className="text-xs font-semibold text-slate-500">Potencial total</p>
                 <p className="num text-sm font-bold text-slate-900">
                   {money(oportunidad.totalPotencialVenta ?? 0)}
                 </p>
@@ -205,7 +206,7 @@ function ComercialClientesPage() {
             )}
           </div>
 
-          {cargandoOportunidad && <p className="p-5 text-xs text-slate-500">Cargando...</p>}
+          {cargandoOportunidad && <BloqueCargando className="p-5" etiqueta="Cargando..." />}
           {!cargandoOportunidad && !oportunidad.disponible && (
             <p className="p-5 text-xs text-slate-500">
               {oportunidad.motivo ?? "Oportunidad comercial no disponible."}
@@ -232,7 +233,7 @@ function ComercialClientesPage() {
                           {money(cl.potencialTotal)}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="mt-1 text-xs text-slate-500">
                         {cl.productos.length} producto{cl.productos.length === 1 ? "" : "s"} con
                         stock disponible hoy
                       </p>

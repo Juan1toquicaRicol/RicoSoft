@@ -93,13 +93,13 @@ export function PanelConciliacion() {
             <h2 className="text-sm font-bold text-slate-900">
               Conciliación bancaria — copia de trabajo
             </h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Copia de las facturas de venta abiertas de tus clientes. Subes el extracto en PDF
               (solo se procesan los abonos), relacionas cada pago con sus facturas y, tras
               registrarlo a mano en SIESA, lo marcas aquí. RicoSoft nunca escribe en SIESA y la
               cartera en vivo no cambia.
             </p>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-xs text-slate-500">
               {ultimaSincronizacion
                 ? `Última sincronización: ${formatFechaHora(ultimaSincronizacion.finalizadaEn ?? ultimaSincronizacion.iniciadaEn)}${ultimaSincronizacion.ejecutadoPorNombre ? ` · ${ultimaSincronizacion.ejecutadoPorNombre}` : ""}.`
                 : "Aún no se ha sincronizado."}
@@ -136,7 +136,10 @@ export function PanelConciliacion() {
       </div>
 
       {error && (
-        <p role="alert" className="border-b border-slate-200 px-4 py-2 text-xs text-red-700">
+        <p
+          role="alert"
+          className="border-b border-slate-200 px-4 py-2 text-xs text-estado-danger-fg"
+        >
           {error}
         </p>
       )}

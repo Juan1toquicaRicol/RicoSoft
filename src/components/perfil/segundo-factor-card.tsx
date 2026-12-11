@@ -104,7 +104,7 @@ export function SegundoFactorCard() {
         <ShieldCheck className="h-4 w-4 text-slate-500" />
         <h3 className="text-sm font-bold text-slate-900">Verificación en dos pasos</h3>
         {estado?.activo && (
-          <Badge className="ml-auto bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+          <Badge className="ml-auto bg-estado-success-bg text-estado-success-fg hover:bg-emerald-100">
             Activada
           </Badge>
         )}

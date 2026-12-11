@@ -38,6 +38,7 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { fetchAuth, hasPermission } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/importaciones/bandeja/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER),
@@ -103,14 +104,14 @@ function ContenidoCorreo({ id }: { id: string }) {
   if (loading) {
     return (
       <AppShell title="Correo" description="Cargando...">
-        <p className="text-xs text-slate-500">Cargando...</p>
+        <BloqueCargando etiqueta="Cargando..." />
       </AppShell>
     );
   }
   if (error || !correo) {
     return (
       <AppShell title="Correo" description="">
-        <p className="text-xs text-red-600">{error || "Correo no encontrado."}</p>
+        <p className="text-xs text-estado-danger-fg">{error || "Correo no encontrado."}</p>
       </AppShell>
     );
   }
@@ -217,25 +218,25 @@ function ContenidoCorreo({ id }: { id: string }) {
       </section>
       <div className="grid gap-4 lg:grid-cols-4">
         <div className="panel bg-white border-slate-200 rounded-lg p-4 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-slate-500">Estado</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Estado</p>
           <p className="mt-1 text-sm font-bold text-slate-900">
             {correo.estadoProcesamiento.replace(/_/g, " ")}
           </p>
         </div>
         <div className="panel bg-white border-slate-200 rounded-lg p-4 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-slate-500">Clasificación</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Clasificación</p>
           <p className="mt-1 text-sm font-bold text-slate-900">
             {correo.clasificacion?.replace(/_/g, " ") ?? "—"}
           </p>
         </div>
         <div className="panel bg-white border-slate-200 rounded-lg p-4 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-slate-500">Proveedor</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Proveedor</p>
           <p className="mt-1 text-sm font-bold text-slate-900">
             {correo.proveedor ? `${correo.proveedor.nombre} (NIT ${correo.proveedor.nit})` : "—"}
           </p>
         </div>
         <div className="panel bg-white border-slate-200 rounded-lg p-4 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-slate-500">Orden relacionada</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Orden relacionada</p>
           <p className="mt-1 text-sm font-bold text-slate-900">
             {correo.ordenCompra ? (
               <Link
@@ -253,9 +254,9 @@ function ContenidoCorreo({ id }: { id: string }) {
       </div>
 
       {correo.ultimoError && (
-        <div className="mt-4 panel bg-white border-red-200 rounded-lg p-4 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-red-600">Último error</p>
-          <p className="mt-1 text-xs text-red-700">{correo.ultimoError}</p>
+        <div className="mt-4 panel bg-white border-estado-danger-border rounded-lg p-4 shadow-2xs">
+          <p className="text-xs uppercase font-bold text-estado-danger-fg">Último error</p>
+          <p className="mt-1 text-xs text-estado-danger-fg">{correo.ultimoError}</p>
         </div>
       )}
 
@@ -288,7 +289,7 @@ function ContenidoCorreo({ id }: { id: string }) {
                             size="xs"
                             variant="outline"
                             onClick={() => abrirResolucion(excepcion)}
-                            className="h-7 text-[11px] font-bold"
+                            className="h-7 text-xs font-bold"
                           >
                             Seleccionar proveedor
                           </Button>
@@ -308,7 +309,7 @@ function ContenidoCorreo({ id }: { id: string }) {
                           size="xs"
                           variant="outline"
                           onClick={() => handleDescartar(excepcion)}
-                          className="h-7 text-[11px] font-bold"
+                          className="h-7 text-xs font-bold"
                         >
                           Descartar
                         </Button>
@@ -338,7 +339,7 @@ function ContenidoCorreo({ id }: { id: string }) {
                 >
                   <FileText className="h-3.5 w-3.5" /> {adjunto.nombreOriginal}
                 </button>
-                <span className="ml-2 text-[11px] text-slate-500">
+                <span className="ml-2 text-xs text-slate-500">
                   {(adjunto.tamano / 1024).toFixed(0)} KB · {adjunto.estadoExtraccion}
                 </span>
 
@@ -347,29 +348,27 @@ function ContenidoCorreo({ id }: { id: string }) {
                     <Table>
                       <TableHeader className="bg-slate-50">
                         <TableRow className="hover:bg-slate-50">
-                          <TableHead className="text-[10px] px-2 py-1.5">Campo</TableHead>
-                          <TableHead className="text-[10px] px-2 py-1.5">Valor</TableHead>
-                          <TableHead className="text-[10px] px-2 py-1.5">Página</TableHead>
-                          <TableHead className="text-[10px] px-2 py-1.5">Motor</TableHead>
-                          <TableHead className="text-[10px] px-2 py-1.5">Evidencia</TableHead>
+                          <TableHead className="text-xs px-2 py-1.5">Campo</TableHead>
+                          <TableHead className="text-xs px-2 py-1.5">Valor</TableHead>
+                          <TableHead className="text-xs px-2 py-1.5">Página</TableHead>
+                          <TableHead className="text-xs px-2 py-1.5">Motor</TableHead>
+                          <TableHead className="text-xs px-2 py-1.5">Evidencia</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {adjunto.extracciones.map((ext) => (
                           <TableRow key={ext.id}>
-                            <TableCell className="text-[11px] px-2 py-1.5 font-semibold">
+                            <TableCell className="text-xs px-2 py-1.5 font-semibold">
                               {ext.campo}
                             </TableCell>
-                            <TableCell className="text-[11px] px-2 py-1.5">
+                            <TableCell className="text-xs px-2 py-1.5">
                               {ext.valorExtraido}
                             </TableCell>
-                            <TableCell className="text-[11px] px-2 py-1.5">
+                            <TableCell className="text-xs px-2 py-1.5">
                               {ext.pagina ?? "—"}
                             </TableCell>
-                            <TableCell className="text-[11px] px-2 py-1.5">
-                              {ext.motorUsado}
-                            </TableCell>
-                            <TableCell className="text-[11px] px-2 py-1.5 text-slate-500 max-w-xs truncate">
+                            <TableCell className="text-xs px-2 py-1.5">{ext.motorUsado}</TableCell>
+                            <TableCell className="text-xs px-2 py-1.5 text-slate-500 max-w-xs truncate">
                               {ext.evidencia}
                             </TableCell>
                           </TableRow>
@@ -426,7 +425,7 @@ function ContenidoCorreo({ id }: { id: string }) {
                 disabled={guardando}
               />
               {errorOrdenes && (
-                <p role="alert" className="text-sm text-red-700">
+                <p role="alert" className="text-sm text-estado-danger-fg">
                   {errorOrdenes}
                 </p>
               )}

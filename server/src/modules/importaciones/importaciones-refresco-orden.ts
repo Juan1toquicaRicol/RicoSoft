@@ -4,13 +4,12 @@ import {
   leerConfigExtractorIa,
 } from "../../integrations/document-extraction/ia-config";
 import type { ExtractorIa } from "../../integrations/document-extraction/extractor-ia-schema";
-import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
-import { registrarHitoTransitoDesdeIa } from "./importaciones-hito-transito-ia";
+import { completarOrdenTrasCorreos, type PasosTrasCorreos } from "./importaciones-pasos-correo";
 
 /**
  * Refresco de datos de UNA orden al pulsar "Consultar estado": además de leer los
  * correos, completa lo que los jobs periódicos habrían hecho más tarde.
- *  - IA: lee los PDF de correo de la orden que aún no tienen lectura (si está habilitada).
+ *  - Documentos, IA y aduana: ver `completarOrdenTrasCorreos`.
  *  - Tracking marítimo: sincroniza los embarques en camino de la orden (mismo motor y
  *    permiso que "Sincronizar ahora"; nunca crea ni borra embarques).
  * Cada parte falla por separado: un error aquí nunca invalida la respuesta principal.
@@ -51,21 +50,19 @@ export async function refrescarDatosOrden(
     tracking: { estado: "sin_embarques", sincronizados: 0, errores: 0, cambiosEta: 0 },
   };
 
-  // --- IA ---
-  if (!opciones.puedeIa) {
-    resultado.ia.estado = "sin_permiso";
-  } else {
+  // --- Documentos, IA y aduana: la misma secuencia que la tarea automática ---
+  let ia: PasosTrasCorreos["ia"] = null;
+  if (opciones.puedeIa) {
     try {
       const config = leerConfigExtractorIa();
       const extractor =
         opciones.extractor === undefined ? crearExtractorIa(config) : opciones.extractor;
       if (extractor) {
-        const r = await enriquecerDocumentosConIa(tenantId, ordenId, {
+        ia = {
           extractor,
           maxIntentos: config.maxIntentos,
           presupuesto: { restantes: config.maxDocumentosPorCiclo },
-        });
-        resultado.ia = { estado: "ok", procesados: r.procesados, ok: r.ok, errores: r.errores };
+        };
       }
     } catch (error) {
       resultado.ia.estado = "error";
@@ -75,19 +72,19 @@ export async function refrescarDatosOrden(
         error instanceof Error ? error.name : "error",
       );
     }
+  } else {
+    resultado.ia.estado = "sin_permiso";
   }
-
-  // --- Hito "En tránsito hacia Ricol" desde lecturas de IA ya guardadas ---
-  if (opciones.puedeIa) {
-    try {
-      await registrarHitoTransitoDesdeIa(tenantId, ordenId);
-    } catch (error) {
-      console.error(
-        "[importaciones-refresco] Hito de tránsito:",
-        ordenId,
-        error instanceof Error ? error.name : "error",
-      );
-    }
+  const pasos = await completarOrdenTrasCorreos(tenantId, ordenId, {
+    ia,
+    documentos: opciones.puedeIa,
+    transito: opciones.puedeTracking,
+  });
+  if (pasos.ia) {
+    const { procesados, ok, errores } = pasos.ia;
+    resultado.ia = { estado: "ok", procesados, ok, errores };
+  } else if (pasos.fallidos.includes("ia")) {
+    resultado.ia.estado = "error";
   }
 
   // --- Tracking marítimo ---

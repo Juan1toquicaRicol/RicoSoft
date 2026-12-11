@@ -34,7 +34,7 @@ export function ConfirmarSoporteIa({ ordenId, documentoId, tipoSugerido, onArchi
 
   return (
     <div
-      className="ml-7 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+      className="ml-7 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-estado-warning-border bg-estado-warning-bg px-3 py-2 text-xs text-estado-warning-fg"
       data-testid="confirmar-soporte-ia"
     >
       <span>

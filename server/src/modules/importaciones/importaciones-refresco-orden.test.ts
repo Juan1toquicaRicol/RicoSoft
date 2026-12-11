@@ -5,12 +5,20 @@ const m = vi.hoisted(() => ({
   findFirst: vi.fn(),
   enriquecer: vi.fn(),
   sincronizar: vi.fn(),
+  reconocer: vi.fn(),
+  conciliar: vi.fn(),
+  hito: vi.fn(),
 }));
 
 vi.mock("../../config/prisma", () => ({
   prisma: { loteImportacion: { findMany: m.findMany, findFirst: m.findFirst } },
 }));
 vi.mock("./importaciones-ia-enriquecimiento", () => ({ enriquecerDocumentosConIa: m.enriquecer }));
+vi.mock("./importaciones-reconocer-guardados", () => ({
+  reconocerDocumentosGuardados: m.reconocer,
+}));
+vi.mock("./importaciones-conciliacion-aduana", () => ({ conciliarAduana: m.conciliar }));
+vi.mock("./importaciones-hito-transito-ia", () => ({ registrarHitoTransitoDesdeIa: m.hito }));
 vi.mock("./embarques-tracking.job", () => ({
   sincronizarUnLote: m.sincronizar,
   ESTADOS_LOTE_EN_CAMINO: ["En tránsito", "En puerto", "En inspección"],
@@ -43,6 +51,21 @@ describe("refrescarDatosOrden", () => {
     expect(r.tracking.estado).toBe("sin_permiso");
     expect(m.enriquecer).not.toHaveBeenCalled();
     expect(m.findMany).not.toHaveBeenCalled();
+    expect(m.reconocer).not.toHaveBeenCalled();
+    expect(m.conciliar).not.toHaveBeenCalled();
+  });
+
+  it("hace lo mismo que la tarea automática: reconoce documentos, concilia aduana y registra hitos", async () => {
+    await refrescarDatosOrden("t1", "o1", { ...todos, extractor: null });
+    for (const paso of [m.reconocer, m.conciliar, m.hito]) {
+      expect(paso).toHaveBeenCalledWith("t1", "o1");
+    }
+  });
+
+  it("sin permiso de tránsito no concilia la aduana", async () => {
+    await refrescarDatosOrden("t1", "o1", { puedeIa: true, puedeTracking: false, extractor: null });
+    expect(m.reconocer).toHaveBeenCalled();
+    expect(m.conciliar).not.toHaveBeenCalled();
   });
 
   it("IA apagada (sin extractor): no llama a la IA y lo informa", async () => {

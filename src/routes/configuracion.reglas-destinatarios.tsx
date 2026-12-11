@@ -28,6 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/configuracion/reglas-destinatarios")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.REGLAS_DESTINATARIOS_VER),
@@ -134,7 +136,14 @@ function ReglasDestinatariosConfigPage() {
   };
 
   const handleEliminar = async (regla: ReglaDestinatarios) => {
-    if (!confirm(`¿Eliminar la regla del evento "${regla.evento}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar la regla del evento "${regla.evento}"?`,
+        accion: "Eliminar regla",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await eliminarRegla(regla.id);
       toast.success("Regla eliminada.");
@@ -188,7 +197,7 @@ function ReglasDestinatariosConfigPage() {
       {error && <p className="text-sm text-slate-900 font-semibold">{error}</p>}
 
       {loading ? (
-        <p className="text-xs text-slate-500">Cargando reglas de destinatarios...</p>
+        <BloqueCargando etiqueta="Cargando reglas de destinatarios..." />
       ) : reglas.length === 0 ? (
         <div className="bg-white p-8 rounded-lg border border-slate-200 shadow-2xs text-center text-sm text-slate-500">
           No hay reglas de destinatarios registradas todavía.
@@ -245,9 +254,9 @@ function FilaRegla({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           {expandida ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           )}
           <span className="truncate font-mono text-sm font-semibold text-slate-800">
             {regla.evento}
@@ -273,7 +282,7 @@ function FilaRegla({
           {puedeEliminar && (
             <button
               onClick={onEliminar}
-              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors"
+              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors"
               title="Eliminar regla"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -358,7 +367,12 @@ function GestionDestinatarios({
   };
 
   const handleQuitar = async (d: Destinatario) => {
-    if (!confirm(`¿Quitar "${etiquetaDestinatario(d)}" (${etiquetaTipo(d.tipo)}) de esta regla?`))
+    if (
+      !(await confirmar({
+        titulo: `¿Quitar "${etiquetaDestinatario(d)}" (${etiquetaTipo(d.tipo)}) de esta regla?`,
+        accion: "Quitar de la regla",
+      }))
+    )
       return;
     try {
       await onQuitarDestinatario(regla.id, d.id);
@@ -379,13 +393,13 @@ function GestionDestinatarios({
               <p className="truncate text-xs font-semibold text-slate-800">
                 {etiquetaDestinatario(d)}
               </p>
-              <p className="text-[11px] text-slate-500">{etiquetaTipo(d.tipo)}</p>
+              <p className="text-xs text-slate-500">{etiquetaTipo(d.tipo)}</p>
             </div>
             {puedeEditar && (
               <button
                 type="button"
                 onClick={() => handleQuitar(d)}
-                className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 title="Quitar destinatario"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -497,7 +511,7 @@ function GestionDestinatarios({
             )}
 
             {tipo === "RESPONSABLE_REGISTRO" && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 No requiere selección — se resuelve del registro que dispare el evento.
               </p>
             )}

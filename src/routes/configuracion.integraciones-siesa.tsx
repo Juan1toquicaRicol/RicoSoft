@@ -39,10 +39,14 @@ const ESTADO_UI: Record<
   },
   COMPLETADO: {
     label: "Completado",
-    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    className: "bg-estado-success-bg text-estado-success-fg border-estado-success-border",
     icon: CheckCircle2,
   },
-  FALLIDO: { label: "Fallido", className: "bg-red-50 text-red-800 border-red-200", icon: XCircle },
+  FALLIDO: {
+    label: "Fallido",
+    className: "bg-estado-danger-bg text-estado-danger-fg border-estado-danger-border",
+    icon: XCircle,
+  },
   CANCELADO: {
     label: "Cancelado",
     className: "bg-slate-100 text-slate-700 border-slate-200",
@@ -204,7 +208,7 @@ function IntegracionSiesaPage() {
                     <TableCell>
                       <EstadoBadgeSiesa estado={s.estado} />
                       {s.mensajeError && (
-                        <p className="mt-1 text-[11px] text-red-700" title={s.mensajeError}>
+                        <p className="mt-1 text-xs text-estado-danger-fg" title={s.mensajeError}>
                           {s.mensajeError.length > 60
                             ? `${s.mensajeError.slice(0, 60)}...`
                             : s.mensajeError}
@@ -219,19 +223,19 @@ function IntegracionSiesaPage() {
                       {duracion !== null ? `${duracion}s` : "—"}
                     </TableCell>
                     <TableCell className="num">{s.leidos}</TableCell>
-                    <TableCell className="num text-emerald-700 font-semibold">
+                    <TableCell className="num text-estado-success-fg font-semibold">
                       {s.creados}
                     </TableCell>
                     <TableCell className="num text-blue-700 font-semibold">
                       {s.actualizados}
                     </TableCell>
-                    <TableCell className="num text-amber-700 font-semibold">
+                    <TableCell className="num text-estado-warning-fg font-semibold">
                       {s.desactivados}
                     </TableCell>
                     <TableCell className="num">
                       {s.erroresCount > 0 ? (
                         <span
-                          className="text-red-700 font-semibold cursor-help"
+                          className="text-estado-danger-fg font-semibold cursor-help"
                           title={s.errores.map((e) => `${e.nit}: ${e.mensaje}`).join("\n")}
                         >
                           {s.erroresCount}

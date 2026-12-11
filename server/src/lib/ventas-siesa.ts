@@ -96,6 +96,59 @@ export function calcularResumenVentas(
   };
 }
 
+/** Cuántos años hacia atrás se puede consultar la serie anual. */
+export const ANIOS_SERIE_ANUAL = 5;
+
+export interface MesSerieAnual {
+  mes: number;
+  /** null = mes que todavía no llega (no es lo mismo que vender $0). */
+  neto: number | null;
+  bruto: number | null;
+  documentos: number | null;
+}
+
+/**
+ * Valida el año pedido por query string. Solo años enteros entre el actual y
+ * ANIOS_SERIE_ANUAL - 1 años atrás; cualquier otra cosa (vacío, texto, futuro)
+ * cae al año actual. Devuelve también la lista de años permitidos.
+ */
+export function resolverAnioSerie(
+  valor: unknown,
+  ahora: Date,
+): { anio: number; aniosDisponibles: number[] } {
+  const actual = ahora.getUTCFullYear();
+  const aniosDisponibles = Array.from({ length: ANIOS_SERIE_ANUAL }, (_, i) => actual - i);
+  const pedido = typeof valor === "string" && /^\d{4}$/.test(valor) ? Number(valor) : NaN;
+  const anio = aniosDisponibles.includes(pedido) ? pedido : actual;
+  return { anio, aniosDisponibles };
+}
+
+/**
+ * Enero a diciembre de un año: los meses sin facturas quedan en 0 y los que
+ * aún no llegan (año en curso) en null, para que la gráfica no los muestre
+ * como una caída de ventas.
+ */
+export function construirSerieAnual(
+  serie: VentaMensualSiesa[],
+  anio: number,
+  ahora: Date,
+): MesSerieAnual[] {
+  const anioActual = ahora.getUTCFullYear();
+  const mesActual = ahora.getUTCMonth() + 1;
+  return Array.from({ length: 12 }, (_, i) => {
+    const mes = i + 1;
+    const futuro = anio > anioActual || (anio === anioActual && mes > mesActual);
+    if (futuro) return { mes, neto: null, bruto: null, documentos: null };
+    const fila = serie.find((m) => m.anio === anio && m.mes === mes);
+    return {
+      mes,
+      neto: fila?.neto ?? 0,
+      bruto: fila?.bruto ?? 0,
+      documentos: fila?.documentos ?? 0,
+    };
+  });
+}
+
 export interface ResumenVendedorVentas {
   vendedorRowId: number | null;
   vendedorNombre: string | null;

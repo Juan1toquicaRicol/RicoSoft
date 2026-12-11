@@ -5,6 +5,7 @@ import {
 } from "../../integrations/document-extraction/extractor-ia-schema";
 import type {
   AvisoLeido,
+  ContextoCorreo,
   LectorCorreoIa,
 } from "../../integrations/document-extraction/gemini-lector-correo";
 
@@ -20,7 +21,7 @@ export const DIAS_AVISO_VIGENTE = 14;
 /** La explicación de un retraso sigue valiendo mucho después: se leen y muestran más atrás. */
 export const DIAS_CAUSA_RETRASO = 90;
 /** Al cambiar lo que se le pide a la IA, los correos ya leídos se vuelven a leer. */
-const VERSION_LECTURA = 2;
+const VERSION_LECTURA = 3;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 export interface TextoCorreo {
@@ -66,7 +67,12 @@ export async function leerAvisosDeCorreos(
   tenantId: string,
   ordenId: string,
   textos: TextoCorreo[],
-  opciones: { lector: LectorCorreoIa; presupuesto: { restantes: number }; ahora?: Date },
+  opciones: {
+    lector: LectorCorreoIa;
+    presupuesto: { restantes: number };
+    contexto?: ContextoCorreo;
+    ahora?: Date;
+  },
 ): Promise<number> {
   const desde = (opciones.ahora ?? new Date()).getTime() - DIAS_CAUSA_RETRASO * DIA_MS;
   const recientes = textos
@@ -86,7 +92,7 @@ export async function leerAvisosDeCorreos(
     opciones.presupuesto.restantes -= 1;
     let avisos: AvisoLeido[] = [];
     try {
-      avisos = (await opciones.lector.leer(t)).avisos;
+      avisos = (await opciones.lector.leer({ ...t, contexto: opciones.contexto })).avisos;
     } catch (error) {
       const codigo = error instanceof ExtractorIaError ? error.codigo : "api";
       console.error("[importaciones-ia] Lectura de correo fallida:", ordenId, codigo);
@@ -131,12 +137,18 @@ export async function listarAvisosCorreo(
     ahora.getTime() - new Date(a.correoFecha).getTime() <=
     (a.tipo === "causa_retraso" ? DIAS_CAUSA_RETRASO : DIAS_AVISO_VIGENTE) * DIA_MS;
   const vistos = new Set<string>();
-  return (await registros(tenantId, ordenId))
+  // Un correo releído deja dos registros: vale la lectura de la versión más nueva.
+  const porMensaje = new Map<string, Registro>();
+  for (const r of await registros(tenantId, ordenId)) {
+    const previo = porMensaje.get(r.mensaje);
+    if (!previo || (r.version ?? 0) > (previo.version ?? 0)) porMensaje.set(r.mensaje, r);
+  }
+  return [...porMensaje.values()]
     .sort((a, b) => b.fecha.localeCompare(a.fecha))
     .flatMap((r) => r.avisos.map((a) => ({ ...a, correoFecha: r.fecha, asunto: r.asunto })))
     .filter(vigente)
     .filter((a) => {
-      const clave = `${a.tipo}|${a.fecha ?? a.frase.toLowerCase()}`;
+      const clave = `${a.tipo}|${a.fecha ?? a.frase.toLowerCase()}|${a.valor ?? ""}`;
       if (vistos.has(clave)) return false;
       vistos.add(clave);
       return true;

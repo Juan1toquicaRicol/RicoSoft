@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const TH = "text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
+const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
 
 /**
  * Catálogo de cargos del tenant (Gestión Humana). Los cargos nunca se
@@ -294,7 +294,7 @@ export function CargosPanel({ puedeGestionar }: { puedeGestionar: boolean }) {
                     <Button
                       size="xs"
                       variant="outline"
-                      className="h-7 text-[11px]"
+                      className="h-7 text-xs"
                       onClick={() => {
                         setEditandoId(c.id);
                         setNombreEditado(c.nombre);
@@ -305,7 +305,7 @@ export function CargosPanel({ puedeGestionar }: { puedeGestionar: boolean }) {
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="h-7 text-[11px] text-slate-900 hover:bg-slate-100"
+                      className="h-7 text-xs text-slate-900 hover:bg-slate-100"
                       disabled={ocupadoId === c.id}
                       onClick={() => aplicar(c.id, { activo: !c.activo })}
                     >

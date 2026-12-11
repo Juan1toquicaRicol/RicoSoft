@@ -3,11 +3,31 @@ import {
   ESTADOS_FILTRO_PEDIDO,
   FILTROS_VACIOS,
   contarFiltrosActivos,
+  filtrosActivosVisibles,
   parametrosDeFiltros,
   type FiltrosBandeja,
 } from "./filtros-bandeja-comercial";
 
 const con = (over: Partial<FiltrosBandeja>): FiltrosBandeja => ({ ...FILTROS_VACIOS, ...over });
+
+describe("filtrosActivosVisibles", () => {
+  const fmt = (n: number) => `$${n}`;
+  it("sin filtros no muestra nada", () => {
+    expect(filtrosActivosVisibles(FILTROS_VACIOS, fmt)).toEqual([]);
+  });
+  it("lista solo los filtros con valor, con su etiqueta", () => {
+    const r = filtrosActivosVisibles(
+      con({ cliente: " Colplast ", estado: "Retenido", desde: "2026-12-01", valorMin: "500" }),
+      fmt,
+    );
+    expect(r).toEqual([
+      { campo: "cliente", etiqueta: "Cliente: Colplast" },
+      { campo: "estado", etiqueta: "Estado: Retenido" },
+      { campo: "desde", etiqueta: "Desde 01/12/2026" },
+      { campo: "valorMin", etiqueta: "Valor ≥ $500" },
+    ]);
+  });
+});
 
 describe("filtros de la bandeja comercial", () => {
   it("el filtro de estado de Pedidos ofrece las etapas del pedido, en orden", () => {

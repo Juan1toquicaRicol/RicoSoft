@@ -8,6 +8,7 @@ import {
   estadoSincronizacionProveedores,
 } from "./jobs-monitoreo";
 import { leerConfigTrackingMaritimo } from "../../integrations/maritime-tracking/config";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 const SELECCION_LOG = { estado: true, iniciadoEn: true, finalizadoEn: true, mensajeError: true };
 
@@ -20,17 +21,14 @@ const SELECCION_LOG = { estado: true, iniciadoEn: true, finalizadoEn: true, mens
  */
 export const obtenerMonitoreoSiesa = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user!.tenantId },
-      select: { siesaCiaId: true },
-    });
+    const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
     const { reporte, desdeCache } = await obtenerReporteSiesa({
       forzar: req.query.forzar === "true",
     });
     return res.json({
       ...reporte,
       desdeCache,
-      tenant: { siesaCiaConfigurada: tenant?.siesaCiaId != null },
+      tenant: { siesaCiaConfigurada: siesaCiaId != null },
     });
   } catch (error) {
     console.error("Error al comprobar Siesa:", error);

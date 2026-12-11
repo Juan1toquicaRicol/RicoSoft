@@ -44,15 +44,18 @@ export interface TopClienteVentaSiesa {
 
 /**
  * Serie mensual de ventas para una compañía, desde `desde` (inclusive) hasta
- * hoy, agregada en SQL Server (GROUP BY año/mes) — nunca se traen las filas
- * de detalle a Node para esto.
+ * `hasta` (exclusivo; sin él, hasta hoy), agregada en SQL Server (GROUP BY
+ * año/mes) — nunca se traen las filas de detalle a Node para esto.
  */
 export async function leerVentasMensualesSiesa(
   ciaId: number,
   desde: Date,
+  hasta?: Date,
 ): Promise<VentaMensualSiesa[]> {
   const pool = await getSiesaPool();
-  const { recordset } = await pool.request().input("ciaId", ciaId).input("desde", desde).query<{
+  const consulta = pool.request().input("ciaId", ciaId).input("desde", desde);
+  if (hasta) consulta.input("hasta", hasta);
+  const { recordset } = await consulta.query<{
     anio: number;
     mes: number;
     bruto: number;
@@ -68,7 +71,7 @@ export async function leerVentasMensualesSiesa(
       SUM(f461_vlr_bruto - f461_vlr_dscto) AS neto,
       COUNT(*) AS documentos
     FROM t461_cm_docto_factura_venta
-    WHERE f461_id_cia = @ciaId AND f461_id_fecha >= @desde
+    WHERE f461_id_cia = @ciaId AND f461_id_fecha >= @desde${hasta ? " AND f461_id_fecha < @hasta" : ""}
     GROUP BY YEAR(f461_id_fecha), MONTH(f461_id_fecha)
     ORDER BY anio, mes
   `);

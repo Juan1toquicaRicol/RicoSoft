@@ -520,8 +520,8 @@ function Login() {
             </div>
 
             {error && (
-              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-danger-bg border border-estado-danger-border flex items-start gap-2.5 text-xs text-estado-danger-fg font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-estado-danger-fg" />
                 <span>{error}</span>
               </div>
             )}
@@ -599,15 +599,15 @@ function Login() {
             </div>
 
             {avisoRecuperacion && !error && (
-              <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800 font-semibold">
-                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-700" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-success-bg border border-estado-success-border flex items-start gap-2.5 text-xs text-estado-success-fg font-semibold">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-estado-success-fg" />
                 <span>{avisoRecuperacion}</span>
               </div>
             )}
 
             {error && (
-              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-danger-bg border border-estado-danger-border flex items-start gap-2.5 text-xs text-estado-danger-fg font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-estado-danger-fg" />
                 <span>{error}</span>
               </div>
             )}
@@ -660,7 +660,7 @@ function Login() {
                         className={CLASE_CONTROL}
                       />
                     </CampoContorno>
-                    <p className="mt-2 text-[11px] text-slate-400">
+                    <p className="mt-2 text-xs text-slate-500">
                       Mínimo 8 caracteres, con mayúscula, minúscula y número. Evita contraseñas
                       comunes.
                     </p>
@@ -736,15 +736,15 @@ function Login() {
             </div>
 
             {avisoVerificacion && !error && (
-              <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800 font-semibold">
-                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-700" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-success-bg border border-estado-success-border flex items-start gap-2.5 text-xs text-estado-success-fg font-semibold">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-estado-success-fg" />
                 <span>{avisoVerificacion}</span>
               </div>
             )}
 
             {error && (
-              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-danger-bg border border-estado-danger-border flex items-start gap-2.5 text-xs text-estado-danger-fg font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-estado-danger-fg" />
                 <span>{error}</span>
               </div>
             )}
@@ -843,8 +843,8 @@ function Login() {
             </div>
 
             {error && (
-              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+              <div className="mb-4 p-3 rounded-lg bg-estado-danger-bg border border-estado-danger-border flex items-start gap-2.5 text-xs text-estado-danger-fg font-semibold">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-estado-danger-fg" />
                 <span>{error}</span>
               </div>
             )}
@@ -864,7 +864,7 @@ function Login() {
                         {t.nombre}
                       </span>
                       {t.id === ultimaEmpresaId && (
-                        <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700">
+                        <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-blue-700">
                           Última vez
                         </span>
                       )}
@@ -926,15 +926,15 @@ function Login() {
 
           {/* Alertas de Error o Éxito */}
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 font-semibold">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+            <div className="mb-4 p-3 rounded-lg bg-estado-danger-bg border border-estado-danger-border flex items-start gap-2.5 text-xs text-estado-danger-fg font-semibold">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-estado-danger-fg" />
               <span>{error}</span>
             </div>
           )}
 
           {successMessage && (
-            <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800 font-semibold">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-700" />
+            <div className="mb-4 p-3 rounded-lg bg-estado-success-bg border border-estado-success-border flex items-start gap-2.5 text-xs text-estado-success-fg font-semibold">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-estado-success-fg" />
               <span>{successMessage}</span>
             </div>
           )}
@@ -948,7 +948,7 @@ function Login() {
                   id="nombres"
                   label="Nombres"
                   adorno={
-                    <User className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+                    <User className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
                   }
                 >
                   <Input
@@ -982,7 +982,7 @@ function Login() {
               adorno={
                 <Mail
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500"
                 />
               }
             >
@@ -1007,7 +1007,7 @@ function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-slate-600"
                     tabIndex={-1}
                   >
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -1026,7 +1026,7 @@ function Login() {
                 />
               </CampoContorno>
               {isRegistering && (
-                <p className="mt-2 text-[11px] text-slate-400">
+                <p className="mt-2 text-xs text-slate-500">
                   Mínimo 8 caracteres, con mayúscula, minúscula y número.
                 </p>
               )}
@@ -1067,7 +1067,7 @@ function Login() {
                   </SelectTrigger>
                   <SelectContent>
                     {departamentos.length === 0 ? (
-                      <div className="px-2 py-1.5 text-xs text-slate-400">
+                      <div className="px-2 py-1.5 text-xs text-slate-500">
                         No hay departamentos disponibles todavía.
                       </div>
                     ) : (

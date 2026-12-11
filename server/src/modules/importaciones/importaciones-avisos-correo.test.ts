@@ -17,7 +17,7 @@ const correo = (mensajeId: string, fecha = "2026-12-09") => ({
   texto: "Buen día, ya se obtuvo el levante de la carga.",
 });
 const aviso = { tipo: "levante" as const, fecha: "2026-12-09", frase: "ya se obtuvo el levante" };
-const fila = (mensaje: string, fecha: string, avisos: object[] = [aviso], version = 2) => ({
+const fila = (mensaje: string, fecha: string, avisos: object[] = [aviso], version = 3) => ({
   datosNuevos: JSON.stringify({ version, mensaje, fecha, asunto: "IMP 1000", avisos }),
 });
 
@@ -49,7 +49,7 @@ describe("leerAvisosDeCorreos", () => {
   });
 
   it("relee un correo leído con la versión anterior", async () => {
-    m.find.mockResolvedValue([fila("a", "2026-12-09", [], 1)]);
+    m.find.mockResolvedValue([fila("a", "2026-12-09", [], 2)]);
     const leer = vi.fn().mockResolvedValue({ avisos: [], modelo: "m" });
     await correr([correo("a")], leer);
     expect(leer).toHaveBeenCalledTimes(1);
@@ -109,5 +109,70 @@ describe("GeminiLectorCorreo", () => {
       .mockRejectedValueOnce(Object.assign(new Error("x"), { status: 503 }))
       .mockResolvedValue(responde([]));
     expect((await lector(f).leer(correo("a"))).modelo).toBe("respaldo");
+  });
+});
+
+describe("GeminiLectorCorreo: lectura ampliada", () => {
+  const crear = (generateContent: ReturnType<typeof vi.fn>) =>
+    new GeminiLectorCorreo(
+      { models: { generateContent } },
+      { modelo: "principal", modeloRevision: "fuerte", timeoutMs: 5000 },
+    );
+  const responde = (avisos: unknown[]) => ({ text: JSON.stringify({ avisos }) });
+
+  it("acepta la frase aunque cambien tildes o puntuación", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValue(responde([{ ...aviso, frase: "Buen dia: ya se obtuvo el levante" }]));
+    expect((await crear(f).leer(correo("a"))).avisos).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("descarta los datos sueltos que no están en el correo", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValue(responde([{ ...aviso, referencia: "FALS1234567", valor: null }]));
+    expect((await crear(f).leer(correo("a"))).avisos).toEqual([aviso]);
+  });
+
+  it("envía a la IA los datos de la orden", async () => {
+    const f = vi.fn().mockResolvedValue(responde([aviso]));
+    await crear(f).leer({ ...correo("a"), contexto: { contenedores: ["DEMU1234567"] } });
+    expect(f.mock.calls[0][0].contents[0].parts[0].text).toContain("contenedor DEMU1234567");
+  });
+
+  it("relee con el modelo fuerte si no salió nada de un correo con novedades", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(responde([]))
+      .mockResolvedValue(responde([aviso]));
+    const r = await crear(f).leer(correo("a"));
+    expect(r).toEqual({ avisos: [aviso], modelo: "fuerte" });
+  });
+
+  it("no relee un correo sin señales de novedad", async () => {
+    const f = vi.fn().mockResolvedValue(responde([]));
+    await crear(f).leer({ ...correo("a"), texto: "Hola, muchas gracias, feliz tarde." });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la segunda lectura falla conserva la primera", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(responde([aviso, { ...aviso, frase: "frase que no existe" }]))
+      .mockRejectedValue(Object.assign(new Error("x"), { status: 429 }));
+    expect(await crear(f).leer(correo("a"))).toEqual({ avisos: [aviso], modelo: "principal" });
+  });
+});
+
+describe("correo releído", () => {
+  it("muestra solo la lectura de la versión más nueva", async () => {
+    const f = "2026-12-09T00:00:00.000Z";
+    m.find.mockResolvedValue([
+      fila("a", f, [aviso], 2),
+      fila("a", f, [{ ...aviso, tipo: "llegada_puerto" }], 3),
+    ]);
+    const r = await listarAvisosCorreo("t-1", "o-1", AHORA);
+    expect(r.map((a) => a.tipo)).toEqual(["llegada_puerto"]);
   });
 });

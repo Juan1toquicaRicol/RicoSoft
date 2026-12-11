@@ -55,9 +55,15 @@ const fecha = (valor: string | null) =>
   valor ? new Date(valor).toLocaleString("es-CO", { timeZone: "America/Bogota" }) : "Sin registrar";
 
 const estados: Record<Buzon["estado"], { texto: string; clase: string }> = {
-  REGISTRADO: { texto: "Por aprobar", clase: "border-amber-200 bg-amber-50 text-amber-900" },
+  REGISTRADO: {
+    texto: "Por aprobar",
+    clase: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
+  },
   APROBADO: { texto: "Aprobado", clase: "border-blue-200 bg-blue-50 text-blue-900" },
-  ACTIVO: { texto: "Activo", clase: "border-emerald-200 bg-emerald-50 text-emerald-900" },
+  ACTIVO: {
+    texto: "Activo",
+    clase: "border-estado-success-border bg-estado-success-bg text-estado-success-fg",
+  },
   PAUSADO: { texto: "Pausado", clase: "border-slate-200 bg-slate-100 text-slate-700" },
   RETIRADO: { texto: "Retirado", clase: "border-slate-200 bg-slate-100 text-slate-700" },
 };
@@ -169,7 +175,7 @@ function FilaBuzon({
             </div>
           </dl>
           {buzon.ultimoError && (
-            <p className="text-xs font-medium text-red-700">{buzon.ultimoError}</p>
+            <p className="text-xs font-medium text-estado-danger-fg">{buzon.ultimoError}</p>
           )}
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-slate-600">
@@ -550,7 +556,7 @@ export function PanelCorreo() {
                   <p className="text-xs text-slate-600">
                     Próxima · {p.proxima ? fecha(p.proxima) : "Sin programar"}
                   </p>
-                  {p.error && <p className="mt-1 text-xs text-red-700">{p.error}</p>}
+                  {p.error && <p className="mt-1 text-xs text-estado-danger-fg">{p.error}</p>}
                 </div>
               ))}
             </div>

@@ -8,6 +8,9 @@ interface AvisoCorreo {
   tipo: string;
   fecha: string | null;
   frase: string;
+  referencia?: string;
+  buque?: string;
+  valor?: string;
   correoFecha: string;
   asunto: string;
 }
@@ -50,10 +53,18 @@ function useAvisosCorreo(ordenId: string, activo: boolean): AvisoCorreo[] | null
 }
 
 function Cita({ aviso }: { aviso: AvisoCorreo }) {
+  const datos = [
+    aviso.valor && `Valor: ${aviso.valor}`,
+    aviso.referencia && `Contenedor/BL: ${aviso.referencia}`,
+    aviso.buque && `Buque: ${aviso.buque}`,
+  ].filter(Boolean);
   return (
     <>
+      {datos.length > 0 && (
+        <p className="text-xs font-medium text-slate-800">{datos.join(" · ")}</p>
+      )}
       <p className="text-xs text-slate-700">«{aviso.frase}»</p>
-      <p className="truncate text-[11px] text-slate-500" title={aviso.asunto}>
+      <p className="truncate text-xs text-slate-500" title={aviso.asunto}>
         Correo del {new Date(aviso.correoFecha).toLocaleDateString("es-CO")}: {aviso.asunto}
       </p>
     </>
@@ -81,7 +92,7 @@ export function PorQueSeRetraso({
   return (
     <section
       aria-label="Por qué se retrasó"
-      className="rounded-lg border border-orange-300 bg-white p-4"
+      className="rounded-lg border border-estado-orange-border bg-white p-4"
     >
       <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
         Por qué se retrasó
@@ -90,7 +101,7 @@ export function PorQueSeRetraso({
         {retrasos.map((r) => (
           <li key={`${r.titulo}-${r.detalle}`}>
             <p className="text-xs font-semibold text-slate-800">{r.titulo}</p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {r.detalle} Responsable: {r.responsable}
               {r.quien ? ` (${r.quien})` : ""}.
             </p>
@@ -109,7 +120,7 @@ export function PorQueSeRetraso({
               {causas.map((c) => (
                 <li
                   key={`${c.correoFecha}-${c.frase}`}
-                  className="border-l-2 border-orange-300 pl-2"
+                  className="border-l-2 border-estado-orange-border pl-2"
                 >
                   <Cita aviso={c} />
                 </li>
@@ -137,7 +148,7 @@ export function AvisosCorreo({ ordenId }: { ordenId: string }) {
       <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
         <Mail className="h-4 w-4" aria-hidden="true" /> Avisos del correo
       </h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
+      <p className="mt-0.5 text-xs text-slate-500">
         Leídos por IA en los mensajes de los últimos 14 días. No cambian el estado de la
         importación.
       </p>

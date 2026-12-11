@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 interface PermisoEfectivo {
   codigo: string;
@@ -75,8 +76,8 @@ export function PermisosEfectivosDialog({
             {detalle?.rol ? ` · Rol: ${detalle.rol.nombre}` : ""}
           </DialogDescription>
         </DialogHeader>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {!detalle && !error && <p className="text-sm text-slate-500">Cargando…</p>}
+        {error && <p className="text-sm text-estado-danger-fg">{error}</p>}
+        {!detalle && !error && <BloqueCargando etiqueta="Cargando…" />}
         {detalle && (
           <div className="space-y-4">
             {!detalle.activo && (
@@ -94,14 +95,14 @@ export function PermisosEfectivosDialog({
             )}
             {porArea.map(([area, permisos]) => (
               <div key={area}>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">
                   {area}
                 </p>
                 <ul className="space-y-1">
                   {permisos.map((p) => (
                     <li key={p.codigo} className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-slate-700">{p.nombre}</span>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-xs">
                         {ETIQUETA_ORIGEN[p.origen]}
                       </Badge>
                     </li>
@@ -111,7 +112,7 @@ export function PermisosEfectivosDialog({
             ))}
             {detalle.revocados.length > 0 && (
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">
                   Revocados (el rol los daría)
                 </p>
                 <ul className="space-y-1 text-xs text-slate-600">

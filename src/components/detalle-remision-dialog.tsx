@@ -7,6 +7,7 @@ import {
   type EncabezadoRemisionSiesa,
   type LineaRemisionSiesa,
 } from "@/hooks/use-cliente-360";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 /**
  * Líneas de una remisión (producto, origen, bodega, lote, cantidad), bajo demanda. Reutiliza
@@ -57,7 +58,7 @@ export function DetalleRemisionDialog({
           <DialogTitle>Remisión {remision?.numero ?? remision?.rowId ?? ""}</DialogTitle>
         </DialogHeader>
         {loading ? (
-          <p className="text-sm text-slate-500">Cargando...</p>
+          <BloqueCargando etiqueta="Cargando..." />
         ) : motivo ? (
           <p className="text-sm text-slate-500">{motivo}</p>
         ) : (

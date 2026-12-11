@@ -3,6 +3,7 @@ import { Prisma, MarcacionBiometrica } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { usuariosDelBiometrico, type UsuarioBiometrico } from "./biometrico-usuarios.service";
+import { fechaFiltro, leerPaginacion } from "./validacion";
 
 /**
  * Consulta de solo lectura de MarcacionBiometrica (Fase 6). Nunca hay
@@ -49,18 +50,6 @@ const INCLUDE_RELACIONES = {
   fuente: { select: { id: true, nombre: true } },
 };
 
-function leerPaginacion(query: AuthenticatedRequest["query"]) {
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
-  return { page, limit };
-}
-
-function parsearFecha(valor: unknown): Date | undefined {
-  if (typeof valor !== "string" || !valor) return undefined;
-  const fecha = new Date(valor);
-  return Number.isNaN(fecha.getTime()) ? undefined : fecha;
-}
-
 export async function listarMarcacionesBiometricas(req: AuthenticatedRequest, res: Response) {
   try {
     const tenantId = req.user!.tenantId;
@@ -90,8 +79,8 @@ export async function listarMarcacionesBiometricas(req: AuthenticatedRequest, re
       where.checkType = checkTypeNum;
     }
 
-    const desde = parsearFecha(fechaDesde);
-    const hasta = parsearFecha(fechaHasta);
+    const desde = fechaFiltro(fechaDesde);
+    const hasta = fechaFiltro(fechaHasta);
     if (fechaDesde !== undefined && !desde) {
       return res.status(400).json({ message: "fechaDesde no es una fecha válida." });
     }

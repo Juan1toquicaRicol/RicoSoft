@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { useCatalogoSeguridadSocial, type TipoSeguridadSocial } from "@/hooks/use-seguridad-social";
 
-const TH = "text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
+const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
 
 /**
  * Catálogo simple por tenant (EPS, ARL o fondos de pensiones). Nada se
@@ -173,7 +173,7 @@ export function CatalogoSeguridadSocialPanel({
                     <Button
                       size="xs"
                       variant="outline"
-                      className="h-7 text-[11px]"
+                      className="h-7 text-xs"
                       onClick={() => {
                         setEditandoId(i.id);
                         setNombreEditado(i.nombre);
@@ -184,7 +184,7 @@ export function CatalogoSeguridadSocialPanel({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="h-7 text-[11px] text-slate-900 hover:bg-slate-100"
+                      className="h-7 text-xs text-slate-900 hover:bg-slate-100"
                       disabled={ocupadoId === i.id}
                       onClick={() => aplicar(i.id, { activo: !i.activo })}
                     >

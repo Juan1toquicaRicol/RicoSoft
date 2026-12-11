@@ -3,6 +3,7 @@ import type {
   LoteImportacion,
   PagoImportacion,
 } from "@/hooks/use-importaciones";
+import { mismoBl } from "@/lib/bl-importacion";
 
 /**
  * Seguimiento DERIVADO de los datos ya cargados (hitos reales, fechas, expediente,
@@ -174,19 +175,16 @@ type DocumentoConDatos = {
   } | null;
 };
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
 /** Documentos de correo que pertenecen a este embarque (por su BL leído o por el destino donde se archivaron). */
 export function documentosDelEmbarque(
   lote: LoteImportacion,
   documentos: DocumentoConDatos[],
 ): DocumentoConDatos[] {
-  const bl = normalizarBl(lote.blAwb);
   return documentos.filter((d) => {
     const x = d.datosExtraidos;
     if (!x) return false;
     const leido = x.datos["BL"] ?? x.datos["Documento de transporte (BL)"];
-    if (leido && normalizarBl(leido) === bl) return true;
+    if (leido && mismoBl(leido, lote.blAwb)) return true;
     return (x.destinos ?? []).some((dest) => dest.includes(`BL ${lote.blAwb}`));
   });
 }
@@ -231,7 +229,6 @@ export function entregaDetectadaPorIa(
   if (fechaHito(lote, "RECEPCION_PLANTA") || lote.fechaLlegadaReal) return null;
   const salida = fechaHito(lote, "TRANSITO_HACIA_PLANTA");
   if (!salida) return null;
-  const bl = normalizarBl(lote.blAwb);
   let mejor: (EntregaDetectada & { orden: string }) | null = null;
   for (const d of documentos) {
     const ia = d.datosExtraidos?.extraccion_ia;
@@ -245,7 +242,7 @@ export function entregaDetectadaPorIa(
     if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) continue;
     if (fecha < salida.slice(0, 10)) continue;
     const blIa = datos["bl"];
-    if (typeof blIa !== "string" || normalizarBl(blIa) !== bl) continue;
+    if (typeof blIa !== "string" || !mismoBl(blIa, lote.blAwb)) continue;
     if (!mejor || d.origenFecha > mejor.orden) {
       mejor = { fecha, documento: d.nombreOriginal, confianza: ev.confianza, orden: d.origenFecha };
     }

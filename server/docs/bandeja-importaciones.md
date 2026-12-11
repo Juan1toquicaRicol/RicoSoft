@@ -356,10 +356,17 @@ intentarlo en los ciclos siguientes. El documento registra qué modelo respondi�
 ## Avisos leídos en el texto de los correos
 
 El job envía a Gemini el asunto y lo escrito en cada correo de la orden (sin lo citado, sin
-remitente, máximo 6.000 caracteres) de los últimos 14 días; hasta 15 correos por ciclo. Detecta
+remitente, máximo 20.000 caracteres) de los últimos 90 días (los avisos se muestran 14 días; las
+causas de retraso, 90); hasta 15 correos por ciclo. Junto al correo van el proveedor, el pedido,
+los BL y los contenedores de la orden, para que ignore lo que hable de otros pedidos. Detecta
 levante, llegada, cambio de fecha, entrega, plazo de bodegaje, pago o documento pendiente y
-problemas. Cada aviso debe traer una frase literal del correo o se descarta. **No cambia estados,
-hitos ni pagos.** Se guardan en auditoría (`IMPORTACION_IA_CORREO_LEIDO`) y se ven con
+problemas, y cuando el correo los dice, contenedor/BL, buque y valor. Cada aviso debe traer una
+frase literal del correo (se toleran tildes y puntuación) o se descarta; un dato suelto que no
+esté en el texto también se descarta. **No cambia estados, hitos ni pagos.**
+
+Un correo difícil (se descartó un aviso, o no salió nada de un texto que habla de novedades) se
+lee una segunda vez con `GEMINI_LECTOR_CORREO_MODELO_REVISION` (por defecto `gemini-4-hydrogen`).
+Para medir el lector: `npx tsx scripts/evaluar-lector-correo.ts` (24 casos sintéticos). Se guardan en auditoría (`IMPORTACION_IA_CORREO_LEIDO`) y se ven con
 `importaciones.correos_ver` (`GET /importaciones/:id/avisos-correo`). Los correos que mencionan
 varios pedidos no se leen.
 

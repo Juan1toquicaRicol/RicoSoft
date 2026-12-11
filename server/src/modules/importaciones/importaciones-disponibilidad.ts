@@ -11,6 +11,7 @@ import {
 import { prisma } from "../../config/prisma";
 import type { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { bloquearOrdenVigente } from "./importaciones-bandeja-vinculo";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 const cantidad = z
   .number()
@@ -72,11 +73,8 @@ export const guardarAsignacionEmbarque = async (req: AuthenticatedRequest, res: 
         select: { cantidad: true, itemRowId: true, siesaCiaId: true },
       });
       if (!item) return { status: 404, message: "El ítem no pertenece a la orden del embarque." };
-      const tenant = await tx.tenant.findUniqueOrThrow({
-        where: { id: tenantId },
-        select: { siesaCiaId: true },
-      });
-      if (!item.itemRowId || !item.siesaCiaId || item.siesaCiaId !== tenant.siesaCiaId) {
+      const siesaCiaId = await resolverCiaSiesa(tenantId, tx);
+      if (!item.itemRowId || !item.siesaCiaId || item.siesaCiaId !== siesaCiaId) {
         return {
           status: 409,
           message: "El ítem debe estar vinculado a la compañía actual de Siesa.",
@@ -167,13 +165,9 @@ export const vincularItemHistorico = async (req: AuthenticatedRequest, res: Resp
     });
     if (!item) return res.status(404).json({ message: "Ítem de la orden no encontrado." });
     if (item.itemRowId) return res.status(409).json({ message: "El ítem ya está vinculado." });
-    const tenant = await prisma.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant.siesaCiaId)
-      return res.status(409).json({ message: "Configura la compañía de Siesa." });
-    const { items } = await listarItemsMaestroSiesa(tenant.siesaCiaId, {
+    const siesaCiaId = await resolverCiaSiesa(tenantId);
+    if (!siesaCiaId) return res.status(409).json({ message: "Configura la compañía de Siesa." });
+    const { items } = await listarItemsMaestroSiesa(siesaCiaId, {
       page: 1,
       pageSize: 1,
       itemRowIdsFiltro: { modo: "incluir", ids: [itemRowId] },
@@ -190,7 +184,7 @@ export const vincularItemHistorico = async (req: AuthenticatedRequest, res: Resp
       if (!(await bloquearOrdenVigente(tx, tenantId, item.ordenCompraId))) return false;
       const cambio = await tx.itemOrdenCompraIntl.updateMany({
         where: { id: itemId, ordenCompraId: item.ordenCompraId, itemRowId: null },
-        data: { itemRowId, siesaCiaId: tenant.siesaCiaId },
+        data: { itemRowId, siesaCiaId },
       });
       if (cambio.count !== 1) return false;
       await tx.auditoria.create({
@@ -201,7 +195,7 @@ export const vincularItemHistorico = async (req: AuthenticatedRequest, res: Resp
           entidadTipo: "ItemOrdenCompraIntl",
           entidadId: itemId,
           detalle: "Vínculo con el maestro de ítems de Siesa.",
-          datosNuevos: JSON.stringify({ itemRowId, siesaCiaId: tenant.siesaCiaId }),
+          datosNuevos: JSON.stringify({ itemRowId, siesaCiaId }),
         },
       });
       return true;

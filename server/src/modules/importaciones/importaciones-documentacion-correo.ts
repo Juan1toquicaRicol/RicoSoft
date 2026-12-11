@@ -10,8 +10,6 @@ import {
   crearLectorCorreoIa,
   leerConfigExtractorIa,
 } from "../../integrations/document-extraction/ia-config";
-import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
-import { registrarHitoTransitoDesdeIa } from "./importaciones-hito-transito-ia";
 import {
   adjuntarDocumentosDeCorreo,
   type ResultadoAdjuntos,
@@ -21,9 +19,7 @@ import {
   type ResultadoDistribucion,
 } from "./importaciones-distribucion-correo";
 import { aplicarTablaProveedor, type FilaConFecha } from "./importaciones-tabla-proveedor";
-import { conciliarAduana } from "./importaciones-conciliacion-aduana";
-import { reconocerDocumentosGuardados } from "./importaciones-reconocer-guardados";
-import { leerAvisosDeCorreos, type TextoCorreo } from "./importaciones-avisos-correo";
+import { capturarCorreos, completarOrdenTrasCorreos } from "./importaciones-pasos-correo";
 import {
   buscarHallazgosEnGmail,
   LIMITES_REVISION_COMPLETA,
@@ -34,6 +30,7 @@ import {
   type OrdenParaBusqueda,
   type ResultadoBusquedaGmail,
 } from "./importaciones-documentacion-gmail";
+import { embarquesDelBl, mismoBl, normalizarBl } from "../../domain/importaciones/bl";
 
 /**
  * Descubrimiento de documentación para tracking a partir de los correos que la
@@ -94,8 +91,6 @@ export interface DecisionDocumentacion {
   sinEmbarque: boolean;
 }
 
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
 function distintos(hallazgos: Hallazgo[], campo: string, normalizar: (v: string) => string) {
   const mapa = new Map<string, Hallazgo>();
   for (const h of hallazgos) {
@@ -137,7 +132,8 @@ export function decidirDatosEmbarque(
 
   let objetivo: LoteParaDecision | null = null;
   if (blsDocs.length > 0) {
-    objetivo = lotes.find((l) => blsDocs.includes(normalizarBl(l.blAwb))) ?? null;
+    const candidatos = [...new Set(blsDocs.flatMap((b) => embarquesDelBl(lotes, b)))];
+    objetivo = candidatos[0] ?? null;
     if (!objetivo) {
       decision.revision.push({
         campo: "bl",
@@ -146,7 +142,8 @@ export function decidirDatosEmbarque(
       });
       return decision;
     }
-    if (blsDocs.length > 1 && blsDocs.some((b) => b !== normalizarBl(objetivo!.blAwb))) {
+    const { blAwb } = objetivo;
+    if (candidatos.length > 1 || blsDocs.some((b) => !mismoBl(b, blAwb))) {
       decision.revision.push({
         campo: "bl",
         valores: identificadoresBl.map((h) => h.valor),
@@ -732,9 +729,8 @@ export function completarPropuestaConNotas(
     datos.blAwb = refs.bls[0];
     evidencias.blAwb = `${fuente}: BL ${refs.bls[0]}`;
   }
-  const mismoBl =
-    datos.blAwb !== null && refs.bls.some((b) => normalizarBl(b) === normalizarBl(datos.blAwb!));
-  if (mismoBl && !datos.contenedor && refs.contenedores.length > 0) {
+  const blDeSiesa = datos.blAwb !== null && refs.bls.some((b) => mismoBl(b, datos.blAwb!));
+  if (blDeSiesa && !datos.contenedor && refs.contenedores.length > 0) {
     datos.contenedor = refs.contenedores[0];
     evidencias.contenedor =
       `${fuente}: contenedores ${[...refs.contenedores, ...refs.contenedoresInvalidos].join(", ")}`.slice(
@@ -759,15 +755,12 @@ export interface CandidatoEmbarque {
 
 /** Un candidato por correo que trae un BL/AWB; sin duplicar el mismo BL. */
 export function candidatosDeGrupos(grupos: GrupoHallazgos[]): CandidatoEmbarque[] {
-  const vistos = new Set<string>();
   const candidatos: CandidatoEmbarque[] = [];
   for (const g of grupos) {
     const propuesta = proponerEmbarque(g.hallazgos);
     const bl = propuesta.datos.blAwb;
     if (!bl) continue;
-    const clave = normalizarBl(bl);
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
+    if (candidatos.some((c) => mismoBl(c.propuesta.datos.blAwb!, bl))) continue;
     candidatos.push({ fecha: g.fecha, remitente: g.remitente, asunto: g.asunto, propuesta });
   }
   return candidatos;
@@ -1055,38 +1048,30 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
         resultado.omitidas += 1;
         continue;
       }
-      let textos: TextoCorreo[] = [];
+      const correos = capturarCorreos(LIMITES_REVISION_COMPLETA);
       const r = await aplicarDocumentacionOrden(o.tenantId, o.id, null, email, {
-        buscarEnGmail: async (buzon, datos, lotes) => {
-          const hallado = await buscarHallazgosEnGmail(buzon, datos, lotes, {
-            limites: LIMITES_REVISION_COMPLETA,
-          });
-          textos = hallado?.textos ?? [];
-          return hallado;
-        },
+        buscarEnGmail: correos.buscarEnGmail,
         adjuntar: { actorNombre: "Sistema", transito: true, pagos: true },
       });
       if (!r.ok) {
         resultado.omitidas += 1;
         continue;
       }
-      if (extractorIa && presupuestoIa.restantes > 0) {
-        await enriquecerDocumentosConIa(o.tenantId, o.id, {
+      const pasos = await completarOrdenTrasCorreos(o.tenantId, o.id, {
+        ia: extractorIa && {
           extractor: extractorIa,
           maxIntentos: configIa.maxIntentos,
           presupuesto: presupuestoIa,
-        });
-      }
-      if (lectorCorreo) {
-        await leerAvisosDeCorreos(o.tenantId, o.id, textos, {
+        },
+        avisos: lectorCorreo && {
           lector: lectorCorreo,
           presupuesto: presupuestoCorreos,
-        });
-      }
-      await reconocerDocumentosGuardados(o.tenantId, o.id);
-      await conciliarAduana(o.tenantId, o.id);
-      // Independiente del presupuesto de IA: usa lecturas ya guardadas y la fecha de levante vigente.
-      await registrarHitoTransitoDesdeIa(o.tenantId, o.id);
+          ...correos.leidos(),
+        },
+        documentos: true,
+        transito: true,
+      });
+      if (pasos.fallidos.length > 0) resultado.errores += 1;
       if (r.documentos.adjuntados.length > 0 || r.estadosActualizados || r.aplicados.length > 0) {
         resultado.conCambios += 1;
       }

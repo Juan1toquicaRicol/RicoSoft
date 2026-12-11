@@ -188,7 +188,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-4 py-2">
-        <p className="max-w-3xl text-[11px] text-slate-600">{TEXTO_AYUDA[modo]}</p>
+        <p className="max-w-3xl text-xs text-slate-600">{TEXTO_AYUDA[modo]}</p>
         {modo === "HISTORIAL" && (
           <Select value={estadoHistorial} onValueChange={setEstadoHistorial}>
             <SelectTrigger className="h-8 w-40 text-xs bg-white" aria-label="Estado del historial">
@@ -207,7 +207,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
       </div>
 
       {lista.error && (
-        <p role="alert" className="px-4 py-2 text-xs text-red-700">
+        <p role="alert" className="px-4 py-2 text-xs text-estado-danger-fg">
           {lista.error}
         </p>
       )}
@@ -253,7 +253,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                     <p className="truncate text-slate-700" title={a.movimiento.descripcion}>
                       {a.movimiento.descripcion || "(sin descripción)"}
                     </p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-xs text-slate-500">
                       abono de {money(a.movimiento.valorAbs)}
                     </p>
                   </TableCell>
@@ -265,7 +265,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                       {a.factura.terceroNit && <>NIT {a.factura.terceroNit} · </>}
                       {etiquetaFactura(a)}
                     </p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-xs text-slate-500">
                       saldo de SIESA {money(a.factura.saldoSiesa)}
                       {a.factura.estadoSiesa !== "ABIERTA" &&
                         ` · ${a.factura.estadoSiesa.toLowerCase().replace(/_/g, " ")}`}
@@ -273,20 +273,20 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                   </TableCell>
                   <TableCell className="num px-4 py-3 text-right text-xs font-bold text-slate-900">
                     {money(a.valorAplicado)}
-                    <span className="block text-[10px] font-normal text-slate-400">
+                    <span className="block text-xs font-normal text-slate-500">
                       {a.origen === "SUGERIDA" ? "sugerencia" : "manual"}
                     </span>
                   </TableCell>
                   <TableCell className="px-4 py-3" title={info.descripcion}>
                     <EstadoBadge estado={info.etiqueta} tono={info.tono} />
                   </TableCell>
-                  <TableCell className="max-w-xs px-4 py-3 text-[11px] text-slate-600">
+                  <TableCell className="max-w-xs px-4 py-3 text-xs text-slate-600">
                     {a.estado === "LISTA_PARA_SIESA" && (
                       <>
                         Confirmada por {a.confirmadaPorNombre ?? "—"} el{" "}
                         {formatFechaHora(a.creadaEn)}
                         {a.primeraMarcaEn && (
-                          <span className="block text-amber-700">
+                          <span className="block text-estado-warning-fg">
                             Ya se marcó antes en SIESA: no se puede eliminar, solo anular.
                           </span>
                         )}
@@ -301,7 +301,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                           <span className="mt-1 block" title={obs.descripcion}>
                             <EstadoBadge estado={obs.etiqueta} tono={obs.tono} />
                             {a.reflejo.bajaObservada != null && (
-                              <span className="mt-0.5 block text-[10px] text-slate-500">
+                              <span className="mt-0.5 block text-xs text-slate-500">
                                 bajó {money(a.reflejo.bajaObservada)} de{" "}
                                 {money(a.reflejo.bajaEsperada)} marcados
                               </span>
@@ -331,7 +331,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                       <span className="flex flex-wrap justify-end gap-1.5">
                         <Button
                           size="xs"
-                          className="h-7 text-[11px] font-bold"
+                          className="h-7 text-xs font-bold"
                           onClick={() => setAccion({ tipo: "marcar", app: a })}
                         >
                           Marcar en SIESA
@@ -340,7 +340,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                           <Button
                             size="xs"
                             variant="outline"
-                            className="h-7 text-[11px] font-bold text-red-700"
+                            className="h-7 text-xs font-bold text-estado-danger-fg"
                             onClick={() => setAccion({ tipo: "eliminar", app: a })}
                           >
                             Eliminar
@@ -350,7 +350,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                           <Button
                             size="xs"
                             variant="outline"
-                            className="h-7 text-[11px] font-bold"
+                            className="h-7 text-xs font-bold"
                             onClick={() => setAccion({ tipo: "anular", app: a })}
                           >
                             Anular
@@ -362,7 +362,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                       <span className="flex flex-wrap justify-end gap-1.5">
                         <Button
                           size="xs"
-                          className="h-7 text-[11px] font-bold"
+                          className="h-7 text-xs font-bold"
                           onClick={() => setAccion({ tipo: "verificar", app: a })}
                         >
                           Verificar reflejo
@@ -370,7 +370,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
                         <Button
                           size="xs"
                           variant="outline"
-                          className="h-7 gap-1 text-[11px] font-bold"
+                          className="h-7 gap-1 text-xs font-bold"
                           onClick={() => setAccion({ tipo: "devolver", app: a })}
                         >
                           <Undo2 className="h-3 w-3" aria-hidden="true" /> Devolver
@@ -387,7 +387,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
 
       {lista.total > 0 && (
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-          <p className="text-[11px] font-semibold text-slate-500">
+          <p className="text-xs font-semibold text-slate-500">
             {lista.items.length} de {lista.total} aplicaciones — página {lista.page} de{" "}
             {lista.totalPages}
           </p>
@@ -397,7 +397,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
               variant="outline"
               disabled={lista.page <= 1 || lista.loading}
               onClick={() => lista.refresh(lista.page - 1)}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               <ChevronLeft className="h-3 w-3" /> Anterior
             </Button>
@@ -406,7 +406,7 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
               variant="outline"
               disabled={lista.page >= lista.totalPages || lista.loading}
               onClick={() => lista.refresh(lista.page + 1)}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               Siguiente <ChevronRight className="h-3 w-3" />
             </Button>

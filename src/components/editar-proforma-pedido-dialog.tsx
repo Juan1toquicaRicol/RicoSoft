@@ -20,6 +20,7 @@ import {
   type LineaEdicionProforma,
   type RetencionesEdicion,
 } from "@/lib/proforma-pedido";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 interface ProformaDetalle {
   id: string;
@@ -122,12 +123,12 @@ export function EditarProformaPedidoDialog({
           <DialogTitle>Editar proforma {numero ?? ""}</DialogTitle>
         </DialogHeader>
 
-        {cargando && <p className="text-xs text-slate-500">Cargando proforma...</p>}
+        {cargando && <BloqueCargando etiqueta="Cargando proforma..." />}
 
         {!cargando && (
           <div className="space-y-4 text-xs">
             <section aria-label="Ítems">
-              <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                 Cantidades
               </h3>
               <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
@@ -154,7 +155,7 @@ export function EditarProformaPedidoDialog({
             </section>
 
             <section aria-label="Retenciones">
-              <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                 Retenciones
               </h3>
               <div className="space-y-2 rounded-md border border-slate-200 p-3">
@@ -183,14 +184,14 @@ export function EditarProformaPedidoDialog({
             </section>
 
             {errores.length > 0 && (
-              <ul className="space-y-0.5 text-[11px] text-red-600" role="alert">
+              <ul className="space-y-0.5 text-xs text-estado-danger-fg" role="alert">
                 {errores.map((e) => (
                   <li key={e}>{e}</li>
                 ))}
               </ul>
             )}
             {error && (
-              <p role="alert" className="text-xs text-red-700">
+              <p role="alert" className="text-xs text-estado-danger-fg">
                 {error}
               </p>
             )}

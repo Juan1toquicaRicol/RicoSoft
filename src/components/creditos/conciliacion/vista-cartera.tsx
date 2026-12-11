@@ -110,7 +110,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
               title="Al día"
             />
           </div>
-          <p className="mt-1.5 text-[10px] text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-500">
             Vencido {Math.round(pct(resumen.vencido))}% · Por vencer{" "}
             {Math.round(pct(resumen.porVencer))}% · Al día {Math.round(pct(resumen.alDia))}% del
             total por recaudar
@@ -121,34 +121,32 @@ export function VistaCartera({ datos }: { datos: Datos }) {
       {/* Lo propio de la conciliación, sobre el saldo oficial de SIESA. */}
       <div className="mx-4 mb-4 grid gap-3 grid-cols-2 sm:grid-cols-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Por conciliar
-          </p>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Por conciliar</p>
           <p className="num text-sm font-bold text-slate-900">{money(resumen.saldoPorConciliar)}</p>
-          <p className="text-[10px] text-slate-400">saldo de SIESA − lo aplicado sin verificar</p>
+          <p className="text-xs text-slate-500">saldo de SIESA − lo aplicado sin verificar</p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Aplicado por reflejar
           </p>
           <p className="num text-sm font-bold text-slate-900">
             {money(resumen.descuentoPorReflejar)}
           </p>
-          <p className="text-[10px] text-slate-400">descuenta hasta verificar su reflejo</p>
+          <p className="text-xs text-slate-500">descuenta hasta verificar su reflejo</p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Listas para SIESA
           </p>
           <p className="num text-sm font-bold text-slate-900">{resumen.aplicacionesListas}</p>
-          <p className="text-[10px] text-slate-400">por registrar a mano en SIESA</p>
+          <p className="text-xs text-slate-500">por registrar a mano en SIESA</p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Por verificar reflejo
           </p>
           <p className="num text-sm font-bold text-slate-900">{resumen.aplicacionesPorVerificar}</p>
-          <p className="text-[10px] text-slate-400">marcadas en SIESA, sin verificar</p>
+          <p className="text-xs text-slate-500">marcadas en SIESA, sin verificar</p>
         </div>
       </div>
 
@@ -174,7 +172,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
             aria-label="Buscar por cliente o NIT"
           />
         </div>
-        <p className="text-[10px] text-slate-400">
+        <p className="text-xs text-slate-500">
           El filtro y la búsqueda afectan solo la tabla, no los KPIs de arriba.
         </p>
       </div>
@@ -214,7 +212,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                     onClick={() => setExpandido(abierto ? null : c.terceroRowId)}
                     aria-expanded={abierto}
                   >
-                    <TableCell className="px-2 py-3 text-slate-400">
+                    <TableCell className="px-2 py-3 text-slate-500">
                       {abierto ? (
                         <ChevronUp className="h-3.5 w-3.5" />
                       ) : (
@@ -224,11 +222,11 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                     <TableCell className="px-4 py-3">
                       <p className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
                         {c.diasMora > 0 && (
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-estado-danger-fg" />
                         )}
                         {c.cliente}
                       </p>
-                      {c.nit && <p className="text-[11px] font-mono text-slate-500">NIT {c.nit}</p>}
+                      {c.nit && <p className="text-xs font-mono text-slate-500">NIT {c.nit}</p>}
                     </TableCell>
                     <TableCell className="num px-4 py-3 text-right font-bold text-slate-900 text-xs">
                       {money(c.saldo)}
@@ -236,7 +234,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                     <TableCell className="num px-4 py-3 text-right text-xs">
                       <span className="font-bold text-slate-900">{money(c.saldoPorConciliar)}</span>
                       {c.descuentoPorReflejar > 0 && (
-                        <span className="block text-[10px] font-normal text-slate-500">
+                        <span className="block text-xs font-normal text-slate-500">
                           − {money(c.descuentoPorReflejar)} aplicado
                         </span>
                       )}
@@ -244,19 +242,19 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                     <TableCell
                       className={cn(
                         "num px-4 py-3 text-right text-xs",
-                        c.vencido > 0 ? "font-bold text-red-600" : "text-slate-400",
+                        c.vencido > 0 ? "font-bold text-estado-danger-fg" : "text-slate-500",
                       )}
                     >
                       {c.vencido > 0 ? money(c.vencido) : "—"}
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <p className="font-mono text-xs text-slate-500">{formatFecha(c.vence)}</p>
-                      <p className="text-[10px] text-slate-400">{c.estado}</p>
+                      <p className="text-xs text-slate-500">{c.estado}</p>
                     </TableCell>
                     <TableCell
                       className={cn(
                         "num px-4 py-3 text-right text-xs",
-                        c.diasMora > 0 ? "font-bold text-red-600" : "text-slate-600",
+                        c.diasMora > 0 ? "font-bold text-estado-danger-fg" : "text-slate-600",
                       )}
                     >
                       {c.diasMora > 0 ? `${c.diasMora} días` : "—"}
@@ -269,7 +267,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                   {abierto && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={8} className="bg-slate-50/80 px-4 py-4">
-                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                           Desglose de cartera
                         </p>
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">
@@ -282,7 +280,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                             ["Aplicado por reflejar", c.descuentoPorReflejar],
                           ].map(([etiqueta, valor]) => (
                             <div key={etiqueta as string}>
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                 {etiqueta}
                               </p>
                               <p className="num mt-0.5 text-sm font-bold text-slate-900">
@@ -292,7 +290,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                           ))}
                         </div>
 
-                        <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <p className="mb-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">
                           Documentos abiertos ({c.documentos.length})
                         </p>
                         <div className="max-h-96 overflow-auto rounded-md border border-slate-200 bg-white">
@@ -313,7 +311,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                                   <TableHead
                                     key={h}
                                     className={cn(
-                                      "px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600",
+                                      "px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600",
                                       (i === 4 || i === 5 || i === 6) && "text-right",
                                     )}
                                   >
@@ -335,7 +333,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                                     <TableCell className="px-3 py-2 font-mono">
                                       {numeroDocumento(d.prefijo, d.consecutivo)}
                                       {(d.nroCuota ?? 0) > 1 && (
-                                        <span className="ml-1 text-slate-400">
+                                        <span className="ml-1 text-slate-500">
                                           · cuota {d.nroCuota}
                                         </span>
                                       )}
@@ -350,7 +348,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                                       {money(d.saldo)}
                                       {esMonedaExtranjera(d.monedaDocumento) && (
                                         <span
-                                          className="ml-1 rounded border border-slate-300 px-1 text-[10px] font-semibold text-slate-600"
+                                          className="ml-1 rounded border border-slate-300 px-1 text-xs font-semibold text-slate-600"
                                           title={`Factura en ${d.monedaDocumento}. El saldo mostrado está en COP.`}
                                         >
                                           {d.monedaDocumento}
@@ -361,7 +359,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                                       {money(d.saldoPorConciliar)}
                                       {d.descuentoSuperaSaldo && (
                                         <span
-                                          className="block text-[10px] text-red-600"
+                                          className="block text-xs text-estado-danger-fg"
                                           title="Lo aplicado supera el saldo de SIESA: revísalo."
                                         >
                                           descuento mayor al saldo
@@ -372,8 +370,8 @@ export function VistaCartera({ datos }: { datos: Datos }) {
                                       className={cn(
                                         "num px-3 py-2 text-right",
                                         d.diasMora > 0
-                                          ? "font-bold text-red-600"
-                                          : "text-slate-400",
+                                          ? "font-bold text-estado-danger-fg"
+                                          : "text-slate-500",
                                       )}
                                     >
                                       {d.diasMora > 0 ? d.diasMora : "—"}
@@ -406,7 +404,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
 
       {total > 0 && (
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-          <p className="text-[11px] font-semibold text-slate-500">
+          <p className="text-xs font-semibold text-slate-500">
             {items.length} de {total} clientes con cartera pendiente — página {page} de {totalPages}
           </p>
           <div className="flex items-center gap-2">
@@ -415,7 +413,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
               variant="outline"
               disabled={page <= 1 || loading}
               onClick={() => refresh({ search, estado: estadoFiltro, page: page - 1 })}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               <ChevronLeft className="h-3 w-3" /> Anterior
             </Button>
@@ -424,7 +422,7 @@ export function VistaCartera({ datos }: { datos: Datos }) {
               variant="outline"
               disabled={page >= totalPages || loading}
               onClick={() => refresh({ search, estado: estadoFiltro, page: page + 1 })}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               Siguiente <ChevronRight className="h-3 w-3" />
             </Button>

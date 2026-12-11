@@ -49,22 +49,16 @@ import {
   type AnalisisGuardado,
 } from "@/hooks/use-analitica-constructor";
 import { compact, money, formatCantidad } from "@/lib/data";
-
-const COLORES = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
-
-const tooltipStyle = {
-  background: "var(--popover)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "var(--popover-foreground)",
-};
+import {
+  agruparEnOtros,
+  COLOR_OTROS,
+  COLORES_SERIE,
+  CURSOR_BARRA,
+  ESTILO_TOOLTIP,
+  PROPS_BARRA,
+  PROPS_EJE,
+  resumenSerie,
+} from "@/lib/graficas";
 
 function inicioMesActualISO(): string {
   const d = new Date();
@@ -239,7 +233,7 @@ export function AnaliticaConstructor({
   return (
     <div className="space-y-4">
       <div className="panel p-4 bg-white border-slate-200 shadow-2xs">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
           Plantillas rápidas
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -249,7 +243,7 @@ export function AnaliticaConstructor({
               type="button"
               onClick={() => aplicarPlantilla(p)}
               title={p.descripcion}
-              className="cursor-pointer rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              className="cursor-pointer rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               {p.nombre}
             </button>
@@ -260,7 +254,7 @@ export function AnaliticaConstructor({
       <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1 lg:col-span-2">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Nombre</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Nombre</Label>
             <Input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
@@ -270,7 +264,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Métrica</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Métrica</Label>
             <Select value={config.metrica} onValueChange={(v) => cambiarMetrica(v as MetricaKey)}>
               <SelectTrigger className="h-9 text-xs">
                 <SelectValue />
@@ -286,9 +280,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-              Agrupar por
-            </Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Agrupar por</Label>
             <Select
               value={config.dimensionPrincipal}
               onValueChange={(v) => cambiarDimension(v as DimensionKey)}
@@ -309,7 +301,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
             <Input
               type="date"
               value={config.fechaInicio}
@@ -318,7 +310,7 @@ export function AnaliticaConstructor({
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
             <Input
               type="date"
               value={config.fechaFin}
@@ -328,9 +320,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-              Ordenar por
-            </Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Ordenar por</Label>
             <Select
               value={config.ordenarPor ?? metricaActual?.camposOrdenables[0]?.key}
               onValueChange={(v) => setConfig((c) => ({ ...c, ordenarPor: v }))}
@@ -349,7 +339,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Orden</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Orden</Label>
             <Select
               value={config.orden ?? "desc"}
               onValueChange={(v) => setConfig((c) => ({ ...c, orden: v as OrdenDireccion }))}
@@ -365,7 +355,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Límite</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Límite</Label>
             <Input
               type="number"
               min={1}
@@ -377,9 +367,7 @@ export function AnaliticaConstructor({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-              Visualización
-            </Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Visualización</Label>
             <Select
               value={config.visualizacion ?? "tabla"}
               onValueChange={(v) =>
@@ -416,7 +404,7 @@ export function AnaliticaConstructor({
           </Button>
           {mensajeGuardado && <p className="text-xs text-slate-500">{mensajeGuardado}</p>}
         </div>
-        {errorEjecucion && <p className="mt-2 text-xs text-red-600">{errorEjecucion}</p>}
+        {errorEjecucion && <p className="mt-2 text-xs text-estado-danger-fg">{errorEjecucion}</p>}
       </div>
 
       {resultado && (
@@ -457,6 +445,10 @@ function ResultadoAnalisisVista({
     () => resultado.filas.map((f) => ({ etiqueta: f.etiqueta, valor: f[campoValor] ?? 0 })),
     [resultado.filas, campoValor],
   );
+  // La dona solo se lee con pocas porciones: 4 mayores + "Otros".
+  const datosDona = useMemo(() => agruparEnOtros(datosGrafico), [datosGrafico]);
+  const nombreValor = campoValor === "margen" ? "Margen" : "Venta neta";
+  const formatoTooltip = (v: number) => [money(v), nombreValor] as [string, string];
 
   if (!resultado.disponible) {
     return (
@@ -499,109 +491,120 @@ function ResultadoAnalisisVista({
       </div>
 
       {config.visualizacion !== "tabla" && (
-        <div className="mt-4 h-[260px]">
+        <div
+          className="mt-4 h-[260px]"
+          role="img"
+          aria-label={resumenSerie(nombre || "Resultado del análisis", datosGrafico, money)}
+        >
           <ResponsiveContainer width="100%" height="100%">
             {config.visualizacion === "linea" ? (
               <LineChart data={datosGrafico}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="etiqueta" tickLine={false} axisLine={false} fontSize={11} />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={11}
-                  tickFormatter={(v) => compact(v)}
-                />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
+                <XAxis dataKey="etiqueta" {...PROPS_EJE} />
+                <YAxis {...PROPS_EJE} width={56} tickFormatter={(v) => compact(v)} />
+                <Tooltip contentStyle={ESTILO_TOOLTIP} formatter={formatoTooltip} />
                 <Line
                   type="monotone"
                   dataKey="valor"
                   stroke="var(--chart-1)"
                   strokeWidth={2}
-                  dot={false}
+                  dot={
+                    datosGrafico.length <= 31
+                      ? { r: 3, strokeWidth: 0, fill: "var(--chart-1)" }
+                      : false
+                  }
+                  activeDot={{ r: 5 }}
                 />
               </LineChart>
             ) : config.visualizacion === "area" ? (
               <AreaChart data={datosGrafico}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="etiqueta" tickLine={false} axisLine={false} fontSize={11} />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={11}
-                  tickFormatter={(v) => compact(v)}
-                />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
+                <XAxis dataKey="etiqueta" {...PROPS_EJE} />
+                <YAxis {...PROPS_EJE} width={56} tickFormatter={(v) => compact(v)} />
+                <Tooltip contentStyle={ESTILO_TOOLTIP} formatter={formatoTooltip} />
                 <Area
                   type="monotone"
                   dataKey="valor"
                   stroke="var(--chart-1)"
+                  strokeWidth={2}
                   fill="var(--chart-1)"
-                  fillOpacity={0.25}
+                  fillOpacity={0.15}
+                  activeDot={{ r: 5 }}
                 />
               </AreaChart>
             ) : config.visualizacion === "dona" ? (
               <PieChart>
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Tooltip contentStyle={ESTILO_TOOLTIP} formatter={formatoTooltip} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Pie
-                  data={datosGrafico}
+                  data={datosDona}
                   dataKey="valor"
                   nameKey="etiqueta"
-                  innerRadius={50}
+                  innerRadius={55}
                   outerRadius={90}
+                  stroke="var(--card)"
+                  strokeWidth={2}
                 >
-                  {datosGrafico.map((_, i) => (
-                    <Cell key={i} fill={COLORES[i % COLORES.length]} />
+                  {datosDona.map((d, i) => (
+                    <Cell
+                      key={d.etiqueta}
+                      fill={d.etiqueta === "Otros" ? COLOR_OTROS : COLORES_SERIE[i]}
+                    />
                   ))}
                 </Pie>
               </PieChart>
             ) : (
               <BarChart data={datosGrafico}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="etiqueta" tickLine={false} axisLine={false} fontSize={11} />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={11}
-                  tickFormatter={(v) => compact(v)}
+                <XAxis dataKey="etiqueta" {...PROPS_EJE} />
+                <YAxis {...PROPS_EJE} width={56} tickFormatter={(v) => compact(v)} />
+                <Tooltip
+                  contentStyle={ESTILO_TOOLTIP}
+                  cursor={CURSOR_BARRA}
+                  formatter={formatoTooltip}
                 />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
-                <Bar dataKey="valor" fill="var(--chart-1)" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="valor" fill="var(--chart-1)" {...PROPS_BARRA} />
               </BarChart>
             )}
           </ResponsiveContainer>
         </div>
+      )}
+      {config.visualizacion === "dona" && datosGrafico.filter((d) => d.valor > 0).length > 5 && (
+        <p className="mt-1 text-xs text-slate-500">
+          La dona muestra los 4 valores mayores y agrupa el resto en "Otros". El detalle completo
+          está en la tabla.
+        </p>
       )}
 
       <div className="mt-4 overflow-x-auto">
         <Table>
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                 {config.dimensionPrincipal === "fecha" ? "Fecha" : "Nombre"}
               </TableHead>
               {resultado.filas[0]?.neto !== undefined && (
-                <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                   Venta neta
                 </TableHead>
               )}
               {resultado.filas[0]?.costo !== undefined && (
-                <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                   Costo
                 </TableHead>
               )}
               {resultado.filas[0]?.margen !== undefined && (
-                <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                   Margen
                 </TableHead>
               )}
               {resultado.filas[0]?.kilos !== undefined && (
-                <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                   Kilos
                 </TableHead>
               )}
               {resultado.filas[0]?.documentos !== undefined && (
-                <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                   Documentos
                 </TableHead>
               )}
@@ -648,7 +651,7 @@ function ResultadoAnalisisVista({
 function Indicador({ label, valor }: { label: string; valor: string }) {
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</p>
       <p className="num text-base font-bold text-slate-900">{valor}</p>
     </div>
   );
@@ -695,15 +698,15 @@ export function MisAnalisisLista({
               type="button"
               onClick={() => eliminar(a.id)}
               title="Eliminar"
-              className="cursor-pointer text-slate-400 hover:text-red-600"
+              className="cursor-pointer text-slate-500 hover:text-red-600"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             {a.configuracion.fechaInicio} a {a.configuracion.fechaFin}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             {ETIQUETA_VISUALIZACION[a.configuracion.visualizacion ?? "tabla"]} ·{" "}
             {a.configuracion.dimensionPrincipal}
           </p>

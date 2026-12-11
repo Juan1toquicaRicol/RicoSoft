@@ -60,19 +60,19 @@ function NovedadesAbiertasPage() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Antigüedad
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Tipo
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Cliente
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Descripción
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Despacho
                   </TableHead>
                 </TableRow>

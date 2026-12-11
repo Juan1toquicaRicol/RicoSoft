@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { Prisma, Objetivo } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { TenantPrisma } from "../../lib/tenant-prisma";
 import {
@@ -23,14 +24,6 @@ import {
 const NIVELES_VALIDOS = ["EMPRESA", "VENDEDOR"];
 const TIPOS_PERIODO_VALIDOS = ["MENSUAL", "TRIMESTRAL", "ANUAL", "PERSONALIZADO"];
 const ESTADOS_VALIDOS = ["BORRADOR", "ACTIVO", "CANCELADO"];
-
-async function resolverCiaSiesa(tenantId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
 
 function serializar(o: Objetivo) {
   return {

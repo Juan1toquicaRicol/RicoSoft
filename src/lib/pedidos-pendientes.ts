@@ -87,6 +87,63 @@ export function claveAgrupacionPendiente(
   }
 }
 
+/** Tramos de antigüedad (días abierto) para priorizar. Solo presentación, no cambia datos. */
+export type TramoAntiguedad = "0-30" | "31-60" | "61-90" | "90+";
+
+export const TRAMOS_ANTIGUEDAD: { clave: TramoAntiguedad; etiqueta: string }[] = [
+  { clave: "0-30", etiqueta: "0 a 30 días" },
+  { clave: "31-60", etiqueta: "31 a 60 días" },
+  { clave: "61-90", etiqueta: "61 a 90 días" },
+  { clave: "90+", etiqueta: "Más de 90 días" },
+];
+
+export function tramoAntiguedad(dias: number): TramoAntiguedad {
+  if (dias <= 30) return "0-30";
+  if (dias <= 60) return "31-60";
+  if (dias <= 90) return "61-90";
+  return "90+";
+}
+
+export interface ResumenTramo {
+  clave: TramoAntiguedad;
+  etiqueta: string;
+  pedidos: number;
+  valorPendiente: number;
+}
+
+/** Cuántos pedidos y cuánto pendiente cae en cada tramo (siempre los 4, en orden). */
+export function resumenAntiguedad(pedidos: PedidoPendienteFacturar[]): ResumenTramo[] {
+  const tramos = TRAMOS_ANTIGUEDAD.map((t) => ({ ...t, pedidos: 0, valorPendiente: 0 }));
+  for (const p of pedidos) {
+    const t = tramos.find((x) => x.clave === tramoAntiguedad(p.diasAbierto));
+    if (!t) continue;
+    t.pedidos += 1;
+    t.valorPendiente += p.valorPendiente;
+  }
+  return tramos;
+}
+
+/** null = todos los tramos. */
+export function filtrarPorAntiguedad(
+  pedidos: PedidoPendienteFacturar[],
+  tramo: TramoAntiguedad | null,
+): PedidoPendienteFacturar[] {
+  return tramo ? pedidos.filter((p) => tramoAntiguedad(p.diasAbierto) === tramo) : pedidos;
+}
+
+/** Suma de lo visible tras los filtros. */
+export function totalesPendientes(pedidos: PedidoPendienteFacturar[]) {
+  return pedidos.reduce(
+    (acc, p) => ({
+      pedidos: acc.pedidos + 1,
+      valorPedido: acc.valorPedido + p.valorPedido,
+      valorFacturado: acc.valorFacturado + p.valorFacturado,
+      valorPendiente: acc.valorPendiente + p.valorPendiente,
+    }),
+    { pedidos: 0, valorPedido: 0, valorFacturado: 0, valorPendiente: 0 },
+  );
+}
+
 export type CampoOrdenPendientes =
   "pendiente" | "valorPedido" | "fecha" | "dias" | "avance" | "cliente";
 

@@ -53,6 +53,7 @@ import { requirePermisoGuard } from "@/lib/route-guards";
 import { formatCantidadPeso, money } from "@/lib/data";
 import { calcularAvanceDespacho } from "@/lib/despachos-detalle";
 import { cn } from "@/lib/utils";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/despachos/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.DESPACHOS_VER),
@@ -140,7 +141,7 @@ function DialogoCambiarEstado({
           {requiereVehiculo && (
             <>
               <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+                <Label className="text-xs font-semibold text-slate-500 uppercase">
                   Placa del vehículo
                 </Label>
                 <Input
@@ -150,9 +151,7 @@ function DialogoCambiarEstado({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                  Conductor
-                </Label>
+                <Label className="text-xs font-semibold text-slate-500 uppercase">Conductor</Label>
                 <Input
                   value={conductorNombre}
                   onChange={(e) => setConductorNombre(e.target.value)}
@@ -163,9 +162,7 @@ function DialogoCambiarEstado({
           )}
           {requiereRecibidoPor && (
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                Recibido por
-              </Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Recibido por</Label>
               <Input
                 value={recibidoPor}
                 onChange={(e) => setRecibidoPor(e.target.value)}
@@ -174,7 +171,7 @@ function DialogoCambiarEstado({
             </div>
           )}
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+            <Label className="text-xs font-semibold text-slate-500 uppercase">
               Observación (opcional)
             </Label>
             <Input
@@ -184,7 +181,7 @@ function DialogoCambiarEstado({
             />
           </div>
           {faltanCantidades && (
-            <p className="text-xs font-semibold text-red-600">
+            <p className="text-xs font-semibold text-estado-danger-fg">
               Registra la cantidad entregada de todas las líneas de "Productos" antes de continuar.
             </p>
           )}
@@ -241,7 +238,7 @@ function DialogoNovedad({
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Tipo</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Tipo</Label>
             <Select value={tipo} onValueChange={setTipo}>
               <SelectTrigger className="h-9 text-xs">
                 <SelectValue placeholder="Selecciona un tipo" />
@@ -256,9 +253,7 @@ function DialogoNovedad({
             </Select>
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-              Descripción
-            </Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Descripción</Label>
             <Input
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
@@ -309,7 +304,7 @@ function DialogoResolverNovedad({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+          <Label className="text-xs font-semibold text-slate-500 uppercase">
             Nota de resolución
           </Label>
           <Input
@@ -521,7 +516,7 @@ function DetalleDespacho() {
   if (loading)
     return (
       <AppShell title="Detalle de Despacho">
-        <p className="text-xs text-slate-500">Cargando...</p>
+        <BloqueCargando etiqueta="Cargando..." />
       </AppShell>
     );
   if (!detalle)
@@ -619,7 +614,7 @@ function DetalleDespacho() {
               <h2 className="text-lg font-bold text-slate-900">{despacho.clienteNombre}</h2>
               <EstadoBadge estado={despacho.estado} />
               {atrasado && (
-                <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                <span className="rounded bg-estado-danger-bg px-2 py-0.5 text-xs font-semibold text-estado-danger-fg">
                   Atrasado
                 </span>
               )}
@@ -686,13 +681,13 @@ function DetalleDespacho() {
       {(atrasado || alertaCartera) && (
         <div className="mb-4 space-y-2">
           {atrasado && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <div className="rounded-lg border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg">
               Atrasado: la entrega estimada era el {fecha(despacho.fechaEntregaEstimada)} y el
               despacho sigue en {despacho.estado}.
             </div>
           )}
           {alertaCartera && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-lg border border-estado-warning-border bg-estado-warning-bg px-3 py-2 text-xs text-estado-warning-fg">
               Alerta de cartera (informativa, no bloquea el despacho):{" "}
               {alertaCartera.bloqueado && "el cliente figura con bloqueo de crédito; "}
               cartera vencida {money(alertaCartera.carteraVencida)}
@@ -810,14 +805,14 @@ function DetalleDespacho() {
             titulo="Productos"
             accion={
               avance.lineasConFaltante > 0 ? (
-                <span className="text-[11px] font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700">
                   {avance.lineasConFaltante} línea{avance.lineasConFaltante === 1 ? "" : "s"} con
                   faltante
                 </span>
               ) : undefined
             }
           >
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Se puede preparar o entregar menos de lo solicitado, nunca más.
             </p>
             {puedeGestionar && exigeMotivo && (
@@ -834,16 +829,16 @@ function DetalleDespacho() {
               <Table>
                 <TableHeader className="bg-slate-100/80">
                   <TableRow className="hover:bg-slate-100/80">
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-slate-600">
                       Producto
                     </TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <TableHead className="text-right text-xs font-bold uppercase tracking-wider text-slate-600">
                       Solicitado
                     </TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <TableHead className="text-right text-xs font-bold uppercase tracking-wider text-slate-600">
                       Preparado
                     </TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <TableHead className="text-right text-xs font-bold uppercase tracking-wider text-slate-600">
                       Entregado
                     </TableHead>
                   </TableRow>
@@ -855,9 +850,7 @@ function DetalleDespacho() {
                         <p className="font-semibold text-slate-800">
                           {l.descripcion ?? `Ítem ${l.itemRowId}`}
                         </p>
-                        {l.referencia && (
-                          <p className="text-[11px] text-slate-400">{l.referencia}</p>
-                        )}
+                        {l.referencia && <p className="text-xs text-slate-500">{l.referencia}</p>}
                       </TableCell>
                       <TableCell className="num text-right text-xs text-slate-600">
                         {formatCantidadPeso(Number(l.cantidadSolicitada), l.unidadMedida)}
@@ -887,14 +880,14 @@ function DetalleDespacho() {
                                   <Button
                                     size="xs"
                                     variant="outline"
-                                    className="h-7 text-[10px]"
+                                    className="h-7 text-xs"
                                     disabled={guardandoLineaId === clave}
                                     onClick={() => handleGuardarCantidad(l, campo)}
                                   >
                                     {guardandoLineaId === clave ? "..." : "Guardar"}
                                   </Button>
                                 </div>
-                                <p className="mt-0.5 text-[10px] text-slate-400">
+                                <p className="mt-0.5 text-xs text-slate-500">
                                   {textoEquivalencia(
                                     borrador[clave] ?? valorActual,
                                     l.unidadMedida,
@@ -922,7 +915,7 @@ function DetalleDespacho() {
             titulo={`Novedades (${novedades.length})`}
             accion={
               novedadesAbiertas > 0 ? (
-                <span className="text-[11px] font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700">
                   {novedadesAbiertas} abierta{novedadesAbiertas === 1 ? "" : "s"}
                 </span>
               ) : undefined
@@ -938,7 +931,7 @@ function DetalleDespacho() {
                     className={cn(
                       "rounded-lg border p-3",
                       n.estado === "ABIERTA"
-                        ? "border-amber-200 bg-amber-50"
+                        ? "border-estado-warning-border bg-estado-warning-bg"
                         : "border-slate-200 bg-slate-50",
                     )}
                   >
@@ -949,7 +942,7 @@ function DetalleDespacho() {
                       <EstadoBadge estado={n.estado} />
                     </div>
                     <p className="mt-1 text-xs text-slate-600">{n.descripcion}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">
+                    <p className="mt-1 text-xs text-slate-500">
                       {n.usuario} · {new Date(n.createdAt).toLocaleString("es-CO")}
                     </p>
                     {n.estado === "ABIERTA" && puedeGestionar && (
@@ -963,7 +956,7 @@ function DetalleDespacho() {
                       </Button>
                     )}
                     {n.estado === "RESUELTA" && (
-                      <p className="mt-1 text-[11px] text-emerald-700">
+                      <p className="mt-1 text-xs text-estado-success-fg">
                         Resuelta por {n.resueltaPor} — {n.observacionResolucion}
                       </p>
                     )}

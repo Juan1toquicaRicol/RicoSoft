@@ -28,7 +28,7 @@ function Respuesta({ texto }: { texto: string }) {
         );
         return b.tipo === "item" ? (
           <p key={i} className="flex gap-2 pl-1">
-            <span aria-hidden className="text-slate-400">
+            <span aria-hidden className="text-slate-500">
               •
             </span>
             <span className="min-w-0 flex-1">{contenido}</span>
@@ -93,7 +93,7 @@ export function ConsultaIaImportacion({ ordenId }: { ordenId: string }) {
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Consulta de IA
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             Pregunta lo que quieras sobre lo ocurrido con esta importación. Responde con el
             historial, embarques, pagos, novedades y documentos de la orden.
           </p>
@@ -103,7 +103,7 @@ export function ConsultaIaImportacion({ ordenId }: { ordenId: string }) {
             type="button"
             size="xs"
             variant="outline"
-            className="h-7 text-[11px]"
+            className="h-7 text-xs"
             disabled={enviando}
             onClick={() => setMensajes([])}
           >
@@ -142,7 +142,7 @@ export function ConsultaIaImportacion({ ordenId }: { ordenId: string }) {
                   m.rol === "usuario"
                     ? "bg-slate-900 text-white"
                     : m.error
-                      ? "border border-red-200 bg-red-50 text-red-700"
+                      ? "border border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
                       : "border border-slate-200 bg-slate-50 text-slate-800",
                 )}
               >
@@ -189,7 +189,7 @@ export function ConsultaIaImportacion({ ordenId }: { ordenId: string }) {
             Preguntar
           </Button>
         </div>
-        <p className="text-[10px] text-slate-400">
+        <p className="text-xs text-slate-500">
           Se envía a Google (Gemini) un resumen en texto de esta orden y tu pregunta; no se envían
           los archivos. La IA puede equivocarse: verifica en los documentos y el historial. No
           guarda tus preguntas.

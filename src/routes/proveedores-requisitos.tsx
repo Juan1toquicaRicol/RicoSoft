@@ -40,6 +40,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/proveedores-requisitos")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_REQUISITOS_VER),
@@ -209,11 +210,11 @@ function MaterialAutocomplete({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-3 text-[11px] text-slate-500">
+          <div className="flex items-center justify-center gap-2 py-3 text-xs text-slate-500">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando en Siesa...
           </div>
         ) : opciones.length === 0 ? (
-          <p className="px-2 py-2 text-[11px] text-slate-500">
+          <p className="px-2 py-2 text-xs text-slate-500">
             Ningún ítem de Siesa coincide — puedes seguir escribiendo libremente.
           </p>
         ) : (
@@ -226,7 +227,7 @@ function MaterialAutocomplete({
                     onSeleccionar(op.descripcion || value);
                     setOpen(false);
                   }}
-                  className="w-full rounded-sm px-2 py-1.5 text-left text-[11px] hover:bg-slate-100"
+                  className="w-full rounded-sm px-2 py-1.5 text-left text-xs hover:bg-slate-100"
                 >
                   <p className="font-semibold text-slate-800 truncate">{op.descripcion || "—"}</p>
                   {op.referencia && <p className="text-slate-500 truncate">{op.referencia}</p>}
@@ -426,7 +427,7 @@ function ProveedoresRequisitosPage() {
           }))}
           className="max-w-md"
         />
-        {proveedor?.nit && <p className="mt-1 text-[11px] text-slate-500">NIT {proveedor.nit}</p>}
+        {proveedor?.nit && <p className="mt-1 text-xs text-slate-500">NIT {proveedor.nit}</p>}
       </div>
 
       {!proveedorId ? (
@@ -447,7 +448,7 @@ function ProveedoresRequisitosPage() {
               <Button
                 size="xs"
                 onClick={() => setConfigModalOpen(true)}
-                className="h-7 text-[11px] font-bold gap-1"
+                className="h-7 text-xs font-bold gap-1"
               >
                 <Settings className="h-3 w-3" /> Configurar
               </Button>
@@ -455,18 +456,18 @@ function ProveedoresRequisitosPage() {
           </div>
 
           {loading ? (
-            <div className="p-8 text-center text-xs text-slate-500">Cargando...</div>
+            <BloqueCargando className="p-8" etiqueta="Cargando..." />
           ) : (
             <div className="p-4 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-500">País de origen</p>
+                  <p className="text-xs uppercase font-bold text-slate-500">País de origen</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {proveedor?.paisOrigen ?? "Sin configurar"}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-500">
+                  <p className="text-xs uppercase font-bold text-slate-500">
                     Materiales habituales
                   </p>
                   {proveedor && proveedor.materialesHabituales.length > 0 ? (
@@ -475,7 +476,7 @@ function ProveedoresRequisitosPage() {
                         <Badge
                           key={m}
                           variant="outline"
-                          className="border-slate-300 bg-slate-50 text-slate-700 text-[10px]"
+                          className="border-slate-300 bg-slate-50 text-slate-700 text-xs"
                         >
                           {m}
                         </Badge>
@@ -488,7 +489,7 @@ function ProveedoresRequisitosPage() {
               </div>
 
               <div>
-                <p className="text-[10px] uppercase font-bold text-slate-500 mb-1.5">
+                <p className="text-xs uppercase font-bold text-slate-500 mb-1.5">
                   Requisitos de importación
                 </p>
                 {requisitosOrdenados.length === 0 ? (
@@ -504,7 +505,7 @@ function ProveedoresRequisitosPage() {
                       >
                         <Badge
                           variant="outline"
-                          className="border-slate-300 bg-slate-50 text-slate-600 text-[10px] shrink-0"
+                          className="border-slate-300 bg-slate-50 text-slate-600 text-xs shrink-0"
                         >
                           {etiquetaTipo(r.tipo)}
                         </Badge>
@@ -513,13 +514,13 @@ function ProveedoresRequisitosPage() {
                             {r.nombre}
                           </p>
                           {r.descripcion && (
-                            <p className="text-[11px] text-slate-500 truncate">{r.descripcion}</p>
+                            <p className="text-xs text-slate-500 truncate">{r.descripcion}</p>
                           )}
                         </div>
                         {r.obligatorio && (
                           <Badge
                             variant="outline"
-                            className="border-slate-300 bg-slate-900 text-white text-[10px] shrink-0"
+                            className="border-slate-300 bg-slate-900 text-white text-xs shrink-0"
                           >
                             Obligatorio
                           </Badge>
@@ -527,7 +528,7 @@ function ProveedoresRequisitosPage() {
                         {!r.activo && (
                           <Badge
                             variant="outline"
-                            className="border-slate-300 bg-slate-100 text-slate-500 text-[10px] shrink-0"
+                            className="border-slate-300 bg-slate-100 text-slate-500 text-xs shrink-0"
                           >
                             Inactivo
                           </Badge>
@@ -551,7 +552,7 @@ function ProveedoresRequisitosPage() {
           </h3>
         </div>
         {cargandoConfigurados ? (
-          <div className="p-8 text-center text-xs text-slate-500">Cargando...</div>
+          <BloqueCargando className="p-8" etiqueta="Cargando..." />
         ) : proveedoresConfigurados.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             Todavía no has configurado ningún proveedor — selecciona uno arriba para empezar.
@@ -569,24 +570,24 @@ function ProveedoresRequisitosPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-slate-800 truncate">{p.nombre}</p>
-                    <p className="text-[11px] text-slate-500">NIT {p.nit}</p>
+                    <p className="text-xs text-slate-500">NIT {p.nit}</p>
                   </div>
                   {p.paisOrigen && (
                     <Badge
                       variant="outline"
-                      className="border-slate-300 bg-slate-50 text-slate-700 text-[10px] shrink-0"
+                      className="border-slate-300 bg-slate-50 text-slate-700 text-xs shrink-0"
                     >
                       {p.paisOrigen}
                     </Badge>
                   )}
                   {p.materialesHabituales.length > 0 && (
-                    <span className="shrink-0 text-[11px] text-slate-500">
+                    <span className="shrink-0 text-xs text-slate-500">
                       {p.materialesHabituales.length} material
                       {p.materialesHabituales.length === 1 ? "" : "es"}
                     </span>
                   )}
                   {p.totalRequisitos > 0 && (
-                    <span className="shrink-0 text-[11px] text-slate-500">
+                    <span className="shrink-0 text-xs text-slate-500">
                       {p.totalRequisitos} requisito{p.totalRequisitos === 1 ? "" : "s"}
                     </span>
                   )}
@@ -657,7 +658,7 @@ function ProveedoresRequisitosPage() {
               )}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {proveedor && proveedor.materialesHabituales.length === 0 && (
-                  <p className="text-[11px] text-slate-500">Sin materiales registrados.</p>
+                  <p className="text-xs text-slate-500">Sin materiales registrados.</p>
                 )}
                 {proveedor?.materialesHabituales.map((m) => (
                   <Badge
@@ -692,7 +693,7 @@ function ProveedoresRequisitosPage() {
                     size="xs"
                     variant="outline"
                     onClick={abrirCrear}
-                    className="h-7 text-[11px] font-bold gap-1"
+                    className="h-7 text-xs font-bold gap-1"
                   >
                     <Plus className="h-3 w-3" /> Agregar requisito
                   </Button>
@@ -710,25 +711,25 @@ function ProveedoresRequisitosPage() {
                       key={r.id}
                       className={`flex items-center gap-3 px-3 py-2 ${!r.activo ? "opacity-50" : ""}`}
                     >
-                      <span className="w-5 shrink-0 text-center text-[11px] font-mono text-slate-400">
+                      <span className="w-5 shrink-0 text-center text-xs font-mono text-slate-500">
                         {r.orden}
                       </span>
                       <Badge
                         variant="outline"
-                        className="border-slate-300 bg-slate-50 text-slate-600 text-[10px] shrink-0"
+                        className="border-slate-300 bg-slate-50 text-slate-600 text-xs shrink-0"
                       >
                         {etiquetaTipo(r.tipo)}
                       </Badge>
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">{r.nombre}</p>
                         {r.descripcion && (
-                          <p className="text-[11px] text-slate-500 truncate">{r.descripcion}</p>
+                          <p className="text-xs text-slate-500 truncate">{r.descripcion}</p>
                         )}
                       </div>
                       {r.obligatorio && (
                         <Badge
                           variant="outline"
-                          className="border-slate-300 bg-slate-900 text-white text-[10px] shrink-0"
+                          className="border-slate-300 bg-slate-900 text-white text-xs shrink-0"
                         >
                           Obligatorio
                         </Badge>
@@ -744,7 +745,7 @@ function ProveedoresRequisitosPage() {
                         <button
                           type="button"
                           onClick={() => abrirEditar(r)}
-                          className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 shrink-0"
+                          className="text-xs font-semibold text-slate-600 hover:text-slate-900 shrink-0"
                         >
                           Editar
                         </button>
@@ -753,7 +754,7 @@ function ProveedoresRequisitosPage() {
                         <button
                           type="button"
                           onClick={() => setRequisitoAEliminar(r)}
-                          className="text-slate-400 hover:text-slate-900 shrink-0"
+                          className="text-slate-500 hover:text-slate-900 shrink-0"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

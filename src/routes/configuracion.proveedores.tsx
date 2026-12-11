@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/select";
 import { OPCION_SIN_AGRUPAR, SelectorAgrupacion } from "@/components/ui/selector-agrupacion";
 import { agruparFilas } from "@/lib/agrupar";
+import { confirmar } from "@/components/ui/confirmar";
 
 const SIN_DEPARTAMENTO = "__general__";
 
@@ -231,7 +232,14 @@ function ProveedoresConfigPage() {
   };
 
   const handleEliminar = async (p: Proveedor) => {
-    if (!confirm(`¿Eliminar el proveedor "${p.nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el proveedor "${p.nombre}"?`,
+        accion: "Eliminar proveedor",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await eliminarProveedor(p.id);
       toast.success(`Proveedor "${p.nombre}" eliminado.`);
@@ -336,7 +344,7 @@ function ProveedoresConfigPage() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Si eliges un departamento, este proveedor solo se ofrecerá al crear solicitudes de
               compra de esa área.
             </p>
@@ -381,10 +389,10 @@ function ProveedoresConfigPage() {
                     <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
                       <TableCell
                         colSpan={8}
-                        className="text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                        className="text-xs font-bold uppercase tracking-wider text-slate-500"
                       >
                         {grupo.clave}{" "}
-                        <span className="font-normal text-slate-400">({grupo.filas.length})</span>
+                        <span className="font-normal text-slate-500">({grupo.filas.length})</span>
                       </TableCell>
                     </TableRow>
                   )}
@@ -445,11 +453,11 @@ function ProveedoresConfigPage() {
                       <TableCell className="text-slate-600">
                         <div className="flex items-center gap-3 text-xs">
                           <span className="flex items-center gap-1" title="Facturas">
-                            <FileText className="h-3.5 w-3.5 text-slate-400" />{" "}
+                            <FileText className="h-3.5 w-3.5 text-slate-500" />{" "}
                             {p.facturasAsociadas}
                           </span>
                           <span className="flex items-center gap-1" title="Solicitudes de compra">
-                            <ShoppingCart className="h-3.5 w-3.5 text-slate-400" />{" "}
+                            <ShoppingCart className="h-3.5 w-3.5 text-slate-500" />{" "}
                             {p.solicitudesAsociadas}
                           </span>
                         </div>
@@ -500,7 +508,7 @@ function ProveedoresConfigPage() {
                           p.solicitudesAsociadas === 0 && (
                             <button
                               onClick={() => handleEliminar(p)}
-                              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
                               title="Eliminar proveedor"
                             >
                               <Trash2 className="h-3.5 w-3.5 inline" />

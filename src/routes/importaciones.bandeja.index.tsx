@@ -17,6 +17,7 @@ import {
 import { type OrdenListaCorreos, useCorreosBandeja } from "@/hooks/use-importaciones-bandeja";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/importaciones/bandeja/")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_CORREOS_VER),
@@ -146,7 +147,7 @@ function BandejaCorreosPage() {
             {order === "desc" ? "Descendente" : "Ascendente"}
           </button>
           {busqueda.trim().length === 1 && (
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               Escribe al menos {MINIMO_BUSQUEDA} caracteres para buscar.
             </span>
           )}
@@ -188,9 +189,9 @@ function BandejaCorreosPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-xs text-slate-500">Cargando...</div>
+          <BloqueCargando className="p-8" etiqueta="Cargando..." />
         ) : error ? (
-          <div className="p-8 text-center text-xs text-red-600">{error}</div>
+          <div className="p-8 text-center text-xs text-estado-danger-fg">{error}</div>
         ) : correos.length === 0 ? (
           <EmptyState
             icon={Inbox}
@@ -205,25 +206,25 @@ function BandejaCorreosPage() {
           <Table>
             <TableHeader className="bg-slate-100/80">
               <TableRow className="hover:bg-slate-100/80">
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Fecha
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Remitente / Asunto
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Proveedor
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Orden
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Clasificación
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                   Estado
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                   Adjuntos
                 </TableHead>
               </TableRow>
@@ -242,15 +243,15 @@ function BandejaCorreosPage() {
                     >
                       <p className="text-xs font-bold text-slate-900 truncate">{c.asunto}</p>
                       {c.leidoEnGmail !== null && c.leidoEnGmail !== undefined && (
-                        <p className="text-[11px] font-semibold text-slate-500">
+                        <p className="text-xs font-semibold text-slate-500">
                           {c.leidoEnGmail ? "Leído en Gmail" : "No leído en Gmail"}
                         </p>
                       )}
-                      <p className="text-[11px] text-slate-500 truncate">{c.remitente}</p>
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-xs text-slate-500 truncate">{c.remitente}</p>
+                      <p className="text-xs text-slate-600">
                         {c.origenes?.map((o) => o.buzon.direccion).join(" · ") || "Origen anterior"}
                       </p>
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-xs text-slate-600">
                         {c.responsable?.nombre ?? "Sin responsable"}
                       </p>
                     </Link>
@@ -272,7 +273,7 @@ function BandejaCorreosPage() {
                           c.estadoProcesamiento === "REQUIERE_REVISION"
                             ? "border-slate-300 bg-slate-900 text-white"
                             : c.estadoProcesamiento === "ERROR"
-                              ? "border-red-300 bg-red-50 text-red-700"
+                              ? "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
                               : "border-slate-300 bg-slate-50 text-slate-700"
                         }
                       >
@@ -282,7 +283,7 @@ function BandejaCorreosPage() {
                         {c.estadoProcesamiento.replace(/_/g, " ")}
                       </Badge>
                       {c._count.excepciones > 0 && (
-                        <span className="text-[10px] font-semibold text-slate-500">
+                        <span className="text-xs font-semibold text-slate-500">
                           {c._count.excepciones} excepción(es)
                         </span>
                       )}

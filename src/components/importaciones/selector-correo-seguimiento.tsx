@@ -76,7 +76,7 @@ export function SelectorCorreoSeguimiento({
 
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
         Correo de seguimiento
       </p>
       <div className="mt-0.5">

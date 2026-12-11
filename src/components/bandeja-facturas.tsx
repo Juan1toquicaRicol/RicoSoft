@@ -76,7 +76,7 @@ function BarraBusquedaFacturas({
             >
               <MoreHorizontal className="h-4 w-4" />
               {activos > 0 && (
-                <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-semibold leading-4 text-white">
+                <span className="rounded-full bg-blue-600 px-1.5 text-xs font-semibold leading-4 text-white">
                   {activos}
                 </span>
               )}

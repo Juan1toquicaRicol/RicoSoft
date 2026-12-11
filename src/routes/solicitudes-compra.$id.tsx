@@ -53,6 +53,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const PROVEEDOR_MANUAL = "__manual__";
 
@@ -151,9 +152,7 @@ function DetalleSolicitud() {
   if (loading && !solicitud) {
     return (
       <AppShell title="Cargando solicitud..." description="RicoSoft Compras">
-        <div className="panel p-12 text-center text-xs text-slate-500 bg-white border-slate-200 shadow-2xs">
-          Cargando...
-        </div>
+        <BloqueCargando className="p-12" etiqueta="Cargando..." />
       </AppShell>
     );
   }
@@ -272,13 +271,13 @@ function DetalleSolicitud() {
             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               {campos.map(([label, value]) => (
                 <div key={label} className="min-w-0">
-                  <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
                   <dd className="mt-0.5 truncate text-sm font-medium">{value}</dd>
                 </div>
               ))}
               {solicitud.descripcion && (
                 <div className="sm:col-span-2 lg:col-span-3">
-                  <dt className="text-[11px] uppercase tracking-wide text-slate-500">
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">
                     Justificación de la compra
                   </dt>
                   <dd className="mt-0.5 whitespace-pre-wrap text-sm font-medium">
@@ -375,7 +374,7 @@ function DetalleSolicitud() {
                       >
                         {f.numero}
                       </Link>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         {f.proveedor} ·{" "}
                         {new Date(f.fecha).toLocaleDateString("es-CO", { timeZone: "UTC" })} ·{" "}
                         {money(f.total)}
@@ -635,7 +634,7 @@ function PanelCotizaciones({
         <h2 className="text-sm font-semibold flex items-center gap-1.5">
           <Trophy className="h-4 w-4 text-slate-500" /> Cuadro Comparativo de Cotizaciones
         </h2>
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p className="mt-1 text-xs text-slate-500">
           {soloLectura
             ? "Registro histórico: el cuadro comparativo ya no se puede modificar."
             : `Se requiere al menos ${minimo} cotización completa y una elegida como ganadora para poder aprobar la solicitud (hasta un máximo de ${maximo}).`}
@@ -646,19 +645,19 @@ function PanelCotizaciones({
         <Table>
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
                 Proveedor
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
                 Valor COP
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
                 Entrega
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
                 Doc.
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
                 Acciones
               </TableHead>
             </TableRow>
@@ -683,7 +682,7 @@ function PanelCotizaciones({
                     type="button"
                     title={`Ver documento: ${c.archivo.nombre}`}
                     onClick={() => handleVerCotizacion(c.id)}
-                    className="text-slate-400 hover:text-blue-700"
+                    className="text-slate-500 hover:text-blue-700"
                   >
                     <Paperclip className="h-3.5 w-3.5" />
                   </button>
@@ -701,7 +700,7 @@ function PanelCotizaciones({
                             : undefined
                         }
                         onClick={() => handleSeleccionar(c.id)}
-                        className="h-6 text-[10px]"
+                        className="h-6 text-xs"
                       >
                         Elegir ganadora
                       </Button>
@@ -712,7 +711,7 @@ function PanelCotizaciones({
                         variant="ghost"
                         disabled={accionId === c.id}
                         onClick={() => handleEliminar(c.id)}
-                        className="h-6 text-[10px] text-slate-500 hover:text-slate-900"
+                        className="h-6 text-xs text-slate-500 hover:text-slate-900"
                       >
                         <X className="h-3 w-3" />
                       </Button>
@@ -831,7 +830,7 @@ function PanelCotizaciones({
               Documento de la cotización *
             </Label>
             <div className="flex items-center gap-2">
-              <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" />
               <Input
                 ref={archivoRef}
                 required
@@ -909,7 +908,7 @@ function TrazabilidadSolicitud({
             <span className="absolute left-[4.5px] top-5 h-[calc(100%+0.5rem)] w-px bg-border" />
           )}
           <p className="text-xs font-semibold">{ev.titulo}</p>
-          <p className="text-[10px] text-slate-500">
+          <p className="text-xs text-slate-500">
             {ev.soloFecha
               ? new Date(ev.fecha).toLocaleDateString("es-CO", { timeZone: "UTC" })
               : new Date(ev.fecha).toLocaleString("es-CO")}

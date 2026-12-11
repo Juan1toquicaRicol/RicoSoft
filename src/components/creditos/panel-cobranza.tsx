@@ -35,6 +35,7 @@ import { money } from "@/lib/data";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { hasPermission } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const ETIQUETA_RESULTADO = Object.fromEntries(RESULTADOS_COBRO.map((r) => [r.valor, r.etiqueta]));
 
@@ -67,9 +68,9 @@ function TarjetaTendencia() {
     <section className="rounded-lg border border-slate-200 bg-white p-4">
       <h3 className="text-sm font-semibold">Evolución de la cartera (90 días)</h3>
       {loading ? (
-        <p className="mt-2 text-xs text-slate-500">Cargando…</p>
+        <BloqueCargando className="mt-2" etiqueta="Cargando…" />
       ) : error ? (
-        <p className="mt-2 text-xs text-red-600">{error}</p>
+        <p className="mt-2 text-xs text-estado-danger-fg">{error}</p>
       ) : (
         <>
           {ultimo && (
@@ -81,7 +82,7 @@ function TarjetaTendencia() {
             </p>
           )}
           <GraficaTendencia puntos={puntos} />
-          <p className="text-[11px] text-slate-500">Negro: saldo total · Azul: vencido</p>
+          <p className="text-xs text-slate-500">Negro: saldo total · Azul: vencido</p>
         </>
       )}
     </section>
@@ -103,7 +104,7 @@ function FilaGestion({ g, children }: { g: GestionCobro; children?: React.ReactN
       </div>
       <div className="flex items-center gap-2">
         {g.promesaVencida && (
-          <span className="flex items-center gap-1 text-xs font-medium text-red-600">
+          <span className="flex items-center gap-1 text-xs font-medium text-estado-danger-fg">
             <AlertTriangle className="h-3.5 w-3.5" /> Vencida
           </span>
         )}
@@ -137,9 +138,9 @@ function TarjetaAgenda() {
         <CalendarClock className="h-4 w-4" /> Agenda de cobro
       </h3>
       {loading ? (
-        <p className="mt-2 text-xs text-slate-500">Cargando…</p>
+        <BloqueCargando className="mt-2" etiqueta="Cargando…" />
       ) : error ? (
-        <p className="mt-2 text-xs text-red-600">{error}</p>
+        <p className="mt-2 text-xs text-estado-danger-fg">{error}</p>
       ) : (
         <div className="mt-2 grid gap-4 md:grid-cols-2">
           <div>
@@ -322,7 +323,7 @@ function DialogoGestion({
         <div>
           <p className="text-xs font-medium uppercase text-slate-500">Historial de gestión</p>
           {loading ? (
-            <p className="py-2 text-xs text-slate-500">Cargando…</p>
+            <BloqueCargando className="py-2" etiqueta="Cargando…" />
           ) : gestiones.length === 0 ? (
             <p className="py-2 text-xs text-slate-500">Aún no hay gestiones para este cliente.</p>
           ) : (

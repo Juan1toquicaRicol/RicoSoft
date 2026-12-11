@@ -19,10 +19,12 @@ import {
 import { PanelColapsable } from "@/components/ui/panel-colapsable";
 import {
   useHistoricoVentas,
+  useVentasAnuales,
   useVentasGerencial,
   useVentasPorVendedor,
 } from "@/hooks/use-analitica";
 import { compact, formatCantidad, money } from "@/lib/data";
+import { CURSOR_BARRA, ESTILO_TOOLTIP, PROPS_BARRA, PROPS_EJE, resumenSerie } from "@/lib/graficas";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { hasPermission } from "@/lib/session";
@@ -82,14 +84,6 @@ function formatearRangoMes(anio: number, mes: number): string {
   return `Desde ${fmt(inicio)} hasta ${fmt(fin)}`;
 }
 
-const tooltipStyle = {
-  background: "var(--popover)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "var(--popover-foreground)",
-};
-
 function Analitica() {
   return (
     <AppShell title="Analítica" description={DESCRIPCION_ANALITICA}>
@@ -133,6 +127,114 @@ function ErrorSeccion({
  * a este componente. "Mis análisis" y el constructor viven ahora en
  * Comercial · Objetivos.
  */
+/** Ventas netas de enero a diciembre, con selector de año (GET /analitica/ventas/anual). */
+function EvolucionVentasAnual() {
+  const [anio, setAnio] = useState<number | null>(null);
+  const { datos, loading, error } = useVentasAnuales(anio);
+  const anios = datos.aniosDisponibles ?? [];
+  const anioActual = datos.anio ?? anio;
+  const posicion = anioActual != null ? anios.indexOf(anioActual) : -1;
+  // aniosDisponibles va del más reciente al más antiguo.
+  const anterior = posicion >= 0 ? anios[posicion + 1] : undefined;
+  const siguiente = posicion > 0 ? anios[posicion - 1] : undefined;
+  const serie = (datos.meses ?? []).map((m) => ({
+    mes: MESES_CORTOS_VENTAS[m.mes],
+    neto: m.neto,
+  }));
+
+  return (
+    <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Evolución de ventas</h2>
+          <p className="text-xs text-slate-500">Ventas netas de enero a diciembre</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => anterior != null && setAnio(anterior)}
+            disabled={anterior == null || loading}
+            aria-label="Año anterior"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <select
+            className="h-8 rounded-md border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-900"
+            value={anioActual ?? ""}
+            onChange={(e) => setAnio(Number(e.target.value))}
+            disabled={anios.length === 0 || loading}
+            aria-label="Año de ventas"
+          >
+            {anios.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => siguiente != null && setAnio(siguiente)}
+            disabled={siguiente == null || loading}
+            aria-label="Año siguiente"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {datos.disponible && datos.totalNeto != null && (
+        <p className="mt-2 text-xs text-slate-500">
+          Total del año:{" "}
+          <span className="text-sm font-bold text-slate-900 tabular-nums">
+            {money(datos.totalNeto)}
+          </span>
+        </p>
+      )}
+
+      {loading ? (
+        <div role="status" className="mt-4 h-[220px] animate-pulse rounded-md bg-slate-100">
+          <span className="sr-only">Cargando ventas del año…</span>
+        </div>
+      ) : error || !datos.disponible ? (
+        <p className="mt-4 text-xs text-slate-500">
+          {error || datos.motivo || "No hay datos de ventas para este año."}
+        </p>
+      ) : (
+        <div
+          className="mt-4 h-[220px]"
+          role="img"
+          aria-label={resumenSerie(
+            `Ventas netas ${anioActual}`,
+            serie
+              .filter((p) => p.neto != null)
+              .map((p) => ({ etiqueta: p.mes, valor: p.neto as number })),
+            money,
+          )}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={serie}>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="mes" {...PROPS_EJE} interval={0} />
+              <YAxis {...PROPS_EJE} width={56} tickFormatter={(v) => compact(v)} />
+              <Tooltip
+                contentStyle={ESTILO_TOOLTIP}
+                cursor={CURSOR_BARRA}
+                formatter={(v: number) => [money(v), "Venta neta"]}
+              />
+              <Bar dataKey="neto" fill="var(--chart-1)" {...PROPS_BARRA} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      {!loading && datos.disponible && serie.some((p) => p.neto == null) && (
+        <p className="mt-2 text-xs text-slate-500">Los meses que aún no llegan aparecen vacíos.</p>
+      )}
+    </div>
+  );
+}
+
 function AnaliticaResumen() {
   const {
     ventas,
@@ -216,7 +318,7 @@ function AnaliticaResumen() {
   return (
     <>
       {ventas.disponible && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
           <span>
             Clientes en riesgo (inactivos y con caídas fuertes) ahora vive en{" "}
             <Link to="/oportunidades" className="font-semibold text-blue-700 hover:underline">
@@ -232,13 +334,13 @@ function AnaliticaResumen() {
           {/* "¿Qué está pasando AHORA?" primero — actividad de hoy antes
               que cualquier corte mensual/histórico. */}
           <div className="panel p-4 bg-white border-slate-200 shadow-2xs sm:col-span-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Total de ventas hoy
             </p>
             <p className="num mt-1 text-3xl font-bold text-slate-900">
               {vendedoresVentas.resumenHoy ? money(vendedoresVentas.resumenHoy.neto) : "—"}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-500">
               {vendedoresVentas.resumenHoy
                 ? `${vendedoresVentas.resumenHoy.documentos} documentos hoy`
                 : errorVendedores
@@ -247,7 +349,7 @@ function AnaliticaResumen() {
             </p>
           </div>
           <div className="panel p-4 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Ventas hoy · kg/Toneladas
             </p>
             <p className="num mt-1 text-lg font-bold text-slate-900">
@@ -255,10 +357,10 @@ function AnaliticaResumen() {
                 ? formatCantidad(vendedoresVentas.resumenHoy.kilos, "KG")
                 : "—"}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Solo productos vendidos por kilo</p>
+            <p className="mt-0.5 text-xs text-slate-500">Solo productos vendidos por kilo</p>
           </div>
           <div className="panel p-4 bg-white border-slate-200 shadow-2xs sm:col-span-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Venta del mes
             </p>
             <p className="num mt-1 text-lg font-bold text-slate-900">
@@ -266,7 +368,7 @@ function AnaliticaResumen() {
             </p>
             {ventas.variacionNetaPct !== null && ventas.variacionNetaPct !== undefined && (
               <p
-                className={`mt-0.5 text-[11px] font-semibold ${ventas.variacionNetaPct >= 0 ? "text-blue-700" : "text-slate-500"}`}
+                className={`mt-0.5 text-xs font-semibold ${ventas.variacionNetaPct >= 0 ? "text-blue-700" : "text-slate-500"}`}
               >
                 {ventas.variacionNetaPct >= 0 ? "+" : ""}
                 {ventas.variacionNetaPct}% vs. mes anterior
@@ -274,7 +376,7 @@ function AnaliticaResumen() {
             )}
           </div>
           <div className="panel p-4 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Ventas mes · kg/Toneladas
             </p>
             <p className="num mt-1 text-lg font-bold text-slate-900">
@@ -282,45 +384,12 @@ function AnaliticaResumen() {
                 ? formatCantidad(vendedoresVentas.resumenMes.kilos, "KG")
                 : "—"}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Solo productos vendidos por kilo</p>
+            <p className="mt-0.5 text-xs text-slate-500">Solo productos vendidos por kilo</p>
           </div>
         </div>
       )}
 
-      {ventas.disponible && (
-        <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-          <h2 className="text-sm font-bold text-slate-900">Evolución de ventas</h2>
-          <p className="text-xs text-slate-500">Ventas netas mensuales</p>
-          <div className="mt-4 h-[220px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={(ventas.serieMensual ?? []).map((m) => ({
-                  mes: MESES_CORTOS_VENTAS[m.mes],
-                  neto: m.neto,
-                }))}
-              >
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis
-                  dataKey="mes"
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={12}
-                  stroke="var(--muted-foreground)"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={12}
-                  stroke="var(--muted-foreground)"
-                  tickFormatter={(v) => compact(v)}
-                />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
-                <Bar dataKey="neto" fill="var(--chart-1)" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
+      {ventas.disponible && <EvolucionVentasAnual />}
 
       {cargandoVentas && !ventas.disponible && (
         <div
@@ -388,19 +457,19 @@ function AnaliticaResumen() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Hora
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Factura
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Vendedor
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Cliente
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Neto
                   </TableHead>
                 </TableRow>
@@ -466,22 +535,22 @@ function AnaliticaResumen() {
                   <TableHead className="w-8">
                     <span className="sr-only">Detalle</span>
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Vendedor
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Hoy
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Ayer
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Últimos 7 días
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Mes actual
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Ventas
                   </TableHead>
                 </TableRow>
@@ -509,13 +578,13 @@ function AnaliticaResumen() {
       )}
 
       <div className="mt-6 mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
           <Info className="h-3.5 w-3.5" /> Histórico de ventas
         </div>
         {drillDown && (
           <button
             onClick={() => setDrillDown(null)}
-            className="cursor-pointer rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-100"
+            className="cursor-pointer rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
             title="Quitar filtro"
           >
             Filtrado por {drillDown.tipo}: {drillDown.nombre} ✕
@@ -548,9 +617,7 @@ function AnaliticaResumen() {
             <div className="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:flex lg:items-end lg:justify-between bg-slate-50/80">
               <div className="flex flex-wrap items-end gap-3">
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                    Desde
-                  </Label>
+                  <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
                   <Input
                     type="date"
                     value={historicoDesde}
@@ -559,9 +626,7 @@ function AnaliticaResumen() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                    Hasta
-                  </Label>
+                  <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
                   <Input
                     type="date"
                     value={historicoHasta}
@@ -578,7 +643,7 @@ function AnaliticaResumen() {
               />
             </div>
 
-            <p className="border-b border-slate-200 bg-slate-50/80 px-4 pb-3 text-[11px] text-slate-500">
+            <p className="border-b border-slate-200 bg-slate-50/80 px-4 pb-3 text-xs text-slate-500">
               Mostrando {historicoDesde || "los últimos 12 meses"}
               {historicoDesde ? "" : " (por defecto)"}
               {historicoHasta ? ` hasta ${historicoHasta}` : ""}.
@@ -588,19 +653,19 @@ function AnaliticaResumen() {
               <Table>
                 <TableHeader className="bg-slate-100/80">
                   <TableRow className="hover:bg-slate-100/80">
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Fecha
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Cliente
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Vendedor
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Referencia
                     </TableHead>
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Neto
                     </TableHead>
                   </TableRow>
@@ -641,7 +706,7 @@ function AnaliticaResumen() {
                           {doc.clienteNombre ?? "Sin cliente"}
                         </div>
                         {doc.clienteNit && (
-                          <div className="text-[11px] text-slate-400">{doc.clienteNit}</div>
+                          <div className="text-xs text-slate-500">{doc.clienteNit}</div>
                         )}
                       </TableCell>
                       <TableCell className="text-xs text-slate-600">
@@ -754,7 +819,7 @@ function FilaVendedor({
           >
             <ChevronDown
               aria-hidden="true"
-              className={`h-3.5 w-3.5 text-slate-400 transition-transform ${abierto ? "rotate-180" : ""}`}
+              className={`h-3.5 w-3.5 text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`}
             />
           </button>
         </TableCell>
@@ -774,7 +839,7 @@ function FilaVendedor({
       {abierto && (
         <TableRow id={detalleId} className="hover:bg-transparent">
           <TableCell colSpan={7} className="bg-slate-50/60 px-6 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Ventas de hoy de {v.vendedorNombre ?? "este vendedor"}
             </p>
             {ventasDeHoy.length === 0 ? (
@@ -806,7 +871,7 @@ function FilaVendedor({
                 e.stopPropagation();
                 onVerHistorico();
               }}
-              className="mt-3 cursor-pointer text-[11px] font-semibold text-blue-700 hover:underline"
+              className="mt-3 cursor-pointer text-xs font-semibold text-blue-700 hover:underline"
             >
               Ver histórico completo de este vendedor ↓
             </button>

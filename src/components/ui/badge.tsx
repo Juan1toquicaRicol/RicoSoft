@@ -62,7 +62,7 @@ function EstadoBadge({ estado, tono }: { estado: string; tono?: TonoEstado }) {
     <span
       data-tono={tonoFinal}
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-bold whitespace-nowrap",
         CLASES_TONO_ESTADO[tonoFinal],
       )}
     >

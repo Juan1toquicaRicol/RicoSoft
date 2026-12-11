@@ -35,6 +35,7 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { money } from "@/lib/data";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/toma-fisica")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.TOMA_FISICA_VER),
@@ -156,7 +157,7 @@ function TomaFisicaPage() {
       {patrones.length > 0 && (
         <div className="panel mb-4 p-5 bg-white border-slate-200 shadow-2xs">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            <AlertTriangle className="h-4 w-4 text-estado-warning-fg" />
             <h2 className="text-sm font-bold text-slate-900">Diferencias recurrentes</h2>
           </div>
           <p className="text-xs text-slate-500">
@@ -170,7 +171,7 @@ function TomaFisicaPage() {
                   {p.descripcion ?? "Ítem sin descripción"}
                 </span>
                 <span
-                  className={`num shrink-0 font-semibold ${p.signo === "faltante" ? "text-red-600" : "text-emerald-600"}`}
+                  className={`num shrink-0 font-semibold ${p.signo === "faltante" ? "text-estado-danger-fg" : "text-estado-success-fg"}`}
                 >
                   {p.diferenciaPromedioPct >= 0 ? "+" : ""}
                   {p.diferenciaPromedioPct}% ({p.ocurrencias} tomas)
@@ -183,7 +184,7 @@ function TomaFisicaPage() {
 
       <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
         <h2 className="text-sm font-bold text-slate-900">Tomas físicas</h2>
-        {loading && <p className="mt-3 text-xs text-slate-500">Cargando...</p>}
+        {loading && <BloqueCargando className="mt-3" etiqueta="Cargando..." />}
         {!loading && tomas.length === 0 && (
           <p className="mt-3 text-xs text-slate-500">
             Todavía no se ha creado ninguna toma física.
@@ -194,19 +195,19 @@ function TomaFisicaPage() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Bodega
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Fecha
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Responsable
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Líneas
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Estado
                   </TableHead>
                   <TableHead />
@@ -245,7 +246,7 @@ function TomaFisicaPage() {
         )}
       </div>
 
-      <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+      <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
         <ClipboardList className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Cerrar una toma física es un registro interno de RicoSoft — nunca un ajuste contable real

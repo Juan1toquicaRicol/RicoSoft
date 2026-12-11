@@ -201,7 +201,7 @@ function PermisosConfigPage() {
                     <TableRow key={p.id}>
                       <TableCell className="w-72 font-mono text-xs text-blue-700">
                         <span className="inline-flex items-center gap-1.5">
-                          {p.esSistema && <Lock className="h-3 w-3 text-slate-400" />}
+                          {p.esSistema && <Lock className="h-3 w-3 text-slate-500" />}
                           {p.codigo}
                         </span>
                       </TableCell>
@@ -237,7 +237,7 @@ function PermisosConfigPage() {
                           {!p.esSistema && (
                             <button
                               onClick={() => setAEliminar(p)}
-                              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
                               title="Eliminar permiso"
                             >
                               <Trash2 className="h-3.5 w-3.5 inline" />

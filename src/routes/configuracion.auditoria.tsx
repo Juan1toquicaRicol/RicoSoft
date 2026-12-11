@@ -225,7 +225,7 @@ function AuditoriaConfigPage() {
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 bg-slate-50/80 p-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
               <Input
                 type="date"
                 value={desde}
@@ -237,7 +237,7 @@ function AuditoriaConfigPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
               <Input
                 type="date"
                 value={hasta}
@@ -249,7 +249,7 @@ function AuditoriaConfigPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Módulo</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Módulo</Label>
               <Select
                 value={modulo || SENTINEL_TODOS}
                 onValueChange={(v) => {
@@ -271,7 +271,7 @@ function AuditoriaConfigPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Usuario</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Usuario</Label>
               <Select
                 value={usuarioId || SENTINEL_TODOS}
                 onValueChange={(v) => {
@@ -323,25 +323,25 @@ function AuditoriaConfigPage() {
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
               <TableHead className="w-8" />
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Fecha
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Usuario
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Módulo
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Acción
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Resultado
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Entidad
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Detalle
               </TableHead>
             </TableRow>
@@ -397,7 +397,7 @@ function AuditoriaConfigPage() {
                         className={tieneDetalleTecnico ? "cursor-pointer" : ""}
                         onClick={() => tieneDetalleTecnico && setExpandido(abierta ? null : e.id)}
                       >
-                        <TableCell className="px-4 py-3 text-slate-400">
+                        <TableCell className="px-4 py-3 text-slate-500">
                           {tieneDetalleTecnico &&
                             (abierta ? (
                               <ChevronDown className="h-3.5 w-3.5" />
@@ -427,8 +427,8 @@ function AuditoriaConfigPage() {
                             variant="outline"
                             className={
                               e.resultado === "FALLIDO"
-                                ? "border-red-200 bg-red-50 text-red-700"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                ? "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
+                                : "border-estado-success-border bg-estado-success-bg text-estado-success-fg"
                             }
                           >
                             {e.resultado === "FALLIDO" ? "Fallido" : "Exitoso"}
@@ -439,7 +439,7 @@ function AuditoriaConfigPage() {
                             <>
                               {e.entidadTipo}
                               {e.entidadId && (
-                                <span className="text-slate-400"> · {e.entidadId.slice(0, 8)}</span>
+                                <span className="text-slate-500"> · {e.entidadId.slice(0, 8)}</span>
                               )}
                             </>
                           ) : (
@@ -496,7 +496,7 @@ function AuditoriaConfigPage() {
         </Table>
         {!isLoading && eventos.length > 0 && (
           <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Página {page} de {totalPages}
             </p>
             <div className="flex gap-2">

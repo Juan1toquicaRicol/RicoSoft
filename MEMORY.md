@@ -1043,3 +1043,45 @@ fechas; la causa, solo de frases literales de los correos. Sin evidencia se dice
 - Los soportes de pagos hechos por la agencia de aduanas se identifican pero no se registran como
   pagos de la orden (riesgo de doble conteo).
 - Cuando las reglas aprenden un formato, el sistema corrige solo los documentos ya guardados.
+
+## Archivos planos para Siesa UnoEE (2026-12-10)
+
+- RicoSoft genera `.txt` de longitud fija que **Contabilidad importa a mano**; nunca escribe en Siesa. Módulo `server/src/modules/siesa-planos/`, pestaña "Cheques posfechados" en Créditos, permiso `creditos.conciliar`.
+- Primer formato: cheque posfechado provisional (357-10/11/12, clase 150, documento RC, medio CHP). Columnas tomadas de las plantillas oficiales `Imp-UnoEE-*.xls`.
+- Decisiones: consecutivo automático de Siesa, estado "en elaboración", cobrador = vendedor de la sucursal del cliente, caja por defecto CO 001 / 005.
+- Pendiente: validar la primera importación en el ambiente de pruebas. CxC/CxP (`0350`/`0351`) quedan para después.
+
+## Gestión Humana: reorganización de la pantalla y endurecimiento (2026-12-10)
+
+- Decisión del responsable: se QUITAN de la interfaz "Actualizar salario" y "Liquidar" (los endpoints del backend siguen existiendo y endurecidos: 409 si ya está liquidado, salario con escritura condicional). También se quitó la pestaña "Comunicados" (era una maqueta sin envío real).
+- La página `/gestion-humana` es un contenedor delgado: pestañas Colaboradores, Permisos, Faltas, Marcaciones y Gestión de información, cada una con su permiso de LECTURA (D-12 aplicado en la UI; el hook ya no consulta permisos/faltas sin permiso). Aprobar/Rechazar permisos exige `permisos_laborales.aprobar`. El alta vive en `components/gestion-humana/alta-colaborador.tsx` y el salario vacío ya no se guarda como 0.
+- Backend: validaciones de entrada (400 en vez de 500) y auditoría atómica en empleados, permisos, faltas y biométrico; helpers compartidos en `server/src/modules/gestion-humana/validacion.ts`. Sin migraciones.
+- Pendiente de decisión: fuente biométrica activa única (requiere índice/migración), transiciones de estado de permisos (hoy Aprobado→Pendiente es posible), si el salario debe verse solo con `empleados.ver`, y si la cédula debe ser única por tenant.
+
+## Importaciones: lector de correos con contexto y segunda lectura (2026-12-10)
+
+Aprobado por el responsable. El lector envía a Gemini, junto al correo, proveedor, pedido, BL y contenedores de la orden; extrae además contenedor/BL, buque y valor (solo si están en el texto); los correos difíciles se releen con un modelo más capaz del mismo proveedor. Sigue usando `generateContent` (no la API Interactions, que guarda las conversaciones). Al cambiar el prompt, medir con `server/scripts/evaluar-lector-correo.ts`. Pendiente: medir con correos reales revisados por una persona (hoy solo casos sintéticos). Detalle en `server/docs/bandeja-importaciones.md`.
+
+## Importaciones: una sola secuencia tras leer los correos (2026-12-10)
+
+La tarea automática y el botón "Consultar estado" usan `completarOrdenTrasCorreos` (`server/src/modules/importaciones/importaciones-pasos-correo.ts`): IA, avisos del correo, reconocer documentos guardados, conciliar aduana e hito de tránsito. Un paso nuevo se agrega ahí, no en los llamadores. Cada llamador pide solo lo que sus permisos permiten (documentos: `importaciones.crear`; aduana: `importaciones.gestionar_transito`). Desde la pantalla los avisos se leen de máximo 5 correos.
+
+## Importaciones: los hitos se escriben en un solo módulo (2026-12-10)
+
+Todo alta, corrección o retiro de un hito de embarque pasa por `registrarHito` / `retirarHito` (`server/src/modules/importaciones/importaciones-hitos.ts`), dentro de una transacción: guarda hito, historial, auditoría (si aplica) y el estado de tránsito derivado. No escribir `loteImportacionHito` desde otro archivo.
+
+## Importaciones: una sola regla para asociar por BL (2026-12-10)
+
+Aprobado por el responsable. Dos BL/AWB son el mismo si son idénticos (sin separadores) o si uno termina en el otro y el más corto tiene al menos 8 caracteres ("MAEU100GX21391" = "100GX21391"). Un embarque con BL idéntico gana sobre uno parcial; si quedan varios candidatos no se asigna ninguno. La regla vive en `server/src/domain/importaciones/bl.ts`, con copia en `src/lib/bl-importacion.ts` (una prueba verifica que coincidan). El cruce con el reporte de Agecoldex sigue exigiendo BL exacto.
+
+## Proformas: una sola creación, sin HTTP (2026-12-10)
+
+El formulario de proforma y la creación desde una cotización usan `registrarProforma` (`server/src/modules/proformas/proformas-creacion.ts`). No llamar el controlador con `req`/`res` simulados. La proforma desde un pedido sigue en su propio servicio (reglas distintas).
+
+## Importaciones: pantallas de detalle y nueva orden por piezas (2026-12-10)
+
+`importaciones.$id.tsx` reparte sus pestañas y diálogos en `src/components/importaciones/detalle/`; `importaciones.nueva.tsx` reparte sus etapas en `src/components/importaciones/nueva-orden/`. Las reglas de revisión antes de crear una orden están en `verificar-orden.ts`. Cambios de una pestaña o etapa van en su archivo, no en la ruta.
+
+## Compañía de Siesa: una sola función (2026-12-10)
+
+La compañía de Siesa del tenant autenticado se obtiene solo con `resolverCiaSiesa` (`server/src/lib/siesa-tenant.ts`); dentro de una transacción se le pasa `tx`. No consultar `siesaCiaId` del tenant desde los módulos.

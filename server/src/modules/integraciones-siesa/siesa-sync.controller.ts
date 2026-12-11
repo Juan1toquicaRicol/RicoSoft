@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
 import { ejecutarSincronizacion } from "./siesa-sync.service";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 type LogConIniciadoPor = Prisma.SincronizacionSiesaLogGetPayload<{
   include: { iniciadoPor: { select: { id: true; nombre: true } } };
@@ -38,11 +39,8 @@ function serializarLog(log: LogConIniciadoPor) {
 export async function sincronizarProveedores(req: AuthenticatedRequest, res: Response) {
   const tenantId = req.user!.tenantId;
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  if (!tenant?.siesaCiaId) {
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
+  if (!siesaCiaId) {
     return res.status(409).json({
       message:
         "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada, no se puede sincronizar.",
@@ -63,7 +61,7 @@ export async function sincronizarProveedores(req: AuthenticatedRequest, res: Res
   }
 
   const log = await prisma.sincronizacionSiesaLog.create({
-    data: { tenantId, ciaId: tenant.siesaCiaId, iniciadoPorId: req.user!.id },
+    data: { tenantId, ciaId: siesaCiaId, iniciadoPorId: req.user!.id },
   });
 
   await prisma.auditoria.create({
@@ -71,7 +69,7 @@ export async function sincronizarProveedores(req: AuthenticatedRequest, res: Res
       tenantId,
       usuarioId: req.user!.id,
       accion: "SINCRONIZACION_SIESA_INICIADA",
-      detalle: `${req.user!.nombre} inició una sincronización de proveedores desde Siesa (compañía ${tenant.siesaCiaId}).`,
+      detalle: `${req.user!.nombre} inició una sincronización de proveedores desde Siesa (compañía ${siesaCiaId}).`,
       entidadTipo: "SincronizacionSiesaLog",
       entidadId: log.id,
     },
@@ -80,7 +78,7 @@ export async function sincronizarProveedores(req: AuthenticatedRequest, res: Res
   // Fire-and-forget controlado: no se espera (el request ya respondió 202),
   // pero el propio ejecutarSincronizacion maneja sus errores y los persiste
   // en el log — nunca deja una excepción sin capturar en el event loop.
-  ejecutarSincronizacion(log.id, tenantId, tenant.siesaCiaId).catch((err) => {
+  ejecutarSincronizacion(log.id, tenantId, siesaCiaId).catch((err) => {
     console.error("Error inesperado en sincronización de Siesa (fuera del manejo interno):", err);
   });
 

@@ -16,17 +16,12 @@ export function OfflinePage({ onRetry }: { onRetry?: () => void }) {
         <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-slate-800">Sin conexión</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             RicoSoft se reconectará automáticamente cuando vuelva la red.
           </p>
         </div>
         {onRetry && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 shrink-0 text-[11px]"
-            onClick={onRetry}
-          >
+          <Button size="sm" variant="outline" className="h-6 shrink-0 text-xs" onClick={onRetry}>
             Reintentar
           </Button>
         )}

@@ -7,6 +7,7 @@ import {
   UPLOADS_DIR_ORDENES_COMPRA_INTL,
 } from "../../middleware/upload.middleware";
 import { ORIGEN_CORREO } from "./importaciones-adjuntos-correo";
+import { embarquesDelBl, mismoBl } from "../../domain/importaciones/bl";
 
 /**
  * Asociación de un documento de correo a un embarque usando el BL que propuso la IA.
@@ -38,8 +39,6 @@ export type ResultadoAsociacion =
   | { estado: "sin_embarque"; bl: string }
   | { estado: "ambiguo"; bl: string }
   | { estado: "contradice"; bl: string };
-
-const normalizarBl = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 type ConstanciaIa = {
   estado?: unknown;
@@ -123,7 +122,7 @@ export async function asociarDocumentoAlEmbarque(
     (x): x is string => typeof x === "string" && x.trim() !== "",
   );
   const bloqueaPorReglas =
-    (blReglas !== undefined && normalizarBl(blReglas) !== normalizarBl(blIa)) ||
+    (blReglas !== undefined && !mismoBl(blReglas, blIa)) ||
     (ia.discrepancias ?? []).some((d) => d.campo === "bl");
   if (bloqueaPorReglas) return { estado: "contradice", bl: blIa };
 
@@ -131,7 +130,7 @@ export async function asociarDocumentoAlEmbarque(
     where: { tenantId, ordenCompraId: ordenId },
     select: { id: true, blAwb: true },
   });
-  const coinciden = lotes.filter((l) => normalizarBl(l.blAwb) === normalizarBl(blIa));
+  const coinciden = embarquesDelBl(lotes, blIa);
   if (coinciden.length === 0) return { estado: "sin_embarque", bl: blIa };
   if (coinciden.length > 1) return { estado: "ambiguo", bl: blIa };
   const lote = coinciden[0];

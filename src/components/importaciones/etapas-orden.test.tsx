@@ -115,7 +115,7 @@ describe("alineación del indicador", () => {
     // Título centrado verticalmente con el círculo; etiqueta de error debajo.
     expect(html).toContain('<span class="flex items-center gap-2">');
     expect(html).toContain("flex-col");
-    expect(html).toContain("pl-8 text-[10px]");
+    expect(html).toContain("pl-8 text-xs");
     expect(html.match(/<li class="flex"/g)).toHaveLength(4);
     expect(html.match(/h-full w-full/g)).toHaveLength(4);
     expect(html.match(/border-b-2/g)).toHaveLength(4);

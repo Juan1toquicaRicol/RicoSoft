@@ -70,6 +70,7 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { money, PeriodicidadServicio, type ServicioSuscripcion } from "@/lib/data";
 import { PLAZO_CREDITO_DIAS_DEFECTO } from "@/lib/constantes-negocio";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/servicios/")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.SERVICIOS_VER),
@@ -347,7 +348,7 @@ function ServiciosPage() {
       {/* KPI Resumen */}
       <div className="grid gap-4 sm:grid-cols-3 mb-6">
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Servicios Activos
           </p>
           <p className="text-2xl font-bold mt-1 text-blue-900">
@@ -356,21 +357,21 @@ function ServiciosPage() {
           </p>
         </div>
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Costo Mensual Recurrente Estimado
           </p>
           <p className="num text-2xl font-bold mt-1 text-slate-900">{money(costoMensualTotal)}</p>
         </div>
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Próximos a Vencer
           </p>
           <p
-            className={`text-2xl font-bold mt-1 ${proximosAVencer > 0 ? "text-amber-600" : "text-slate-900"}`}
+            className={`text-2xl font-bold mt-1 ${proximosAVencer > 0 ? "text-estado-warning-fg" : "text-slate-900"}`}
           >
             {proximosAVencer}
           </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">En los próximos 30 días</p>
+          <p className="text-xs text-slate-500 mt-0.5">En los próximos 30 días</p>
         </div>
       </div>
 
@@ -399,28 +400,28 @@ function ServiciosPage() {
           <Table>
             <TableHeader className="bg-slate-100/80">
               <TableRow className="hover:bg-slate-100/80">
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   <EncabezadoOrdenable campo="servicio" orden={orden} onClick={cambiarOrden}>
                     Servicio / Licencia
                   </EncabezadoOrdenable>
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Empresa
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   <EncabezadoOrdenable campo="area" orden={orden} onClick={cambiarOrden}>
                     Departamento Categorizado
                   </EncabezadoOrdenable>
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Proveedor
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   <EncabezadoOrdenable campo="periodicidad" orden={orden} onClick={cambiarOrden}>
                     Periodicidad
                   </EncabezadoOrdenable>
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   <EncabezadoOrdenable
                     campo="costo"
                     orden={orden}
@@ -430,15 +431,15 @@ function ServiciosPage() {
                     Costo
                   </EncabezadoOrdenable>
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   <EncabezadoOrdenable campo="fechaRenovacion" orden={orden} onClick={cambiarOrden}>
                     Próxima Renovación
                   </EncabezadoOrdenable>
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Estado
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   Acción
                 </TableHead>
               </TableRow>
@@ -459,7 +460,7 @@ function ServiciosPage() {
                         >
                           {sub.nombreServicio}
                         </Link>
-                        <p className="text-[10px] text-slate-400 font-normal">
+                        <p className="text-xs text-slate-500 font-normal">
                           Resp: {sub.responsableArea}
                         </p>
                       </TableCell>
@@ -513,7 +514,7 @@ function ServiciosPage() {
                               size="xs"
                               variant="outline"
                               onClick={() => abrirEdicion(sub)}
-                              className="h-7 text-[11px] gap-1"
+                              className="h-7 text-xs gap-1"
                             >
                               <Pencil className="h-3 w-3" /> Editar
                             </Button>
@@ -536,7 +537,7 @@ function ServiciosPage() {
                                 setAlternandoEstadoId(null);
                               }
                             }}
-                            className="h-7 text-[11px] gap-1"
+                            className="h-7 text-xs gap-1"
                           >
                             <Power className="h-3 w-3" />{" "}
                             {alternandoEstadoId === sub.id
@@ -552,7 +553,7 @@ function ServiciosPage() {
                               onClick={() =>
                                 setServicioAEliminar({ id: sub.id, nombre: sub.nombreServicio })
                               }
-                              className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                              className="h-7 text-xs text-slate-500 hover:text-slate-900"
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -567,9 +568,7 @@ function ServiciosPage() {
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={9} className="p-0">
                     {loading ? (
-                      <div className="py-12 text-center text-xs text-slate-500">
-                        Cargando servicios...
-                      </div>
+                      <BloqueCargando className="py-12" etiqueta="Cargando servicios..." />
                     ) : error ? (
                       <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                     ) : (
@@ -700,7 +699,7 @@ function ServiciosPage() {
               </div>
             </div>
             {form.proveedorId === "" && proveedorOpciones.length === 0 && !buscandoProveedores && (
-              <p className="-mt-2 text-[11px] font-semibold text-slate-600">
+              <p className="-mt-2 text-xs font-semibold text-slate-600">
                 No hay proveedores registrados.{" "}
                 <Link to="/configuracion/proveedores" className="font-semibold underline">
                   Créalos en Configuración
@@ -807,7 +806,7 @@ function ServiciosPage() {
               </div>
             </div>
             {areaDepartamentoId && !cargandoUsuariosArea && usuariosArea.length === 0 && (
-              <p className="-mt-2 text-[11px] font-semibold text-slate-600">
+              <p className="-mt-2 text-xs font-semibold text-slate-600">
                 No hay usuarios asignados a "{form.area}". Asígnalos en Configuración &gt; Usuarios.
               </p>
             )}

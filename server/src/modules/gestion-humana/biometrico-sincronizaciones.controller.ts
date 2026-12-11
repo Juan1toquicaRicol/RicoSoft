@@ -11,6 +11,7 @@ import {
   FuenteBiometricaSinPropietarioError,
 } from "./biometrico-import.service";
 import { leerConfigSchedulerCrossChex } from "../../jobs/crosschex-sync.job";
+import { fechaFiltro, leerPaginacion } from "./validacion";
 
 /**
  * Historial de sincronizaciones (solo lectura) + disparo manual. El disparo
@@ -46,18 +47,6 @@ function serializarLog(log: LogConFuente) {
 
 const INCLUDE_FUENTE = { fuente: { select: { id: true, nombre: true } } };
 
-function leerPaginacion(query: AuthenticatedRequest["query"]) {
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
-  return { page, limit };
-}
-
-function parsearFecha(valor: unknown): Date | undefined {
-  if (typeof valor !== "string" || !valor) return undefined;
-  const fecha = new Date(valor);
-  return Number.isNaN(fecha.getTime()) ? undefined : fecha;
-}
-
 const ESTADOS_VALIDOS = ["EN_CURSO", "COMPLETADO", "FALLIDO"];
 
 /** Historial paginado del tenant actual. Nunca se expone tenantId
@@ -82,8 +71,8 @@ export async function listarSincronizacionesBiometricas(req: AuthenticatedReques
       where.estado = estado;
     }
 
-    const desde = parsearFecha(fechaDesde);
-    const hasta = parsearFecha(fechaHasta);
+    const desde = fechaFiltro(fechaDesde);
+    const hasta = fechaFiltro(fechaHasta);
     if (fechaDesde !== undefined && !desde) {
       return res.status(400).json({ message: "fechaDesde no es una fecha válida." });
     }

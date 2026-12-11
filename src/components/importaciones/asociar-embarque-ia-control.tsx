@@ -48,10 +48,7 @@ export function AsociarEmbarqueIa({ ordenId, documentoId, clasificacion, onAsoci
   };
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-1.5 text-[10px]"
-      data-testid="asociar-embarque-ia"
-    >
+    <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="asociar-embarque-ia">
       <span className="text-slate-500">Archivar en el embarque (por BL de la IA) como</span>
       <select
         value={tipo}

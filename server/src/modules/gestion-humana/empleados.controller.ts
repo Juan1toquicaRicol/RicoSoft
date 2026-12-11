@@ -4,6 +4,7 @@ import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { normalizarNombreCargo, validarCorreoColaborador } from "../../lib/cargos";
 import { empresaIdDelTenant } from "../../lib/dominios";
+import { fechaValida, hoyColombiaComoDia, textoObligatorio, textoOpcional } from "./validacion";
 
 export const MENSAJE_COLABORADOR_LIQUIDADO =
   "El colaborador está liquidado: se conserva su historial, pero no admite registros nuevos.";
@@ -182,6 +183,19 @@ export const crearEmpleado = async (req: AuthenticatedRequest, res: Response) =>
     if (!documento || !nombres || !apellidos || !fechaContratacion) {
       return res.status(400).json({ message: "Faltan campos obligatorios del colaborador." });
     }
+    const documentoLimpio = textoObligatorio(documento, 50);
+    const nombresLimpio = textoObligatorio(nombres, 255);
+    const apellidosLimpio = textoObligatorio(apellidos, 255);
+    if (!documentoLimpio || !nombresLimpio || !apellidosLimpio) {
+      return res.status(400).json({
+        message:
+          "Documento (máx. 50 caracteres), nombres y apellidos (máx. 255) deben ser texto válido.",
+      });
+    }
+    const fechaIngreso = fechaValida(fechaContratacion);
+    if (!fechaIngreso) {
+      return res.status(400).json({ message: "La fecha de contratación no es válida." });
+    }
 
     const empresaId = await empresaIdDelTenant(tenantId);
     if (!empresaId) {
@@ -233,15 +247,15 @@ export const crearEmpleado = async (req: AuthenticatedRequest, res: Response) =>
         data: {
           tenantId,
           empresaId,
-          documento,
-          nombres,
-          apellidos,
+          documento: documentoLimpio,
+          nombres: nombresLimpio,
+          apellidos: apellidosLimpio,
           correo: validacionCorreo.correo,
           cargo: nombreCargo,
           cargoId: cargoCatalogo?.id ?? null,
           tipoContrato: tipoContratoNombre,
           area: (cargoCatalogo?.departamento?.nombre ?? area) || "Operaciones",
-          fechaContratacion: new Date(fechaContratacion),
+          fechaContratacion: fechaIngreso,
           salarioActual: salario,
           historicoSalario: {
             create: {
@@ -258,7 +272,7 @@ export const crearEmpleado = async (req: AuthenticatedRequest, res: Response) =>
           tenantId,
           usuarioId: req.user!.id,
           accion: "EMPLEADO_CREADO",
-          detalle: `${req.user!.nombre} registró al colaborador "${nombres} ${apellidos}"`,
+          detalle: `${req.user!.nombre} registró al colaborador "${nombresLimpio} ${apellidosLimpio}"`,
         },
       });
       return creado;
@@ -394,34 +408,56 @@ export const actualizarSalario = async (req: AuthenticatedRequest, res: Response
     const empleado = await prisma.empleado.findFirst({ where: { id, tenantId, eliminado: false } });
     if (!empleado) return res.status(404).json({ message: "Colaborador no encontrado." });
 
+    if (empleado.estado === "Liquidado") {
+      return res.status(409).json({ message: MENSAJE_COLABORADOR_LIQUIDADO });
+    }
+
     const salario = Number(nuevoSalario);
     if (!Number.isFinite(salario) || salario < 0) {
       return res.status(400).json({ message: "El salario debe ser un número no negativo." });
     }
+    const motivoLimpio = textoOpcional(motivo, 255);
+    if (motivoLimpio === undefined) {
+      return res.status(400).json({ message: "El motivo no es válido (máx. 255 caracteres)." });
+    }
 
-    const actualizado = await prisma.empleado.update({
-      where: { id },
-      data: {
-        salarioActual: salario,
-        historicoSalario: {
-          create: {
-            salarioAnterior: empleado.salarioActual,
-            nuevoSalario: salario,
-            motivo: motivo || "Ajuste salarial",
-          },
+    // Cambio + historial + auditoría atómicos. El salario anterior se toma del
+    // update condicionado: si otro ajuste se guardó entre la lectura y la
+    // escritura, no se registra un historial con un "anterior" desfasado (409).
+    const actualizado = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.empleado.updateMany({
+        where: { id, tenantId, salarioActual: empleado.salarioActual },
+        data: { salarioActual: salario },
+      });
+      if (count === 0) return null;
+      await tx.historialSalario.create({
+        data: {
+          empleadoId: id,
+          salarioAnterior: empleado.salarioActual,
+          nuevoSalario: salario,
+          motivo: motivoLimpio || "Ajuste salarial",
         },
-      },
-      include: { historicoSalario: { orderBy: { fecha: "desc" } } },
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "EMPLEADO_SALARIO_EDITADO",
+          detalle: `${req.user!.nombre} modificó el salario de "${empleado.nombres} ${empleado.apellidos}"`,
+          entidadTipo: "Empleado",
+          entidadId: id,
+        },
+      });
+      return tx.empleado.findFirstOrThrow({
+        where: { id, tenantId },
+        include: { historicoSalario: { orderBy: { fecha: "desc" } } },
+      });
     });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "EMPLEADO_SALARIO_EDITADO",
-        detalle: `${req.user!.nombre} modificó el salario de "${empleado.nombres} ${empleado.apellidos}"`,
-      },
-    });
+    if (!actualizado) {
+      return res.status(409).json({
+        message: "El salario cambió mientras lo editabas. Recarga la página e inténtalo de nuevo.",
+      });
+    }
 
     return res.json(serializarEmpleado(actualizado));
   } catch (error) {
@@ -438,16 +474,26 @@ export const liquidarEmpleado = async (req: AuthenticatedRequest, res: Response)
 
     const empleado = await prisma.empleado.findFirst({ where: { id, tenantId, eliminado: false } });
     if (!empleado) return res.status(404).json({ message: "Colaborador no encontrado." });
+    if (empleado.estado === "Liquidado") {
+      return res.status(409).json({ message: "El colaborador ya está liquidado." });
+    }
+
+    // Sin fecha: hoy en Colombia, guardado como "solo día" (medianoche UTC).
+    let fechaBaja = hoyColombiaComoDia();
+    if (fechaLiquidacion) {
+      const recibida = fechaValida(fechaLiquidacion);
+      if (!recibida) {
+        return res.status(400).json({ message: "La fecha de liquidación no es válida." });
+      }
+      fechaBaja = recibida;
+    }
 
     // Liquidación + desactivación de vínculos biométricos + auditoría, atómicas.
     // Se conservan los datos e historial del colaborador.
     const actualizado = await prisma.$transaction(async (tx) => {
       const e = await tx.empleado.update({
         where: { id },
-        data: {
-          estado: "Liquidado",
-          fechaLiquidacion: fechaLiquidacion ? new Date(fechaLiquidacion) : new Date(),
-        },
+        data: { estado: "Liquidado", fechaLiquidacion: fechaBaja },
         include: { historicoSalario: { orderBy: { fecha: "desc" } } },
       });
       const vinculos = await desactivarVinculosBiometricos(tx, tenantId, id);

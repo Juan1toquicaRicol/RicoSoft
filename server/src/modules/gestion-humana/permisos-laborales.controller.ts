@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { MENSAJE_COLABORADOR_LIQUIDADO } from "./empleados.controller";
+import { diasCalendario, fechaValida, textoObligatorio, textoOpcional } from "./validacion";
 
 const ESTADOS_VALIDOS = ["Pendiente", "Aprobado", "Rechazado"];
 
@@ -64,14 +65,24 @@ export const crearPermisoLaboral = async (req: AuthenticatedRequest, res: Respon
       return res.status(409).json({ message: MENSAJE_COLABORADOR_LIQUIDADO });
     }
 
-    const diasNum = Number(dias);
-    if (!Number.isFinite(diasNum) || diasNum <= 0) {
-      return res.status(400).json({ message: "Los días deben ser un número positivo." });
+    const tipo = textoObligatorio(tipoPermiso, 50);
+    if (!tipo) {
+      return res.status(400).json({ message: "El tipo de permiso no es válido." });
+    }
+    const notas = textoOpcional(observaciones, 4000);
+    if (notas === undefined) {
+      return res.status(400).json({ message: "Las observaciones no son válidas." });
     }
 
-    const inicioDate = new Date(fechaInicio);
-    const finDate = new Date(fechaFin);
-    if (Number.isNaN(inicioDate.getTime()) || Number.isNaN(finDate.getTime())) {
+    // `dias` es entero en la base: un decimal llegaba a Prisma y respondía 500.
+    const diasNum = Number(dias);
+    if (!Number.isInteger(diasNum) || diasNum <= 0) {
+      return res.status(400).json({ message: "Los días deben ser un número entero positivo." });
+    }
+
+    const inicioDate = fechaValida(fechaInicio);
+    const finDate = fechaValida(fechaFin);
+    if (!inicioDate || !finDate) {
       return res.status(400).json({ message: "Las fechas del permiso no son válidas." });
     }
     if (finDate < inicioDate) {
@@ -79,27 +90,38 @@ export const crearPermisoLaboral = async (req: AuthenticatedRequest, res: Respon
         .status(400)
         .json({ message: "La fecha de fin no puede ser anterior a la fecha de inicio." });
     }
+    // Pueden pedirse menos días que el rango (p. ej. solo hábiles), pero nunca más.
+    const diasRango = diasCalendario(inicioDate, finDate);
+    if (diasNum > diasRango) {
+      return res.status(400).json({
+        message: `Los días (${diasNum}) no pueden superar los del rango de fechas (${diasRango}).`,
+      });
+    }
 
-    const permiso = await prisma.permisoLaboral.create({
-      data: {
-        tenantId,
-        empresaId: empleado.empresaId,
-        empleadoId,
-        tipoPermiso,
-        fechaInicio: inicioDate,
-        fechaFin: finDate,
-        dias: diasNum,
-        observaciones: observaciones || null,
-      },
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "PERMISO_LABORAL_SOLICITADO",
-        detalle: `${req.user!.nombre} solicitó ${tipoPermiso} para "${empleado.nombres} ${empleado.apellidos}"`,
-      },
+    const permiso = await prisma.$transaction(async (tx) => {
+      const creado = await tx.permisoLaboral.create({
+        data: {
+          tenantId,
+          empresaId: empleado.empresaId,
+          empleadoId,
+          tipoPermiso: tipo,
+          fechaInicio: inicioDate,
+          fechaFin: finDate,
+          dias: diasNum,
+          observaciones: notas,
+        },
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "PERMISO_LABORAL_SOLICITADO",
+          detalle: `${req.user!.nombre} solicitó ${tipo} para "${empleado.nombres} ${empleado.apellidos}"`,
+          entidadTipo: "PermisoLaboral",
+          entidadId: creado.id,
+        },
+      });
+      return creado;
     });
 
     return res.status(201).json({
@@ -137,15 +159,19 @@ export const actualizarEstadoPermisoLaboral = async (req: AuthenticatedRequest, 
       return res.status(409).json({ message: MENSAJE_PERMISO_COLABORADOR_NO_VIGENTE });
     }
 
-    const actualizado = await prisma.permisoLaboral.update({ where: { id }, data: { estado } });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "PERMISO_LABORAL_ACTUALIZADO",
-        detalle: `${req.user!.nombre} marcó el permiso de "${permiso.empleado.nombres} ${permiso.empleado.apellidos}" como "${estado}"`,
-      },
+    const actualizado = await prisma.$transaction(async (tx) => {
+      const p = await tx.permisoLaboral.update({ where: { id }, data: { estado } });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "PERMISO_LABORAL_ACTUALIZADO",
+          detalle: `${req.user!.nombre} marcó el permiso de "${permiso.empleado.nombres} ${permiso.empleado.apellidos}" como "${estado}"`,
+          entidadTipo: "PermisoLaboral",
+          entidadId: id,
+        },
+      });
+      return p;
     });
 
     return res.json({

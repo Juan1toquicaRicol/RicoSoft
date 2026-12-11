@@ -16,6 +16,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { PanelCobranza } from "@/components/creditos/panel-cobranza";
+import { PanelChequesPosfechados } from "@/components/creditos/panel-cheques-posfechados";
 import { PanelConciliacion } from "@/components/creditos/conciliacion/panel-conciliacion";
 import { DetalleFacturaDialog } from "@/components/creditos/detalle-factura-dialog";
 import { TablaDocumentosCartera } from "@/components/creditos/tabla-documentos-cartera";
@@ -42,6 +43,8 @@ import {
 import { useCarteraSiesa, useCupoCliente, type DocumentoCarteraSiesa } from "@/hooks/use-creditos";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { hasPermission } from "@/lib/session";
+import { useSession } from "@/lib/session-context";
 import { money } from "@/lib/data";
 import {
   PARAMETROS_ESTADO_CUENTA,
@@ -86,6 +89,8 @@ export const Route = createFileRoute("/creditos")({
 function Creditos() {
   const [pestana, setPestana] = useState("cartera");
   const { buscar, cliente } = Route.useSearch();
+  const { user } = useSession();
+  const puedeGenerarPlanos = hasPermission(user, PERMISOS_SISTEMA.CREDITOS_CONCILIAR);
 
   // Llegando desde el icono de retención de un pedido: SOLO el informe de ese cliente.
   if (cliente != null) {
@@ -109,6 +114,11 @@ function Creditos() {
           <TabsTrigger value="conciliacion" className="text-xs">
             Conciliación bancaria
           </TabsTrigger>
+          {puedeGenerarPlanos && (
+            <TabsTrigger value="cheques" className="text-xs">
+              Cheques posfechados
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="cartera" className="mt-4">
@@ -123,6 +133,12 @@ function Creditos() {
         <TabsContent value="conciliacion" className="mt-4">
           <PanelConciliacion />
         </TabsContent>
+
+        {puedeGenerarPlanos && (
+          <TabsContent value="cheques" className="mt-4">
+            <PanelChequesPosfechados />
+          </TabsContent>
+        )}
       </Tabs>
     </AppShell>
   );
@@ -235,14 +251,14 @@ function InformeClienteCartera({ clienteRowId }: { clienteRowId: number }) {
       <div className="panel overflow-hidden rounded-lg border-slate-200 bg-white shadow-sm">
         <div className="px-4 py-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Estado de crédito de {cupo.nombre ?? "el cliente"} (Siesa)
             </p>
             <div className="flex items-center gap-2">
-              {errorPdf && <span className="text-[11px] text-red-600">{errorPdf}</span>}
+              {errorPdf && <span className="text-xs text-estado-danger-fg">{errorPdf}</span>}
               <Popover open={abierto} onOpenChange={setAbierto}>
                 <PopoverTrigger asChild>
-                  <Button size="xs" variant="outline" className="h-7 gap-1 text-[11px] font-bold">
+                  <Button size="xs" variant="outline" className="h-7 gap-1 text-xs font-bold">
                     <Download className="h-3 w-3" /> Descargar estado de cartera
                   </Button>
                 </PopoverTrigger>
@@ -280,23 +296,23 @@ function InformeClienteCartera({ clienteRowId }: { clienteRowId: number }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
             {tarjetas.map((k) => (
               <div key={k.label} className="rounded-lg border border-slate-200 bg-white p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {k.label}
                 </p>
                 <p
                   className={cn(
                     "num mt-1 text-sm font-bold",
-                    k.alerta ? "text-red-600" : "text-slate-900",
+                    k.alerta ? "text-estado-danger-fg" : "text-slate-900",
                   )}
                 >
                   {k.value}
                 </p>
-                {k.detalle && <p className="text-[10px] text-slate-400"># {k.detalle}</p>}
+                {k.detalle && <p className="text-xs text-slate-500"># {k.detalle}</p>}
               </div>
             ))}
           </div>
 
-          <p className="mb-2 mt-5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <p className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Documentos abiertos ({cupo.documentos?.length ?? 0})
           </p>
           {(cupo.documentos?.length ?? 0) === 0 ? (
@@ -375,7 +391,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
         <Cloud className="h-4 w-4 text-blue-600" />
         <div>
           <h2 className="text-sm font-bold text-slate-900">Cartera Siesa — tiempo real</h2>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Cifras reales leídas directamente de Siesa. Solo lectura.
           </p>
         </div>
@@ -412,7 +428,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
             />
             <div className="h-full bg-slate-200" style={{ width: `${pctAlDia}%` }} title="Al día" />
           </div>
-          <p className="mt-1.5 text-[10px] text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-500">
             Vencido {Math.round(pctVencido)}% · Por vencer {Math.round(pctPorVencer)}% · Al día{" "}
             {Math.round(pctAlDia)}% del total por recaudar
           </p>
@@ -440,7 +456,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
             className="h-8 w-full max-w-xs bg-white text-xs border-slate-300 shadow-2xs"
           />
         </div>
-        <p className="text-[10px] text-slate-400">
+        <p className="text-xs text-slate-500">
           El filtro y la búsqueda afectan solo la tabla, no los KPIs de arriba.
         </p>
       </div>
@@ -449,25 +465,25 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
         <TableHeader className="bg-slate-100/80">
           <TableRow className="hover:bg-slate-100/80">
             <TableHead className="w-8 px-2 py-3.5" />
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
               Cliente
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
               Saldo por recaudar
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
               Saldo vencido
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
               Próximo vencimiento
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
               Días de mora
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
               Estado
             </TableHead>
-            <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+            <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
               Acción
             </TableHead>
           </TableRow>
@@ -498,7 +514,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                     )}
                     onClick={() => setClienteExpandido(expandido ? null : clave)}
                   >
-                    <TableCell className="px-2 py-3 text-slate-400">
+                    <TableCell className="px-2 py-3 text-slate-500">
                       {expandido ? (
                         <ChevronUp className="h-3.5 w-3.5" />
                       ) : (
@@ -508,11 +524,11 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                     <TableCell className="px-4 py-3">
                       <p className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
                         {c.diasMora > 0 && (
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-estado-danger-fg" />
                         )}
                         {c.cliente}
                       </p>
-                      {c.nit && <p className="text-[11px] font-mono text-slate-500">NIT {c.nit}</p>}
+                      {c.nit && <p className="text-xs font-mono text-slate-500">NIT {c.nit}</p>}
                     </TableCell>
                     <TableCell className="num px-4 py-3 text-right font-bold text-slate-900 text-xs">
                       {money(c.saldo)}
@@ -520,7 +536,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                     <TableCell
                       className={cn(
                         "num px-4 py-3 text-right text-xs",
-                        c.vencido > 0 ? "font-bold text-red-600" : "text-slate-400",
+                        c.vencido > 0 ? "font-bold text-estado-danger-fg" : "text-slate-500",
                       )}
                     >
                       {c.vencido > 0 ? money(c.vencido) : "—"}
@@ -529,12 +545,12 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                       <p className="font-mono text-xs text-slate-500">
                         {new Date(c.vence).toLocaleDateString("es-CO")}
                       </p>
-                      <p className="text-[10px] text-slate-400">{c.estado}</p>
+                      <p className="text-xs text-slate-500">{c.estado}</p>
                     </TableCell>
                     <TableCell
                       className={cn(
                         "num px-4 py-3 text-right text-xs",
-                        c.diasMora > 0 ? "font-bold text-red-600" : "text-slate-600",
+                        c.diasMora > 0 ? "font-bold text-estado-danger-fg" : "text-slate-600",
                       )}
                     >
                       {c.diasMora > 0 ? `${c.diasMora} días` : "—"}
@@ -553,25 +569,25 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                           <Button
                             size="xs"
                             variant="outline"
-                            className="h-7 gap-1 text-[11px] font-bold"
+                            className="h-7 gap-1 text-xs font-bold"
                           >
                             <Eye className="h-3 w-3" /> Ver detalle
                           </Button>
                         </Link>
                       ) : (
-                        <span className="text-[11px] text-slate-400">—</span>
+                        <span className="text-xs text-slate-500">—</span>
                       )}
                     </TableCell>
                   </TableRow>
                   {expandido && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={8} className="bg-slate-50/80 px-4 py-4">
-                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                           Desglose de cartera
                         </p>
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                           <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                               Total por recaudar
                             </p>
                             <p className="num mt-0.5 text-sm font-bold text-slate-900">
@@ -579,7 +595,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                               Vencido
                             </p>
                             <p className="num mt-0.5 text-sm font-bold text-slate-900">
@@ -587,7 +603,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                               Por vencer
                             </p>
                             <p className="num mt-0.5 text-sm font-bold text-slate-900">
@@ -595,7 +611,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                               Al día
                             </p>
                             <p className="num mt-0.5 text-sm font-bold text-slate-900">
@@ -603,7 +619,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
                             </p>
                           </div>
                         </div>
-                        <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <p className="mb-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">
                           Documentos abiertos ({c.documentos?.length ?? 0})
                         </p>
                         <TablaDocumentosCartera
@@ -622,7 +638,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
 
       {total > 0 && (
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-          <p className="text-[11px] font-semibold text-slate-500">
+          <p className="text-xs font-semibold text-slate-500">
             {items.length} de {total} clientes con cartera pendiente — página {page} de {totalPages}
           </p>
           <div className="flex items-center gap-2">
@@ -631,7 +647,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
               variant="outline"
               disabled={page <= 1 || loading}
               onClick={() => refresh({ search, estado: estadoFiltro, page: page - 1 })}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               <ChevronLeft className="h-3 w-3" /> Anterior
             </Button>
@@ -640,7 +656,7 @@ function PanelCarteraSiesa({ busquedaInicial }: { busquedaInicial?: string }) {
               variant="outline"
               disabled={page >= totalPages || loading}
               onClick={() => refresh({ search, estado: estadoFiltro, page: page + 1 })}
-              className="h-7 gap-1 text-[11px] font-bold"
+              className="h-7 gap-1 text-xs font-bold"
             >
               Siguiente <ChevronRight className="h-3 w-3" />
             </Button>

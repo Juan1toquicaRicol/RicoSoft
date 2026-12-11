@@ -4,8 +4,66 @@ import {
   agruparPendientesPorCliente,
   claveAgrupacionPendiente,
   filtrarPedidosPendientes,
+  filtrarPorAntiguedad,
   ordenarPendientes,
+  resumenAntiguedad,
+  totalesPendientes,
+  tramoAntiguedad,
 } from "./pedidos-pendientes";
+
+describe("antigüedad de pendientes", () => {
+  const base = (dias: number, pendiente: number, id: number) =>
+    ({
+      pedidoRowId: id,
+      consecutivo: id,
+      fecha: "2026-12-01T00:00:00.000Z",
+      clienteRowId: 1,
+      clienteNombre: "A",
+      clienteNit: null,
+      vendedorNombre: null,
+      valorPedido: pendiente,
+      valorFacturado: 0,
+      valorPendiente: pendiente,
+      porcentajeFacturado: 0,
+      diasAbierto: dias,
+    }) satisfies PedidoPendienteFacturar;
+
+  it("ubica los límites en el tramo correcto", () => {
+    expect(tramoAntiguedad(0)).toBe("0-30");
+    expect(tramoAntiguedad(30)).toBe("0-30");
+    expect(tramoAntiguedad(31)).toBe("31-60");
+    expect(tramoAntiguedad(60)).toBe("31-60");
+    expect(tramoAntiguedad(61)).toBe("61-90");
+    expect(tramoAntiguedad(90)).toBe("61-90");
+    expect(tramoAntiguedad(91)).toBe("90+");
+  });
+
+  it("resume siempre los 4 tramos, aunque estén vacíos", () => {
+    const r = resumenAntiguedad([base(5, 100, 1), base(10, 50, 2), base(120, 900, 3)]);
+    expect(r.map((t) => [t.clave, t.pedidos, t.valorPendiente])).toEqual([
+      ["0-30", 2, 150],
+      ["31-60", 0, 0],
+      ["61-90", 0, 0],
+      ["90+", 1, 900],
+    ]);
+  });
+
+  it("filtra por tramo y null devuelve todo", () => {
+    const lista = [base(5, 100, 1), base(95, 900, 2)];
+    expect(filtrarPorAntiguedad(lista, "90+").map((p) => p.pedidoRowId)).toEqual([2]);
+    expect(filtrarPorAntiguedad(lista, null)).toHaveLength(2);
+  });
+
+  it("suma los totales de lo visible", () => {
+    expect(totalesPendientes([base(5, 100, 1), base(95, 900, 2)])).toEqual({
+      pedidos: 2,
+      valorPedido: 1000,
+      valorFacturado: 0,
+      valorPendiente: 1000,
+    });
+    expect(totalesPendientes([]).pedidos).toBe(0);
+  });
+});
 
 const pedido = (over: Partial<PedidoPendienteFacturar>): PedidoPendienteFacturar => ({
   pedidoRowId: 1,

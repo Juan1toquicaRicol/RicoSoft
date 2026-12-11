@@ -21,7 +21,7 @@ export function EstadoVacioIndicador({
     return (
       <div>
         <span className="text-xl font-semibold text-slate-900">Sin operaciones</span>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           No se encontraron órdenes{estados} en el periodo y filtros seleccionados. Ajusta las
           fechas o los filtros para ver otros resultados.
         </p>
@@ -31,12 +31,12 @@ export function EstadoVacioIndicador({
   return (
     <div>
       <span className="text-xl font-semibold text-slate-900">Datos insuficientes</span>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-xs text-slate-500">
         Hay operaciones en el periodo, pero ninguna tiene los datos necesarios para calcular este
         indicador.
         {detalleExclusiones ? ` Motivos: ${detalleExclusiones}.` : ""}
       </p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] font-medium">
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs font-medium">
         <Link to="/importaciones" className="text-blue-700 hover:underline">
           Ver órdenes
         </Link>

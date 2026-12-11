@@ -42,6 +42,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 import { TenantProvider } from "../lib/tenant-context";
 import { SessionProvider } from "../lib/session-context";
 import { Toaster } from "@/components/ui/sonner";
+import { DialogoConfirmacion } from "@/components/ui/confirmar";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -122,6 +123,7 @@ function RootComponent() {
             <Outlet />
           </ErrorBoundary>
           <Toaster position="top-right" richColors closeButton />
+          <DialogoConfirmacion />
           {/* Aviso NO bloqueante de sin-conexión: navigator.onLine puede dar
               falso positivo en red local (ver use-online-status.ts), así que
               esto nunca debe tapar la pantalla ni impedir usar RicoSoft —

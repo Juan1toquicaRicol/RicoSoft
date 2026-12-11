@@ -32,6 +32,7 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { compact, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/toma-fisica/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.TOMA_FISICA_VER),
@@ -112,12 +113,14 @@ function FilaConteo({
       </TableCell>
       <TableCell className="text-right text-xs">
         {linea.diferenciaPct === null ? (
-          <span className="text-slate-400">—</span>
+          <span className="text-slate-500">—</span>
         ) : (
           <span
             className={cn(
               "num font-semibold",
-              linea.diferencia && linea.diferencia < 0 ? "text-red-600" : "text-emerald-600",
+              linea.diferencia && linea.diferencia < 0
+                ? "text-estado-danger-fg"
+                : "text-estado-success-fg",
             )}
           >
             {linea.diferencia! >= 0 ? "+" : ""}
@@ -166,7 +169,7 @@ function DetalleTomaFisica() {
         <ArrowLeft className="h-3.5 w-3.5" /> Volver a Toma Física
       </Link>
 
-      {loading && <p className="text-xs text-slate-500">Cargando...</p>}
+      {loading && <BloqueCargando etiqueta="Cargando..." />}
 
       {!loading && !detalle && (
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -202,23 +205,25 @@ function DetalleTomaFisica() {
 
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
-                <p className="text-[11px] font-semibold text-slate-500">Líneas contadas</p>
+                <p className="text-xs font-semibold text-slate-500">Líneas contadas</p>
                 <p className="num text-lg font-bold text-slate-900">
                   {detalle.resumen.lineasContadas} / {detalle.resumen.totalLineas}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-500">Pendientes</p>
-                <p className="num text-lg font-bold text-amber-600">
+                <p className="text-xs font-semibold text-slate-500">Pendientes</p>
+                <p className="num text-lg font-bold text-estado-warning-fg">
                   {detalle.resumen.lineasPendientes}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-500">Valor de diferencia</p>
+                <p className="text-xs font-semibold text-slate-500">Valor de diferencia</p>
                 <p
                   className={cn(
                     "num text-lg font-bold",
-                    detalle.resumen.valorDiferenciaTotal < 0 ? "text-red-600" : "text-emerald-600",
+                    detalle.resumen.valorDiferenciaTotal < 0
+                      ? "text-estado-danger-fg"
+                      : "text-estado-success-fg",
                   )}
                 >
                   {money(detalle.resumen.valorDiferenciaTotal)}
@@ -232,22 +237,22 @@ function DetalleTomaFisica() {
               <Table>
                 <TableHeader className="bg-slate-100/80">
                   <TableRow className="hover:bg-slate-100/80">
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Referencia
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Ítem
                     </TableHead>
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Stock sistema
                     </TableHead>
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Conteo físico
                     </TableHead>
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Diferencia
                     </TableHead>
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Valor
                     </TableHead>
                   </TableRow>

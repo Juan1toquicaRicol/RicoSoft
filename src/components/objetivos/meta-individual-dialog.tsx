@@ -138,7 +138,7 @@ export function MetaIndividualDialog({
               </select>
             </div>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Incluye al menos uno de los dos: valor y/o volumen.
           </p>
           <DialogFooter>

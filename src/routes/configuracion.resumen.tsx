@@ -11,6 +11,7 @@ import {
   alertasUsuarios,
   type AlertaConfiguracion,
 } from "@/lib/configuracion-resumen";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/configuracion/resumen")({
   component: ResumenConfiguracion,
@@ -60,13 +61,13 @@ function ResumenConfiguracion() {
     };
   }, [verRoles, verDeps, verUsuarios, user?.tenantId]);
 
-  if (cargando) return <p className="text-sm text-slate-500">Cargando resumen…</p>;
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
+  if (cargando) return <BloqueCargando etiqueta="Cargando resumen…" />;
+  if (error) return <p className="text-sm text-estado-danger-fg">{error}</p>;
   if (alertas.length === 0) {
     return (
       <div className="flex items-center gap-2 text-sm text-slate-700">
-        <CheckCircle2 className="h-4 w-4 text-green-600" /> La configuración de acceso no tiene
-        alertas.
+        <CheckCircle2 className="h-4 w-4 text-estado-success-fg" /> La configuración de acceso no
+        tiene alertas.
       </div>
     );
   }
@@ -76,10 +77,10 @@ function ResumenConfiguracion() {
         <Link
           key={a.clave}
           to={a.to}
-          className="block rounded-md border border-amber-300 bg-amber-50 p-3 hover:bg-amber-100"
+          className="block rounded-md border border-estado-warning-border bg-estado-warning-bg p-3 hover:bg-amber-100"
         >
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <AlertTriangle className="h-4 w-4 text-amber-600" /> {a.mensaje}
+            <AlertTriangle className="h-4 w-4 text-estado-warning-fg" /> {a.mensaje}
           </p>
           <p className="mt-1 text-xs text-slate-600">{a.detalle.join(", ")}</p>
         </Link>

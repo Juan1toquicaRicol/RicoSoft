@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 
 /**
@@ -21,8 +22,12 @@ import { prisma } from "../config/prisma";
  * tenant sin configuración nunca "cae" a una compañía por defecto ni a un
  * query global sin filtrar: siempre null, nunca un `1` adivinado.
  */
-export async function resolverCiaSiesa(tenantId: string): Promise<number | null> {
-  const tenant = await prisma.tenant.findUnique({
+export async function resolverCiaSiesa(
+  tenantId: string,
+  /** Pasar la transacción en curso cuando la lectura debe ocurrir dentro de ella. */
+  db: Pick<Prisma.TransactionClient, "tenant"> = prisma,
+): Promise<number | null> {
+  const tenant = await db.tenant.findUnique({
     where: { id: tenantId },
     select: { siesaCiaId: true },
   });

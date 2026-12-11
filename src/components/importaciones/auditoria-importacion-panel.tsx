@@ -38,9 +38,21 @@ const ICONO_CATEGORIA: Record<CategoriaAuditoria, typeof Circle> = {
 
 const ESTILO_TONO: Record<TonoAuditoria, { anillo: string; icono: string; borde: string }> = {
   normal: { anillo: "bg-slate-100", icono: "text-slate-600", borde: "border-slate-200" },
-  ok: { anillo: "bg-emerald-100", icono: "text-emerald-700", borde: "border-emerald-200" },
-  alerta: { anillo: "bg-amber-100", icono: "text-amber-700", borde: "border-amber-200" },
-  problema: { anillo: "bg-red-100", icono: "text-red-700", borde: "border-red-200" },
+  ok: {
+    anillo: "bg-estado-success-bg",
+    icono: "text-estado-success-fg",
+    borde: "border-estado-success-border",
+  },
+  alerta: {
+    anillo: "bg-estado-warning-bg",
+    icono: "text-estado-warning-fg",
+    borde: "border-estado-warning-border",
+  },
+  problema: {
+    anillo: "bg-estado-danger-bg",
+    icono: "text-estado-danger-fg",
+    borde: "border-estado-danger-border",
+  },
 };
 
 const ICONO_TONO: Partial<Record<TonoAuditoria, typeof Circle>> = {
@@ -111,7 +123,7 @@ function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
       <div className={cn("min-w-0 flex-1 rounded-lg border bg-white p-3 shadow-2xs", estilo.borde)}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="text-sm font-bold text-slate-900">{h.accion}</p>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
             {e.categoria}
           </span>
           <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">
@@ -127,14 +139,14 @@ function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-[9px] font-bold text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
               {iniciales(quien)}
             </span>
             {quien}
           </span>
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold",
               automatico ? "bg-violet-100 text-violet-800" : "bg-blue-100 text-blue-800",
             )}
           >
@@ -232,7 +244,7 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
             />
             Mostrar descargas de documentos
             {!mostrarDescargas && vista.descargasOcultas > 0 && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
                 {vista.descargasOcultas} ocultas
               </span>
             )}
@@ -252,7 +264,7 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
             <section key={g.dia} aria-label={diaLegible(g.dia)}>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 first-letter:uppercase">
                 {diaLegible(g.dia)}
-                <span className="ml-2 font-medium normal-case text-slate-400">
+                <span className="ml-2 font-medium normal-case text-slate-500">
                   {g.eventos.length} evento{g.eventos.length === 1 ? "" : "s"}
                 </span>
               </h3>

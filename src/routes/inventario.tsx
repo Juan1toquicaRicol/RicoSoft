@@ -37,6 +37,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requireAnyPermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/inventario")({
   beforeLoad: requireAnyPermisoGuard([
@@ -137,7 +138,7 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
           <TableCell className="w-8">
             <ChevronDown
               className={cn(
-                "h-3.5 w-3.5 text-slate-400 transition-transform",
+                "h-3.5 w-3.5 text-slate-500 transition-transform",
                 abierto && "rotate-180",
               )}
             />
@@ -154,12 +155,12 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
         </TableCell>
         <TableCell className="text-right text-xs">
           {p.tendenciaPct === null ? (
-            <span className="text-slate-400">—</span>
+            <span className="text-slate-500">—</span>
           ) : (
             <span
               className={cn(
                 "num font-semibold",
-                p.tendenciaPct >= 0 ? "text-emerald-600" : "text-red-600",
+                p.tendenciaPct >= 0 ? "text-estado-success-fg" : "text-estado-danger-fg",
               )}
             >
               {p.tendenciaPct >= 0 ? "+" : ""}
@@ -169,7 +170,7 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
         </TableCell>
         <TableCell className="text-right text-xs">
           {p.demandaIrregular && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+            <span className="rounded-full bg-estado-warning-bg px-2 py-0.5 text-xs font-semibold text-estado-warning-fg">
               Irregular
             </span>
           )}
@@ -178,7 +179,7 @@ function FilaProducto({ p, expandible = false }: { p: PronosticoProducto; expand
       {expandible && abierto && (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={8} className="bg-slate-50/60 px-6 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Registro histórico de ventas
             </p>
             {loading && !contexto && (
@@ -252,25 +253,25 @@ function TablaProductos({
       <TableHeader className="bg-slate-100/80">
         <TableRow className="hover:bg-slate-100/80">
           {expandible && <TableHead className="w-8" />}
-          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
             Sublínea
           </TableHead>
-          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
             Producto
           </TableHead>
-          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
             Línea
           </TableHead>
-          <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
             Referencia
           </TableHead>
-          <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
             Venta promedio
           </TableHead>
-          <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
             Tendencia
           </TableHead>
-          <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
             Demanda
           </TableHead>
         </TableRow>
@@ -292,8 +293,8 @@ function TablaProductos({
 }
 
 const CONFIANZA_BADGE: Record<RecomendacionProduccion["confianza"], string> = {
-  alta: "bg-emerald-100 text-emerald-700",
-  media: "bg-amber-100 text-amber-700",
+  alta: "bg-estado-success-bg text-estado-success-fg",
+  media: "bg-estado-warning-bg text-estado-warning-fg",
   baja: "bg-slate-200 text-slate-600",
 };
 
@@ -317,7 +318,7 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
         <TableCell className="w-8">
           <ChevronDown
             className={cn(
-              "h-3.5 w-3.5 text-slate-400 transition-transform",
+              "h-3.5 w-3.5 text-slate-500 transition-transform",
               abierto && "rotate-180",
             )}
           />
@@ -346,7 +347,7 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
         <TableCell className="text-right text-xs">
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              "rounded-full px-2 py-0.5 text-xs font-semibold",
               CONFIANZA_BADGE[r.confianza],
             )}
           >
@@ -357,7 +358,7 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
       {abierto && (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={11} className="bg-slate-50/60 px-6 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Por qué se recomienda producir esto
             </p>
             <div className="mt-2 space-y-1.5 text-xs text-slate-700">
@@ -373,7 +374,7 @@ function FilaProduccionRecomendada({ r }: { r: RecomendacionProduccion }) {
                     <span
                       className={cn(
                         "num font-semibold",
-                        r.tendenciaPct >= 0 ? "text-emerald-600" : "text-red-600",
+                        r.tendenciaPct >= 0 ? "text-estado-success-fg" : "text-estado-danger-fg",
                       )}
                     >
                       {r.tendenciaPct >= 0 ? "+" : ""}
@@ -429,7 +430,7 @@ function PanelConfiguracion() {
     opciones: { min: number; max: number; step?: number } = { min: 1, max: 3650 },
   ) => (
     <div className="space-y-1">
-      <Label className="text-[11px] font-semibold text-slate-500 uppercase">{label}</Label>
+      <Label className="text-xs font-semibold text-slate-500 uppercase">{label}</Label>
       <Input
         type="number"
         min={opciones.min}
@@ -439,7 +440,7 @@ function PanelConfiguracion() {
         onChange={(e) => setValores((v) => (v ? { ...v, [clave]: Number(e.target.value) } : v))}
         className="h-9 text-xs border-slate-300 bg-white"
       />
-      <p className="text-[10px] text-slate-400">{descripcion}</p>
+      <p className="text-xs text-slate-500">{descripcion}</p>
     </div>
   );
 
@@ -474,7 +475,7 @@ function PanelConfiguracion() {
       {abierto && (
         <div className="mt-4">
           {loading || !valores ? (
-            <p className="text-xs text-slate-500">Cargando...</p>
+            <BloqueCargando etiqueta="Cargando..." />
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -516,7 +517,7 @@ function TarjetaComprometidoSiesa({ valor, conEnlace }: { valor: number; conEnla
     <>
       <p className="text-xs font-semibold text-slate-500">Comprometido en Siesa</p>
       <p className="num mt-2 text-xl font-bold text-slate-900">{money(valor)}</p>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <p className="mt-1 text-xs text-slate-500">
         {conEnlace
           ? "Ya destinado a pedidos — clic para ver el estado de cada pedido en Gestión Comercial → Pedidos"
           : "Ya destinado a pedidos en Siesa"}
@@ -572,7 +573,7 @@ function Inventario() {
     >
       {puedeConfigurar && <PanelConfiguracion />}
 
-      {loading && <p className="text-xs text-slate-500">Cargando...</p>}
+      {loading && <BloqueCargando etiqueta="Cargando..." />}
 
       {!loading && !inventario.disponible && (
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -588,7 +589,7 @@ function Inventario() {
               <p className="num mt-2 text-xl font-bold text-slate-900">
                 {money(inventario.totalValor ?? 0)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-xs text-slate-500">
                 {money(inventario.totalValorVendible ?? 0)} es mercancía vendible
               </p>
             </div>
@@ -610,22 +611,22 @@ function Inventario() {
             )}
             <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
               <p className="text-xs font-semibold text-slate-500">Vendible</p>
-              <p className="num mt-2 text-xl font-bold text-emerald-600">
+              <p className="num mt-2 text-xl font-bold text-estado-success-fg">
                 {money(inventario.buckets?.vendible.valor ?? 0)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-xs text-slate-500">
                 {inventario.buckets?.vendible.items ?? 0} ítems
               </p>
             </div>
             <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
               <p className="text-xs font-semibold text-slate-500">En riesgo</p>
-              <p className="num mt-2 text-xl font-bold text-red-600">
+              <p className="num mt-2 text-xl font-bold text-estado-danger-fg">
                 {money(
                   (inventario.buckets?.exceso.valor ?? 0) +
                     (inventario.buckets?.obsolescencia.valor ?? 0),
                 )}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">Exceso + riesgo de obsolescencia</p>
+              <p className="mt-1 text-xs text-slate-500">Exceso + riesgo de obsolescencia</p>
             </div>
           </div>
 
@@ -638,7 +639,7 @@ function Inventario() {
                 placeholder="Buscar por sublínea, producto, línea o referencia"
                 aria-label="Buscar productos"
               />
-              <span className="text-[11px] text-slate-500">
+              <span className="text-xs text-slate-500">
                 Ordenado alfabéticamente por sublínea. Aplica a todas las tablas de productos.
               </span>
             </div>
@@ -679,7 +680,7 @@ function Inventario() {
                         {money(bucket.valor)} · {bucket.items} ítems
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400">{descripcion}</p>
+                    <p className="text-xs text-slate-500">{descripcion}</p>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                       <div
                         className={cn("h-full rounded-full", color)}
@@ -692,11 +693,11 @@ function Inventario() {
             </div>
           </div>
 
-          <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <Info className="h-3.5 w-3.5" /> Pronóstico de demanda (últimos 12 meses completos)
           </div>
 
-          {cargandoPronostico && <p className="text-xs text-slate-500">Cargando...</p>}
+          {cargandoPronostico && <BloqueCargando etiqueta="Cargando..." />}
 
           {!cargandoPronostico && !pronostico.disponible && (
             <div className="panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -734,11 +735,11 @@ function Inventario() {
             </>
           )}
 
-          <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <Info className="h-3.5 w-3.5" /> Producción recomendada
           </div>
 
-          {cargandoProduccion && <p className="text-xs text-slate-500">Cargando...</p>}
+          {cargandoProduccion && <BloqueCargando etiqueta="Cargando..." />}
 
           {!cargandoProduccion && !produccion.disponible && (
             <div className="panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -772,34 +773,34 @@ function Inventario() {
                     <TableHeader className="bg-slate-100/80">
                       <TableRow className="hover:bg-slate-100/80">
                         <TableHead className="w-8" />
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Sublínea
                         </TableHead>
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Producto
                         </TableHead>
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Línea
                         </TableHead>
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Referencia
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Demanda proy.
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Comprometido
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Disponible
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           En camino
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Producir
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Confianza
                         </TableHead>
                       </TableRow>
@@ -825,7 +826,7 @@ function Inventario() {
             </div>
           )}
 
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               Producción &amp; Planeación (motor determinístico, sin IA todavía): inventario, Centro

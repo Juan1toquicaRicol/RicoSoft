@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { HitoLote, LoteImportacion, TipoHitoLoteManual } from "@/hooks/use-importaciones";
+import { confirmar } from "@/components/ui/confirmar";
 
 function formatoFechaUtc(valor: string | null): string {
   if (!valor) return "—";
@@ -66,7 +67,14 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
   };
 
   const eliminar = async (tipo: TipoHitoLoteManual, etiqueta: string) => {
-    if (!confirm(`¿Retirar el hito "${etiqueta}"? Quedará constancia en el historial.`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Retirar el hito "${etiqueta}"?`,
+        descripcion: "Quedará constancia en el historial.",
+        accion: "Retirar hito",
+      }))
+    )
+      return;
     setGuardando(tipo);
     try {
       await onEliminar(lote.id, tipo);
@@ -81,15 +89,15 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
   return (
     <div className="rounded-md border border-slate-200 p-3 space-y-2">
       <div>
-        <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-600">
           Hitos reales del lote
         </h4>
-        <p className="text-[10px] text-slate-500">
+        <p className="text-xs text-slate-500">
           Hechos con fecha y origen. Las estimaciones no los reemplazan.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-600 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-1 text-xs text-slate-600 sm:grid-cols-2">
         <p>
           <span className="font-semibold">ETA informada por el proveedor (estimación):</span>{" "}
           {formatoFechaUtc(lote.fechaLlegadaEstimada)}
@@ -102,16 +110,16 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
 
       <ul className="divide-y divide-slate-100">
         {hitos.length === 0 && (
-          <li className="py-1.5 text-[11px] text-slate-400">Sin información de hitos.</li>
+          <li className="py-1.5 text-xs text-slate-500">Sin información de hitos.</li>
         )}
         {hitos.map((h) => {
           const manual = HITOS_MANUALES.includes(h.tipo as TipoHitoLoteManual);
           const tipoManual = h.tipo as TipoHitoLoteManual;
           return (
             <li key={h.tipo} className="flex flex-wrap items-center gap-2 py-1.5">
-              <span className="w-48 text-[11px] font-semibold text-slate-700">{h.etiqueta}</span>
-              <span className="w-28 text-[11px] text-slate-800">{formatoFechaUtc(h.fecha)}</span>
-              <span className="text-[10px] text-slate-500">
+              <span className="w-48 text-xs font-semibold text-slate-700">{h.etiqueta}</span>
+              <span className="w-28 text-xs text-slate-800">{formatoFechaUtc(h.fecha)}</span>
+              <span className="text-xs text-slate-500">
                 {h.fecha
                   ? `${h.origen ?? "—"}${h.registradoPor ? ` · ${h.registradoPor}` : ""}${
                       h.fuente ? ` · ${h.fuente}` : ""
@@ -119,7 +127,7 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
                   : "Sin registrar"}
               </span>
               {h.fecha && h.nota && (
-                <span className="basis-full pl-1 text-[10px] text-slate-500">Fuente: {h.nota}</span>
+                <span className="basis-full pl-1 text-xs text-slate-500">Fuente: {h.nota}</span>
               )}
               {manual && canManage && (
                 <span className="ml-auto flex items-center gap-1">
@@ -127,13 +135,13 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
                     type="date"
                     value={fechas[h.tipo] ?? ""}
                     onChange={(e) => setFechas((prev) => ({ ...prev, [h.tipo]: e.target.value }))}
-                    className="h-7 w-36 text-[11px] border-slate-300"
+                    className="h-7 w-36 text-xs border-slate-300"
                   />
                   <Button
                     type="button"
                     size="xs"
                     variant="outline"
-                    className="h-7 text-[11px]"
+                    className="h-7 text-xs"
                     disabled={guardando === h.tipo}
                     onClick={() => registrar(tipoManual)}
                   >
@@ -142,7 +150,7 @@ export function HitosLotePanel({ lote, canManage, onRegistrar, onEliminar }: Hit
                   {h.fecha && (
                     <button
                       type="button"
-                      className="text-slate-400 hover:text-red-600"
+                      className="text-slate-500 hover:text-red-600"
                       title="Retirar hito"
                       disabled={guardando === h.tipo}
                       onClick={() => eliminar(tipoManual, h.etiqueta)}
