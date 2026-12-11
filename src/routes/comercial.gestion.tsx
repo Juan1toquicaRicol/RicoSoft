@@ -1,13 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { FileText, MoreHorizontal, Search, X } from "lucide-react";
+import { FileText } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
 import { EstadoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Table,
   TableBody,
@@ -23,7 +20,7 @@ import { money } from "@/lib/data";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { useDocumentosComerciales, type DocumentoBandeja } from "@/hooks/use-comercial";
-import { CampoSugerencias } from "@/components/campo-sugerencias";
+import { BarraFiltrosPedidos } from "@/components/comercial/barra-filtros-pedidos";
 import { AvisoRetencionPedido } from "@/components/aviso-retencion-pedido";
 import { AvisoProformaPedido } from "@/components/aviso-proforma-pedido";
 import { terminoBusquedaCartera } from "@/lib/cartera-busqueda";
@@ -31,10 +28,8 @@ import { formatearFechaDocumento } from "@/lib/fecha-local";
 import { estadoBandejaPedido } from "@/lib/estado-pedido-bandeja";
 import {
   ESTADOS_FILTRO_PEDIDO,
-  ESTADOS_FILTRO_PROFORMA,
   FILTROS_VACIOS,
   contarFiltrosActivos,
-  filtrosActivosVisibles,
   parametrosDeFiltros,
   type FiltrosBandeja,
 } from "@/lib/filtros-bandeja-comercial";
@@ -43,8 +38,13 @@ export const Route = createFileRoute("/comercial/gestion")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
   // ?tab= se acepta pero se ignora: Gestión Comercial solo muestra Pedidos (las proformas y
   // facturas se ven desde cada pedido); así no se rompen los enlaces antiguos (?tab=facturas…).
-  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+  // ?estado= abre la bandeja ya filtrada por ese estado (p. ej. "Cantidad Comprometida").
+  validateSearch: (search: Record<string, unknown>): { tab?: string; estado?: string } => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
+    estado:
+      typeof search.estado === "string" && ESTADOS_FILTRO_PEDIDO.includes(search.estado)
+        ? search.estado
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -86,215 +86,6 @@ function EstadoDocumento({ doc, conSiesa }: { doc: DocumentoBandeja; conSiesa: b
   );
 }
 
-const CLASE_SELECT =
-  "flex h-9 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:border-blue-600";
-
-function Campo({ id, etiqueta, children }: { id: string; etiqueta: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs font-semibold text-slate-700">
-        {etiqueta}
-      </Label>
-      {children}
-    </div>
-  );
-}
-
-/** Búsqueda + botón "⋯" con los filtros avanzados (cliente, vendedor, estado, fecha, valor…). */
-function BarraBusquedaFiltros({
-  tipo,
-  search,
-  onSearch,
-  filtros,
-  onFiltros,
-}: {
-  tipo: DocumentoBandeja["tipo"] | "todos";
-  search: string;
-  onSearch: (v: string) => void;
-  filtros: FiltrosBandeja;
-  onFiltros: (f: FiltrosBandeja) => void;
-}) {
-  const esPedidos = tipo === "pedido";
-  const activos = contarFiltrosActivos(filtros);
-  const visibles = filtrosActivosVisibles(filtros, money);
-  const cambiar = (campo: keyof FiltrosBandeja) => (valor: string) =>
-    onFiltros({ ...filtros, [campo]: valor });
-  const estados = esPedidos ? ESTADOS_FILTRO_PEDIDO : ESTADOS_FILTRO_PROFORMA;
-
-  return (
-    <div className="mt-3 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xl flex-1">
-          <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <Input
-            placeholder="Número, cliente, documento ERP..."
-            aria-label="Buscar pedidos"
-            className={cn("pl-7", search ? "pr-[4.5rem]" : "pr-11")}
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-          />
-          {search && (
-            <button
-              type="button"
-              aria-label="Borrar búsqueda"
-              title="Borrar búsqueda"
-              onClick={() => onSearch("")}
-              className="absolute right-9 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="Filtros"
-                title="Filtros"
-                className="absolute right-1 top-1/2 flex h-7 min-w-7 -translate-y-1/2 items-center justify-center gap-0.5 rounded-md px-1 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-                {activos > 0 && (
-                  <span className="rounded-full bg-blue-600 px-1.5 text-xs font-semibold leading-4 text-white">
-                    {activos}
-                  </span>
-                )}
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(92vw,28rem)] space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-800">Filtros</p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={activos === 0}
-                  onClick={() => onFiltros(FILTROS_VACIOS)}
-                >
-                  Limpiar
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Campo id="filtro-cliente" etiqueta="Cliente">
-                  <CampoSugerencias
-                    id="filtro-cliente"
-                    campo="cliente"
-                    tipo={esPedidos ? "pedido" : "proforma"}
-                    placeholder="Nombre del cliente"
-                    value={filtros.cliente}
-                    onChange={cambiar("cliente")}
-                  />
-                </Campo>
-                <Campo id="filtro-vendedor" etiqueta="Vendedor">
-                  <CampoSugerencias
-                    id="filtro-vendedor"
-                    campo="vendedor"
-                    tipo={esPedidos ? "pedido" : "proforma"}
-                    placeholder="Nombre del vendedor"
-                    value={filtros.vendedor}
-                    onChange={cambiar("vendedor")}
-                  />
-                </Campo>
-                <Campo id="filtro-estado" etiqueta="Estado">
-                  <select
-                    id="filtro-estado"
-                    className={CLASE_SELECT}
-                    value={filtros.estado}
-                    onChange={(e) => cambiar("estado")(e.target.value)}
-                  >
-                    <option value="">Todos</option>
-                    {estados.map((e) => (
-                      <option key={e} value={e}>
-                        {e}
-                      </option>
-                    ))}
-                  </select>
-                </Campo>
-                {esPedidos && (
-                  <Campo id="filtro-proforma" etiqueta="Proforma de origen">
-                    <Input
-                      id="filtro-proforma"
-                      inputMode="numeric"
-                      placeholder="N.º de proforma"
-                      value={filtros.proforma}
-                      onChange={(e) => cambiar("proforma")(e.target.value)}
-                    />
-                  </Campo>
-                )}
-                <Campo id="filtro-desde" etiqueta="Fecha desde">
-                  <Input
-                    id="filtro-desde"
-                    type="date"
-                    value={filtros.desde}
-                    max={filtros.hasta || undefined}
-                    onChange={(e) => cambiar("desde")(e.target.value)}
-                  />
-                </Campo>
-                <Campo id="filtro-hasta" etiqueta="Fecha hasta">
-                  <Input
-                    id="filtro-hasta"
-                    type="date"
-                    value={filtros.hasta}
-                    min={filtros.desde || undefined}
-                    onChange={(e) => cambiar("hasta")(e.target.value)}
-                  />
-                </Campo>
-                <Campo id="filtro-valor-min" etiqueta="Valor mínimo">
-                  <Input
-                    id="filtro-valor-min"
-                    type="number"
-                    min={0}
-                    placeholder="0"
-                    value={filtros.valorMin}
-                    onChange={(e) => cambiar("valorMin")(e.target.value)}
-                  />
-                </Campo>
-                <Campo id="filtro-valor-max" etiqueta="Valor máximo">
-                  <Input
-                    id="filtro-valor-max"
-                    type="number"
-                    min={0}
-                    placeholder="Sin tope"
-                    value={filtros.valorMax}
-                    onChange={(e) => cambiar("valorMax")(e.target.value)}
-                  />
-                </Campo>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </div>
-      {visibles.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filtros aplicados">
-          {visibles.map((f) => (
-            <span
-              key={f.campo}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-0.5 pl-2.5 pr-1 text-xs text-slate-700"
-            >
-              {f.etiqueta}
-              <button
-                type="button"
-                aria-label={`Quitar filtro ${f.etiqueta}`}
-                onClick={() => onFiltros({ ...filtros, [f.campo]: "" })}
-                className="flex h-5 w-5 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-          {visibles.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onFiltros(FILTROS_VACIOS)}
-              className="text-xs font-semibold text-slate-900 underline underline-offset-2"
-            >
-              Quitar todos
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** Bandeja de documentos comerciales (Todos/Cotizaciones/Proformas/Pedidos).
  * Se monta solo en estas pestañas: "Comprometido en Siesa" no dispara esta
  * consulta. */
@@ -305,9 +96,19 @@ function BandejaDocumentos({ tipo }: { tipo: DocumentoBandeja["tipo"] | "todos" 
   // escribir para no lanzar una consulta (con Siesa) por cada tecla.
   const [texto, setTexto] = useState("");
   const [search, setSearch] = useState("");
-  const [filtros, setFiltros] = useState<FiltrosBandeja>(FILTROS_VACIOS);
+  const { estado: estadoDeUrl } = Route.useSearch();
+  const [filtros, setFiltros] = useState<FiltrosBandeja>({
+    ...FILTROS_VACIOS,
+    estado: estadoDeUrl ?? "",
+  });
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  // Si ya estás en la bandeja y llega otro enlace con estado, se aplica ese estado.
+  useEffect(() => {
+    if (estadoDeUrl === undefined) return;
+    setFiltros((f) => ({ ...f, estado: estadoDeUrl }));
+    setPage(1);
+  }, [estadoDeUrl]);
   useEffect(() => {
     const id = setTimeout(() => {
       const limpio = texto.trim();
@@ -348,7 +149,7 @@ function BandejaDocumentos({ tipo }: { tipo: DocumentoBandeja["tipo"] | "todos" 
         </p>
       )}
 
-      <BarraBusquedaFiltros
+      <BarraFiltrosPedidos
         tipo={tipo}
         search={texto}
         onSearch={setTexto}

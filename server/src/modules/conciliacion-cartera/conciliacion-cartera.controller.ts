@@ -18,6 +18,7 @@ import {
   rowIdsAConsultar,
   type CopiaExistente,
 } from "../../domain/creditos/conciliacion-sincronizacion";
+import { confirmarReflejados } from "./reflejo-automatico";
 
 /**
  * Conciliación bancaria de cartera — Fase 2: COPIA DE TRABAJO de la cartera de
@@ -256,8 +257,8 @@ export const listarFacturas = async (req: AuthenticatedRequest, res: Response) =
 
 /**
  * POST /conciliacion-cartera/sincronizar — refresca la copia desde SIESA
- * (solo lectura). Conserva el estado de cada fila en SIESA; NO decide nada
- * sobre pagos ni aplicaciones. Una sola sincronización por tenant a la vez.
+ * (solo lectura) y confirma los pagos enviados que SIESA ya registró.
+ * Una sola sincronización por tenant a la vez.
  */
 export const sincronizarCartera = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
@@ -348,6 +349,7 @@ export const sincronizarCartera = async (req: AuthenticatedRequest, res: Respons
     const { resumen } = plan;
     const id = registro.id;
 
+    let reflejadas = 0;
     await db.$transaction(
       async (tx) => {
         for (const lote of trocear(plan.crear, LOTE_ESCRITURA)) {
@@ -386,6 +388,8 @@ export const sincronizarCartera = async (req: AuthenticatedRequest, res: Respons
           });
         }
 
+        reflejadas = await confirmarReflejados(tx, tenantId, req.user!.id);
+
         await tx.carteraConciliacionSincronizacion.updateMany({
           where: { id, tenantId },
           data: {
@@ -418,7 +422,7 @@ export const sincronizarCartera = async (req: AuthenticatedRequest, res: Respons
       { timeout: 120_000, maxWait: 10_000 },
     );
 
-    return res.json({ ok: true, sincronizacionId: id, resumen });
+    return res.json({ ok: true, sincronizacionId: id, resumen: { ...resumen, reflejadas } });
   } catch (error) {
     console.error("Error al sincronizar la copia de cartera de conciliación:", error);
     const respuestaSiesa = respuestaErrorSiesa(error);

@@ -78,6 +78,8 @@ vi.mock("../../middleware/auth.middleware", async () => {
 });
 
 const { default: router } = await import("./conciliacion-cartera.routes");
+const { leerEstadoFilasSiesa } =
+  await import("../integraciones-siesa/siesa-cartera-conciliacion.service");
 const { permisosRequeridos } = await import("../../lib/catalogo-permisos");
 const { PERMISOS_SISTEMA } = await import("../../lib/permissions");
 const { UPLOADS_DIR_EXTRACTOS } = await import("../../middleware/upload.middleware");
@@ -147,6 +149,7 @@ const MUTACIONES: Array<[string, string, Record<string, unknown> | undefined]> =
     { origen: "MANUAL", aplicaciones: [{ facturaId: FACTURA_A, valor: 100, saldoVisto: 100 }] },
   ],
   ["post", `/api/cc/aplicaciones/${ID}/marcar-aplicada-siesa`, undefined],
+  ["post", "/api/cc/aplicaciones/marcar-enviadas", { aplicacionIds: [ID] }],
   ["post", `/api/cc/aplicaciones/${ID}/devolver-a-lista`, undefined],
   ["post", `/api/cc/aplicaciones/${ID}/verificar-reflejo`, {}],
   ["post", `/api/cc/aplicaciones/${ID}/anular`, { motivo: "se registró mal" }],
@@ -956,6 +959,51 @@ describe("ciclo de vida de una aplicación", () => {
       const res = await marcar();
       expect(res.status).toBe(409);
       expect(m.db.auditoria.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("marcar como enviadas al descargar el archivo", () => {
+    const enviar = (aplicacionIds: string[] = [ID]) =>
+      request(app).post("/api/cc/aplicaciones/marcar-enviadas").send({ aplicacionIds });
+
+    beforeEach(() => {
+      m.db.carteraConciliacionAplicacion.findMany.mockResolvedValue([
+        { id: ID, factura: { siesaRowId: 7 } },
+      ]);
+      vi.mocked(leerEstadoFilasSiesa).mockResolvedValue(
+        new Map([[7, { canceladaEn: null, saldo: 900 }]]),
+      );
+    });
+
+    it("las marca con el saldo leído de SIESA en ese momento, filtrando por tenant", async () => {
+      const res = await enviar();
+      expect(res.status).toBe(200);
+      expect(res.body.enviadas).toBe(1);
+      expect(m.db.carteraConciliacionAplicacion.findMany.mock.calls[0][0].where.tenantId).toBe(
+        "ten-A",
+      );
+      expect(m.db.carteraConciliacionAplicacion.updateMany.mock.calls[0][0].data).toMatchObject({
+        estado: "MARCADA_EN_SIESA",
+        saldoSiesaAlMarcar: 900,
+      });
+    });
+
+    it("404 y no cambia nada si algún pago no es del tenant o ya no existe", async () => {
+      m.db.carteraConciliacionAplicacion.findMany.mockResolvedValue([]);
+      expect((await enviar()).status).toBe(404);
+      expect(m.db.carteraConciliacionAplicacion.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("409 si alguno ya había salido en otro archivo", async () => {
+      m.db.carteraConciliacionAplicacion.findFirst.mockResolvedValue(
+        aplicacion({ estado: "MARCADA_EN_SIESA" }),
+      );
+      expect((await enviar()).status).toBe(409);
+      expect(m.db.carteraConciliacionAplicacion.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("rechaza un cuerpo sin pagos", async () => {
+      expect((await enviar([])).status).toBe(400);
     });
   });
 

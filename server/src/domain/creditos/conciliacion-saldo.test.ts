@@ -4,6 +4,7 @@ import {
   descuentoPorReflejar,
   descuentoSuperaSaldo,
   observarReflejo,
+  reflejoConfirmado,
   saldoPorConciliar,
   type AplicacionParaSaldo,
 } from "./conciliacion-saldo";
@@ -142,5 +143,33 @@ describe("observarReflejo", () => {
 
   it("compara en centavos", () => {
     expect(abierta(999.9, [app("MARCADA_EN_SIESA", 0.1, 1000)])?.observacion).toBe("COINCIDE");
+  });
+});
+
+describe("reflejoConfirmado", () => {
+  const enviada = (valorAplicado: number, saldoSiesaAlMarcar: number) => ({
+    estado: "MARCADA_EN_SIESA",
+    valorAplicado,
+    saldoSiesaAlMarcar,
+  });
+  const confirma = (estadoSiesa: string, saldo: number, ...apps: ReturnType<typeof enviada>[]) =>
+    reflejoConfirmado({ estadoSiesa, saldoSiesaActual: saldo, aplicaciones: apps });
+
+  it("pago parcial: solo si el saldo bajó exactamente lo enviado", () => {
+    expect(confirma("ABIERTA", 600, enviada(400, 1000))).toBe(true);
+    expect(confirma("ABIERTA", 1000, enviada(400, 1000))).toBe(false); // aún no se importó
+    expect(confirma("ABIERTA", 800, enviada(400, 1000))).toBe(false);
+    expect(confirma("ABIERTA", 500, enviada(400, 1000))).toBe(false);
+  });
+
+  it("factura saldada: solo si lo enviado era todo su saldo", () => {
+    expect(confirma("SALDO_CERO", 0, enviada(1000, 1000))).toBe(true);
+    expect(confirma("CANCELADA", 0, enviada(600, 1000), enviada(400, 1000))).toBe(true);
+    expect(confirma("CANCELADA", 0, enviada(400, 1000))).toBe(false);
+    expect(confirma("NO_ENCONTRADA", 0, enviada(1000, 1000))).toBe(false);
+  });
+
+  it("sin pagos enviados no confirma nada", () => {
+    expect(confirma("ABIERTA", 600)).toBe(false);
   });
 });

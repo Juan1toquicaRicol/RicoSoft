@@ -6,6 +6,7 @@ import {
   leerSaldosAbiertosSiesa,
   leerDetalleFacturaCliente,
 } from "../integraciones-siesa/siesa-financiero.service";
+import { leerFacturasVentaAbiertasSiesa } from "../integraciones-siesa/siesa-cartera-conciliacion.service";
 import { leerIndicadorCreditoSiesa } from "../integraciones-siesa/siesa-credito.service";
 import {
   leerClienteSiesa,
@@ -181,7 +182,11 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
       Math.max(1, Number.parseInt(String(req.query.pageSize ?? "25"), 10) || 25),
     );
 
-    const saldos = (await leerSaldosAbiertosSiesa(siesaCiaId)).filter((s) => s.saldo > 0);
+    // Solo facturas de venta a clientes (mismo criterio que Conciliación bancaria): los
+    // demás saldos a favor (egresos, notas, documentos sin tipo) no son deuda por ventas.
+    const saldos: SaldoAbiertoSiesa[] = (await leerFacturasVentaAbiertasSiesa(siesaCiaId)).map(
+      (f) => ({ ...f, vence: f.fechaVencimiento, fecha: f.fechaDocumento }),
+    );
 
     // Resumen (KPIs): calculado sobre CADA documento abierto individual, no
     // sobre un saldo ya consolidado por cliente — así una obligación

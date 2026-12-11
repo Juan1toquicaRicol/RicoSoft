@@ -4,11 +4,11 @@
  * Reglas confirmadas:
  *  - `saldoSiesa` es el saldo oficial y RicoSoft nunca lo modifica.
  *  - Una aplicación DESCUENTA del saldo por conciliar mientras esté
- *    LISTA_PARA_SIESA o MARCADA_EN_SIESA. Solo una persona la saca de ahí
- *    (verificando el reflejo, anulándola o eliminándola): sincronizar no libera
- *    ningún descuento ni marca nada como reflejado.
- *  - La sincronización solo OBSERVA: la observación se deriva de los datos
- *    guardados, no es un estado.
+ *    LISTA_PARA_SIESA o MARCADA_EN_SIESA (enviada a SIESA).
+ *  - Al sincronizar, una enviada pasa sola a REFLEJADA solo si el saldo de SIESA
+ *    bajó EXACTAMENTE lo enviado (`reflejoConfirmado`). En cualquier otro caso
+ *    sigue descontando hasta que una persona decida.
+ *  - La observación se deriva de los datos guardados, no es un estado.
  */
 
 export type EstadoAplicacion = "LISTA_PARA_SIESA" | "MARCADA_EN_SIESA" | "REFLEJADA" | "ANULADA";
@@ -133,4 +133,20 @@ export function observarReflejo(entrada: {
   if (bajaObservadaCent === bajaEsperadaCent) return resultado("COINCIDE");
   if (bajaObservadaCent < bajaEsperadaCent) return resultado("PARCIAL");
   return resultado("BAJA_MAYOR");
+}
+
+/**
+ * ¿SIESA ya registró exactamente lo enviado de esta factura? Se cumple si el saldo
+ * bajó justo esa suma, o si la factura quedó saldada y lo enviado era todo su saldo.
+ */
+export function reflejoConfirmado(entrada: Parameters<typeof observarReflejo>[0]): boolean {
+  const r = observarReflejo(entrada);
+  if (!r) return false;
+  if (r.observacion === "COINCIDE") return true;
+  if (r.observacion !== "CANCELADA_EN_SIESA" && r.observacion !== "SALDO_CERO") return false;
+  const bases = entrada.aplicaciones
+    .filter((a) => a.estado === "MARCADA_EN_SIESA")
+    .map((a) => a.saldoSiesaAlMarcar)
+    .filter((b): b is number => typeof b === "number");
+  return bases.length > 0 && aCentavos(Math.max(...bases)) === aCentavos(r.bajaEsperada);
 }

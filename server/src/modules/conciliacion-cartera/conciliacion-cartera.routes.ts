@@ -7,6 +7,7 @@ import { uploadExtractoBancario } from "../../middleware/upload.middleware";
 import { PERMISOS_SISTEMA } from "../../lib/permissions";
 import { listarFacturas, sincronizarCartera } from "./conciliacion-cartera.controller";
 import { listarClientes } from "./clientes.controller";
+import { generarArchivoSiesa } from "./archivo-siesa.controller";
 import {
   clasificarDebito,
   descargarArchivoExtracto,
@@ -26,10 +27,12 @@ import {
   eliminarAplicacion,
   listarAplicaciones,
   marcarAplicadaSiesa,
+  marcarEnviadas,
   verificarReflejo,
 } from "./aplicaciones.controller";
 import {
   confirmarAplicacionesSchema,
+  marcarEnviadasSchema,
   motivoSchema,
   verificarReflejoSchema,
 } from "./conciliacion-cartera.schemas";
@@ -90,6 +93,13 @@ router.post(
 
 // Aplicaciones (hoja de trabajo previa al registro manual en SIESA)
 router.get("/aplicaciones", ver, listarAplicaciones);
+router.post("/aplicaciones/archivo-siesa", conciliar, generarArchivoSiesa);
+router.post(
+  "/aplicaciones/marcar-enviadas",
+  conciliar,
+  validarBody(marcarEnviadasSchema),
+  marcarEnviadas,
+);
 router.post("/aplicaciones/:id/marcar-aplicada-siesa", conciliar, marcarAplicadaSiesa);
 router.post("/aplicaciones/:id/devolver-a-lista", conciliar, devolverALista);
 router.post(

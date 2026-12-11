@@ -578,7 +578,7 @@ export const crearFactura = async (req: AuthenticatedRequest, res: Response) => 
           tipo: "SOLICITUD_COMPRA_FACTURADA",
           titulo,
           mensaje,
-          enlace: "/historia-compras",
+          enlace: "/historia-compras?estado=Facturada",
         });
       }
     } else {
@@ -602,7 +602,7 @@ export const crearFactura = async (req: AuthenticatedRequest, res: Response) => 
           tipo: "FACTURA_PENDIENTE",
           titulo,
           mensaje,
-          enlace: "/facturas",
+          enlace: "/facturas?estado=Pendiente",
         },
         { excluirUsuarioId: req.user!.id },
       );

@@ -1085,3 +1085,67 @@ El formulario de proforma y la creación desde una cotización usan `registrarPr
 ## Compañía de Siesa: una sola función (2026-12-10)
 
 La compañía de Siesa del tenant autenticado se obtiene solo con `resolverCiaSiesa` (`server/src/lib/siesa-tenant.ts`); dentro de una transacción se le pasa `tx`. No consultar `siesaCiaId` del tenant desde los módulos.
+
+## Conciliación bancaria: del pago recibido al recibo de caja en Siesa (2026-12-11)
+
+Aprobado por el responsable. Objetivo: asignar las transferencias de clientes a sus facturas en Siesa. RicoSoft sigue sin escribir en Siesa: genera un archivo plano que una persona importa.
+
+- "Listos para SIESA" → "Generar archivo" produce un recibo de caja por transferencia (plantilla `Imp-UnoEE-Recibo-Caja.xls`; `server/src/modules/siesa-planos/recibo-caja.ts`). Valores tomados de los RC reales de Ricol: CO 001, caja 005, medio CGS, UN 99. Solo Ricol (cía 1) y extractos Bancolombia. Un pago se omite con su motivo si no está repartido completo, la factura no tiene saldo, hay varios clientes o falta vendedor. Generar no cambia estados: la persona marca cada pago después. Sin retenciones ni ajustes.
+- PENDIENTE de validar con la primera importación en Siesa de pruebas: clase de documento 14, estado 0 (en elaboración) y que la cuenta bancaria salga de la caja (la plantilla no tiene ese campo). El archivo nunca se ha importado.
+- Reemplaza en parte la decisión del 2026-12-03: en Bancolombia (egresos en negativo) un valor positivo es ABONO_CIERTO al cargar el extracto; los ya cargados no cambian. En otros bancos sigue NO_CLASIFICABLE.
+- Reemplaza en parte la decisión del 2026-12-03: las sugerencias también usan el NIT escrito en la descripción (combinación exacta de 2 a 4 facturas del cliente; si no hay valor exacto, se propone su factura más antigua). La persona siempre confirma.
+
+## Conciliación bancaria: sugerencias con confianza y sin egresos en pantalla (2026-12-11)
+
+Pedido por el responsable. Reemplaza las reglas de sugerencias anteriores (`conciliacion-matching.ts`).
+
+- Sin reconocer al cliente solo vale el valor exacto (una factura, o todas las de un cliente). Reconocido por NIT o nombre: números de factura escritos en la descripción, combinaciones de 2 a 6 facturas (±1 peso), una factura hasta 2 % mayor que el pago (retención o descuento) y, si nada cuadra, abono a las más antiguas.
+- Cada sugerencia trae reparto y confianza; la de confianza alta llega preseleccionada y una persona siempre confirma.
+- Las palabras que escribe el banco ("PROV", "OESTE") no identifican clientes.
+- Medido contra 28 pagos de Bancolombia ya registrados en Siesa (1 y 2 dic 2026): la primera sugerencia acierta en 24 (antes 15). Es una muestra pequeña y las reglas se ajustaron sobre ella.
+- La pantalla del extracto no muestra los egresos; se siguen leyendo y guardando.
+
+## Conciliación bancaria: sin botón "Marcar en SIESA" (2026-12-11)
+
+Pedido por el responsable: "Listos para SIESA" ya no permite marcar. El endpoint de marcar sigue en el servidor sin uso en pantalla, así que las aplicaciones permanecen en la lista y vuelven a entrar en cada archivo que se genere. Pendiente decidir cómo salen de la lista.
+
+## 2026-12-11 — Cartera: se quitó la pestaña «Cobranza»
+
+Por solicitud del responsable, la página Cartera ya no muestra la pestaña «Cobranza». Solo cambió
+`src/routes/creditos.tsx`; se conservan `panel-cobranza.tsx`, `use-cobranza.ts`, los endpoints
+`/cobranza/*` y sus datos.
+
+## 2026-12-11 — Conciliación bancaria: se quitó «Por verificar reflejo»
+
+Por solicitud del responsable se quitaron la pestaña «Por verificar reflejo» y su contador en la
+vista de cartera. Al hacerlo había 0 aplicaciones en `MARCADA_EN_SIESA`. El backend, los estados y
+el modo `MARCADAS` de `vista-aplicaciones.tsx` se conservan.
+
+## 2026-12-11 — Conciliación: enviados al descargar y confirmación automática
+
+Decisión aprobada por el responsable. **Reemplaza** la regla anterior «la sincronización solo observa
+y nunca verifica por sí sola».
+
+- Al descargar el archivo de recibos, sus aplicaciones pasan a `MARCADA_EN_SIESA` («enviadas»),
+  todas o ninguna (`POST /aplicaciones/marcar-enviadas`), con el saldo leído de SIESA en ese momento.
+- «Traer de SIESA» pasa a `REFLEJADA` solo si el saldo de la factura bajó **exactamente** lo enviado,
+  o si quedó saldada y lo enviado era todo su saldo (`reflejoConfirmado`). Evita restar el pago dos veces.
+- Si no coincide, se queda en «Listos para SIESA», sección de enviados, para que una persona lo dé por
+  registrado (con nota) o lo devuelva a la lista.
+
+## 2026-12-11 — Cartera Siesa: solo facturas de venta
+
+Por solicitud del responsable, `GET /creditos/cartera-siesa` usa `leerFacturasVentaAbiertasSiesa`
+(cruce con t461 y tercero cliente), igual que Conciliación bancaria. No excluye terceros (conciliación
+sí excluye algunos). La ficha del cliente, el informe de cupo, cobranza y analítica siguen usando
+todos los saldos abiertos.
+
+## 2026-12-11 — Color de marca azul en botones, pestañas y sombras
+
+Por solicitud del responsable, reemplaza la regla «tema negro/blanco» (AGENTS.md §10):
+
+- Azul de marca (`blue-800`, `#1e40af`) en botones, pestañas activas, selección, íconos destacados y
+  sombras (tokens `--shadow-*` en `src/styles.css`). El negro queda para el texto.
+- El menú lateral se queda como está (oscuro).
+- Eliminar/rechazar usa rojo. Los colores de estado (rojo, ámbar, verde) no cambian.
+- Los documentos impresos (factura, remisión, proforma) no cambian.

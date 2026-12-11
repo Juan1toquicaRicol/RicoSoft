@@ -4,25 +4,18 @@ import { aCentavos } from "./conciliacion-saldo";
  * Sugerencias de cruce abono ↔ factura (función PURA). Solo SUGIERE: nunca
  * crea una aplicación, la confirmación es siempre de una persona.
  *
- * Regla confirmada (P4, base): las sugerencias automáticas son SOLO por
- * coincidencia EXACTA de valor. Una diferencia de valor no genera sugerencia: el
- * abono queda en revisión y la persona lo relaciona a mano. Un valor que
- * coincide con varias facturas es AMBIGUO: se listan los candidatos y no se elige.
+ * Sin saber quién paga, solo vale el valor EXACTO: una factura, o la suma de
+ * TODAS las facturas abiertas de un cliente. No se buscan combinaciones.
  *
- * Candidatos:
- *  - FACTURA: una factura abierta cuyo saldo por conciliar es igual al valor.
- *  - TOTAL_CLIENTE: la suma de TODAS las facturas abiertas de un mismo cliente
- *    (con 2 o más) es igual al valor. No se buscan subconjuntos arbitrarios
- *    (explotan combinatoriamente y producirían falsos positivos): eso es manual.
+ * Con el cliente reconocido (NIT en la descripción o, si no lo hay, el nombre):
+ *  - las facturas cuyo número escribió el cliente;
+ *  - una factura, o de 2 a 6, que sumen el pago (con un peso de redondeo);
+ *  - una factura apenas mayor que el pago (hasta 2 %: retención o descuento);
+ *  - si nada cuadra, abono a sus facturas más antiguas.
  *
- * Las señales de identidad (NIT, número de factura, nombre en la descripción
- * del banco) NO cambian si hay sugerencia: solo ordenan los candidatos y le
- * explican a la persona por qué se propone cada uno.
- *
- * Mejoras:
- *  - Limpia descripción: omite "PAGO A", "NOMINA", etc.
- *  - Matching fuzzy de terceros: "PROV FLEXIBLES TOCAN" → "Flexibles Tocancipa".
- *  - Prioriza facturas por antigüedad (mayor mora primero).
+ * Cada sugerencia trae el reparto propuesto y su confianza. Un pago puede venir
+ * de un tercero distinto al facturado, así que las coincidencias exactas de otros
+ * clientes se siguen listando, más abajo.
  */
 
 export interface FacturaParaCruce {
@@ -51,6 +44,7 @@ export type TipoSenalCruce =
   | "NIT_EN_TEXTO"
   | "NUMERO_EN_TEXTO"
   | "NOMBRE_PARECIDO"
+  | "VALOR_CERCANO"
   | "FACTURA_MAS_ANTIGUA";
 
 export interface SenalCruce {
@@ -58,13 +52,21 @@ export interface SenalCruce {
   detalle: string;
 }
 
+export type ConfianzaCruce = "ALTA" | "MEDIA" | "BAJA";
+
 export interface SugerenciaCruce {
   tipo: "FACTURA" | "TOTAL_CLIENTE" | "FACTURA_ANTIGUA";
   facturaIds: string[];
   terceroRowId: number;
   terceroNit: string | null;
   terceroNombre: string | null;
+  /** Saldo de las facturas propuestas. */
   total: number;
+  /** Cuánto aplicar a cada factura; nunca supera su saldo ni el pago. */
+  reparto: { facturaId: string; valor: number }[];
+  /** Parte del pago que el reparto deja sin asignar. */
+  sinAsignar: number;
+  confianza: ConfianzaCruce;
   senales: SenalCruce[];
   /** Solo para ordenar; no es una probabilidad. */
   puntaje: number;
@@ -76,15 +78,6 @@ export interface ResultadoCruce {
   resultado: "UNICO" | "AMBIGUO" | "NINGUNO";
   sugerencias: SugerenciaCruce[];
 }
-
-const PESO: Record<TipoSenalCruce, number> = {
-  VALOR_EXACTO: 1,
-  TOTAL_CLIENTE_EXACTO: 1,
-  NIT_EN_TEXTO: 100,
-  NUMERO_EN_TEXTO: 80,
-  NOMBRE_PARECIDO: 30,
-  FACTURA_MAS_ANTIGUA: 1,
-};
 
 const PALABRAS_VACIAS = new Set([
   "SAS",
@@ -115,6 +108,27 @@ const PALABRAS_VACIAS = new Set([
 /** Prefijos de descripción a omitir para limpiar. */
 const PREFIJOS_A_OMITIR = ["PAGO A", "PAGO DE", "NOMINA", "RETIRO", "TRANSFERENCIA DE"];
 
+/** Palabras que escribe el banco: no identifican a nadie ("PROV" no es PROVIPACK). */
+const PALABRAS_DEL_BANCO = new Set([
+  "PAGO",
+  "PROV",
+  "PROVEEDOR",
+  "PROVEEDORES",
+  "INTERBANC",
+  "TRANSFERENCIA",
+  "VIRTUAL",
+  "OESTE",
+  "CONSIG",
+  "CONSIGNACION",
+  "LOCAL",
+  "REFEREN",
+  "EFECTIVO",
+  "REDES",
+  "CUENTA",
+  "ABONO",
+  "FACTURA",
+]);
+
 /** Mayúsculas, sin tildes y solo letras/dígitos separados por espacios. */
 export function normalizarTexto(texto: string): string {
   return texto
@@ -143,7 +157,9 @@ export function buscarTercerosPorDescripcion(
   terceros: TerceroParaCruce[],
   umbralSimilitud = 0.5,
 ): Map<number, number> {
-  const palDescripcion = palabrasSignificativas(limpiarDescripcion(descripcion));
+  const palDescripcion = palabrasSignificativas(limpiarDescripcion(descripcion)).filter(
+    (p) => !PALABRAS_DEL_BANCO.has(p),
+  );
   const resultado = new Map<number, number>();
   if (palDescripcion.length === 0) return resultado;
 
@@ -190,14 +206,9 @@ function senalesDeIdentidad(
   const senales: SenalCruce[] = [];
   const numeros = numerosEnTexto(descripcion);
 
-  const nitDigitos = nit?.replace(/\D/g, "") ?? "";
-  if (nitDigitos.length >= 6) {
-    const coincide = [...numeros].some(
-      (n) => n === nitDigitos || (n.length === nitDigitos.length + 1 && n.startsWith(nitDigitos)),
-    );
-    if (coincide)
-      senales.push({ tipo: "NIT_EN_TEXTO", detalle: `NIT ${nitDigitos} en la descripción` });
-  }
+  const nitDigitos = nitEnTexto(descripcion, nit);
+  if (nitDigitos)
+    senales.push({ tipo: "NIT_EN_TEXTO", detalle: `NIT ${nitDigitos} en la descripción` });
 
   for (const f of facturas) {
     if (
@@ -228,7 +239,130 @@ function senalesDeIdentidad(
   return senales;
 }
 
-const puntaje = (senales: SenalCruce[]) => senales.reduce((acc, s) => acc + PESO[s.tipo], 0);
+function nitEnTexto(descripcion: string, nit: string | null): string | null {
+  const digitos = nit?.replace(/\D/g, "") ?? "";
+  if (digitos.length < 6) return null;
+  // El banco puede escribirlo con el dígito de verificación pegado.
+  const esta = [...numerosEnTexto(descripcion)].some(
+    (n) => n === digitos || (n.length === digitos.length + 1 && n.startsWith(digitos)),
+  );
+  return esta ? digitos : null;
+}
+
+/** Un peso: los bancos y Siesa redondean distinto. Solo con el cliente reconocido. */
+const REDONDEO = 100;
+/** Hasta cuánto menos que la factura puede llegar un pago con retención o descuento. */
+const MARGEN_RETENCION = 0.02;
+
+/** Tope para que la búsqueda de combinaciones sea barata. */
+const MAX_FACTURAS_COMBINAR = 20;
+const MAX_TAMANO_COMBINACION = 6;
+const MAX_COMBINACIONES = 3;
+
+/** Orden de las sugerencias: mientras más alto, más evidencia tiene. */
+const NIVEL = {
+  NUMERO: 900,
+  NIT_EXACTO: 850,
+  NIT_SUMA: 800,
+  NOMBRE_EXACTO: 700,
+  NOMBRE_SUMA: 650,
+  NIT_CERCANO: 600,
+  VALOR_UNICO: 500,
+  NOMBRE_CERCANO: 450,
+  NIT_ABONO: 400,
+  VALOR_REPETIDO: 300,
+  NOMBRE_ABONO: 200,
+} as const;
+
+type Identidad = "NIT" | "NOMBRE" | null;
+
+const saldoDe = (f: FacturaParaCruce) => aCentavos(f.saldoPorConciliar);
+const sumar = (lista: FacturaParaCruce[]) => lista.reduce((acc, f) => acc + saldoDe(f), 0);
+const enPesos = (centavos: number) => `$ ${Math.round(centavos / 100).toLocaleString("es-CO")}`;
+
+/**
+ * Combinaciones de facturas que suman `objetivo` centavos, primero las que usan
+ * las más antiguas (la lista llega ordenada así). Solo cuenta como distinta la
+ * que cambia los valores: dos facturas iguales son la misma opción.
+ */
+function combinaciones(
+  facturas: FacturaParaCruce[],
+  objetivo: number,
+  minimo = 2,
+): FacturaParaCruce[][] {
+  const lista = facturas.slice(0, MAX_FACTURAS_COMBINAR);
+  const halladas = new Map<string, number[]>();
+  const buscar = (desde: number, elegidas: number[], resto: number) => {
+    if (elegidas.length >= minimo && Math.abs(resto) <= REDONDEO) {
+      const valores = elegidas
+        .map((i) => saldoDe(lista[i]))
+        .sort((a, b) => a - b)
+        .join("+");
+      const previa = halladas.get(valores);
+      if (!previa || elegidas[elegidas.length - 1] < previa[previa.length - 1]) {
+        halladas.set(valores, elegidas);
+      }
+      return;
+    }
+    if (elegidas.length === MAX_TAMANO_COMBINACION) return;
+    for (let i = desde; i < lista.length; i += 1) {
+      const saldo = saldoDe(lista[i]);
+      if (saldo <= resto + REDONDEO) buscar(i + 1, [...elegidas, i], resto - saldo);
+    }
+  };
+  buscar(0, [], objetivo);
+  return [...halladas.values()]
+    .sort((a, b) => a[a.length - 1] - b[b.length - 1] || a.length - b.length)
+    .slice(0, MAX_COMBINACIONES)
+    .map((indices) => indices.map((i) => lista[i]));
+}
+
+/** Reparte el pago en orden: cada factura recibe su saldo o lo que quede. */
+function repartir(facturas: FacturaParaCruce[], valor: number) {
+  let resto = valor;
+  const usadas: { factura: FacturaParaCruce; centavos: number }[] = [];
+  for (const factura of facturas) {
+    const centavos = Math.min(saldoDe(factura), resto);
+    if (centavos <= 0) break;
+    usadas.push({ factura, centavos });
+    resto -= centavos;
+  }
+  return { usadas, sinAsignar: resto };
+}
+
+/** Facturas del cliente cuyo número aparece escrito en la descripción. */
+function facturasCitadas(
+  descripcion: string,
+  lista: FacturaParaCruce[],
+  identidad: Identidad,
+): FacturaParaCruce[] {
+  const nit = lista[0].terceroNit?.replace(/\D/g, "") || null;
+  const numeros = [...numerosEnTexto(descripcion)].filter((n) => !nit || !n.startsWith(nit));
+  const citadas = lista.filter((f) => {
+    const numero = f.consecutivo == null ? "" : String(f.consecutivo);
+    if (numero.length < 4) return false;
+    // Con el cliente reconocido, el número puede venir pegado a otro ("FACTURA33046331").
+    return numeros.some(
+      (n) => n === numero || (identidad !== null && numero.length >= 5 && n.startsWith(numero)),
+    );
+  });
+  if (citadas.length === 0 || identidad === null) return citadas;
+
+  // "FVE30642 647": el segundo número suele venir abreviado a sus últimas cifras.
+  const abreviados = numeros.filter((n) => n.length === 3 || n.length === 4);
+  const extras = lista.filter((f) => {
+    const numero = f.consecutivo == null ? "" : String(f.consecutivo);
+    return (
+      !citadas.includes(f) &&
+      abreviados.some(
+        (corto) =>
+          numero.endsWith(corto) &&
+          citadas.some((c) => String(c.consecutivo).startsWith(numero.slice(0, -corto.length))),
+      )
+    );
+  });
+  return [...citadas, ...extras];
+}
 
 export function sugerirCruces(
   movimiento: { valorPendiente: number; descripcion: string },
@@ -238,119 +372,252 @@ export function sugerirCruces(
 ): ResultadoCruce {
   const valor = aCentavos(movimiento.valorPendiente);
   if (valor <= 0) return { resultado: "NINGUNO", sugerencias: [] };
-
-  const abiertas = facturas.filter((f) => aCentavos(f.saldoPorConciliar) > 0);
+  const { descripcion } = movimiento;
 
   // Más antigua primero: mayor mora; sin fecha de vencimiento al final.
-  const abiertasOrdenadas = [...abiertas].sort(
-    (a, b) =>
-      (b.diasMora ?? Number.NEGATIVE_INFINITY) - (a.diasMora ?? Number.NEGATIVE_INFINITY) ||
-      (a.consecutivo ?? 0) - (b.consecutivo ?? 0),
-  );
-
-  const candidatas: SugerenciaCruce[] = [];
-
-  // Buscar terceros similares si se proporcionan
-  const tercerosSimilares = terceros
-    ? buscarTercerosPorDescripcion(movimiento.descripcion, terceros)
-    : new Map<number, number>();
-
-  // 1) Una factura con el mismo valor.
-  for (const f of abiertasOrdenadas) {
-    if (aCentavos(f.saldoPorConciliar) !== valor) continue;
-    const senales: SenalCruce[] = [
-      { tipo: "VALOR_EXACTO", detalle: "El valor del abono es igual al saldo de la factura" },
-      ...senalesDeIdentidad(movimiento.descripcion, f.terceroNit, f.terceroNombre, [f]),
-    ];
-    candidatas.push({
-      tipo: "FACTURA",
-      facturaIds: [f.id],
-      terceroRowId: f.terceroRowId,
-      terceroNit: f.terceroNit,
-      terceroNombre: f.terceroNombre,
-      total: f.saldoPorConciliar,
-      senales,
-      puntaje: puntaje(senales) + (tercerosSimilares.has(f.terceroRowId) ? 1000 : 0),
-      conIdentidad: senales.length > 1,
-    });
-  }
-
-  // 2) Todas las facturas abiertas de un cliente (2 o más) suman el valor.
+  const abiertas = facturas
+    .filter((f) => saldoDe(f) > 0)
+    .sort(
+      (a, b) =>
+        (b.diasMora ?? Number.NEGATIVE_INFINITY) - (a.diasMora ?? Number.NEGATIVE_INFINITY) ||
+        (a.consecutivo ?? 0) - (b.consecutivo ?? 0),
+    );
   const porCliente = new Map<number, FacturaParaCruce[]>();
-  for (const f of abiertasOrdenadas) {
+  for (const f of abiertas) {
     const lista = porCliente.get(f.terceroRowId) ?? [];
     lista.push(f);
     porCliente.set(f.terceroRowId, lista);
   }
+
+  const conNit = new Set(
+    [...porCliente]
+      .filter(([, lista]) => nitEnTexto(descripcion, lista[0].terceroNit))
+      .map(([id]) => id),
+  );
+  // Si el NIT ya dice quién es, el parecido de nombres solo estorba.
+  const similares =
+    terceros && conNit.size === 0
+      ? buscarTercerosPorDescripcion(descripcion, terceros)
+      : new Map<number, number>();
+
+  const senalesDe = (lista: FacturaParaCruce[]): SenalCruce[] => {
+    const { terceroRowId, terceroNit, terceroNombre } = lista[0];
+    const senales = senalesDeIdentidad(descripcion, terceroNit, terceroNombre, lista);
+    if (
+      similares.has(terceroRowId) &&
+      !senales.some((s) => s.tipo === "NIT_EN_TEXTO" || s.tipo === "NOMBRE_PARECIDO")
+    ) {
+      senales.push({
+        tipo: "NOMBRE_PARECIDO",
+        detalle: `La descripción del banco coincide con el cliente ${terceroNombre ?? ""}`.trim(),
+      });
+    }
+    return senales;
+  };
+  const identidades = new Map<number, Identidad>();
+  const identidadDe = (terceroRowId: number): Identidad => {
+    if (conNit.has(terceroRowId)) return "NIT";
+    let identidad = identidades.get(terceroRowId);
+    if (identidad === undefined) {
+      const lista = porCliente.get(terceroRowId)!;
+      identidad = senalesDe(lista).some((s) => s.tipo === "NOMBRE_PARECIDO") ? "NOMBRE" : null;
+      identidades.set(terceroRowId, identidad);
+    }
+    return identidad;
+  };
+
+  const porClave = new Map<string, SugerenciaCruce>();
+  const clientesCubiertos = new Set<number>();
+  const proponer = (c: {
+    lista: FacturaParaCruce[];
+    tipo: SugerenciaCruce["tipo"];
+    nivel: number;
+    confianza: ConfianzaCruce;
+    senales: SenalCruce[];
+  }) => {
+    const { usadas, sinAsignar } = repartir(c.lista, valor);
+    if (usadas.length === 0) return;
+    const { terceroRowId, terceroNit, terceroNombre } = usadas[0].factura;
+    clientesCubiertos.add(terceroRowId);
+    const facturaIds = usadas.map((u) => u.factura.id);
+    const clave = [...facturaIds].sort().join("|");
+    const puntaje = c.nivel + Math.round((similares.get(terceroRowId) ?? 0) * 10);
+    if ((porClave.get(clave)?.puntaje ?? -1) >= puntaje) return;
+    porClave.set(clave, {
+      tipo: c.tipo,
+      facturaIds,
+      terceroRowId,
+      terceroNit,
+      terceroNombre,
+      total: sumar(usadas.map((u) => u.factura)) / 100,
+      reparto: usadas.map((u) => ({ facturaId: u.factura.id, valor: u.centavos / 100 })),
+      sinAsignar: sinAsignar / 100,
+      confianza: c.confianza,
+      senales: c.senales,
+      puntaje,
+      conIdentidad: c.senales.some((s) =>
+        ["NIT_EN_TEXTO", "NUMERO_EN_TEXTO", "NOMBRE_PARECIDO"].includes(s.tipo),
+      ),
+    });
+  };
+
+  // 1) Facturas cuyo número escribió el cliente.
+  for (const [terceroRowId, lista] of porCliente) {
+    if (conNit.size > 0 && !conNit.has(terceroRowId)) continue;
+    const identidad = identidadDe(terceroRowId);
+    let citadas = facturasCitadas(descripcion, lista, identidad);
+    if (citadas.length === 0) continue;
+    const falta = valor - sumar(citadas);
+    // Sin saber quién es, un número solo vale si además cuadra el valor.
+    if (identidad === null && Math.abs(falta) > 0) continue;
+    if (falta > REDONDEO) {
+      const otras = lista.filter((f) => !citadas.includes(f));
+      citadas = [...citadas, ...(combinaciones(otras, falta, 1)[0] ?? otras)];
+    }
+    const cuadra = repartir(citadas, valor).sinAsignar <= REDONDEO;
+    proponer({
+      lista: citadas,
+      tipo: citadas.length === 1 ? "FACTURA" : "TOTAL_CLIENTE",
+      nivel: NIVEL.NUMERO,
+      confianza: identidad === "NIT" && cuadra ? "ALTA" : "MEDIA",
+      senales: [
+        ...(Math.abs(sumar(citadas) - valor) <= REDONDEO
+          ? [{ tipo: "VALOR_EXACTO" as const, detalle: "El pago cuadra con el saldo" }]
+          : []),
+        ...senalesDe(citadas),
+      ],
+    });
+  }
+
+  // 2) Una factura con el mismo valor.
+  const iguales = abiertas.filter((f) => {
+    const diferencia = Math.abs(saldoDe(f) - valor);
+    return diferencia === 0 || (diferencia <= REDONDEO && identidadDe(f.terceroRowId) !== null);
+  });
+  const anonimas = iguales.filter((f) => identidadDe(f.terceroRowId) === null);
+  const yaVista = new Set<number>();
+  for (const f of iguales) {
+    const identidad = identidadDe(f.terceroRowId);
+    const primera = !yaVista.has(f.terceroRowId);
+    yaVista.add(f.terceroRowId);
+    const unica = anonimas.length === 1 && conNit.size === 0;
+    proponer({
+      lista: [f],
+      tipo: "FACTURA",
+      nivel:
+        identidad === "NIT"
+          ? NIVEL.NIT_EXACTO
+          : identidad === "NOMBRE"
+            ? NIVEL.NOMBRE_EXACTO
+            : unica
+              ? NIVEL.VALOR_UNICO
+              : NIVEL.VALOR_REPETIDO,
+      // Entre facturas iguales del mismo cliente se paga primero la más antigua.
+      confianza:
+        identidad === "NIT" && primera ? "ALTA" : identidad !== null || unica ? "MEDIA" : "BAJA",
+      senales: [
+        { tipo: "VALOR_EXACTO", detalle: "El valor del pago es igual al saldo de la factura" },
+        ...senalesDe([f]),
+      ],
+    });
+  }
+
+  // 3) Varias facturas de un cliente suman el pago. Sin reconocerlo, solo si son TODAS.
   for (const [terceroRowId, lista] of porCliente) {
     if (lista.length < 2) continue;
-    const suma = lista.reduce((acc, f) => acc + aCentavos(f.saldoPorConciliar), 0);
-    if (suma !== valor) continue;
-    const primera = lista[0];
-    const senales: SenalCruce[] = [
-      {
-        tipo: "TOTAL_CLIENTE_EXACTO",
-        detalle: `El valor es igual a la suma de las ${lista.length} facturas abiertas del cliente`,
-      },
-      ...senalesDeIdentidad(
-        movimiento.descripcion,
-        primera.terceroNit,
-        primera.terceroNombre,
-        lista,
-      ),
-    ];
-    candidatas.push({
-      tipo: "TOTAL_CLIENTE",
-      facturaIds: lista.map((f) => f.id),
-      terceroRowId,
-      terceroNit: primera.terceroNit,
-      terceroNombre: primera.terceroNombre,
-      total: suma / 100,
-      senales,
-      puntaje: puntaje(senales) + (tercerosSimilares.has(terceroRowId) ? 1000 : 0),
-      conIdentidad: senales.length > 1,
-    });
+    const identidad = identidadDe(terceroRowId);
+    const todas = Math.abs(sumar(lista) - valor) <= (identidad ? REDONDEO : 0);
+    const yaCuadra = iguales.some((f) => f.terceroRowId === terceroRowId);
+    const opciones = todas ? [lista] : identidad && !yaCuadra ? combinaciones(lista, valor) : [];
+    const nivel =
+      identidad === "NIT"
+        ? NIVEL.NIT_SUMA
+        : identidad === "NOMBRE"
+          ? NIVEL.NOMBRE_SUMA
+          : NIVEL.VALOR_REPETIDO;
+    opciones.forEach((elegidas, i) =>
+      proponer({
+        lista: elegidas,
+        tipo: "TOTAL_CLIENTE",
+        nivel: nivel - i,
+        // Con dos formas de sumar lo mismo, la persona tiene que escoger.
+        confianza:
+          identidad === "NIT" && opciones.length === 1
+            ? "ALTA"
+            : identidad !== null
+              ? "MEDIA"
+              : "BAJA",
+        senales: [
+          {
+            tipo: "TOTAL_CLIENTE_EXACTO",
+            detalle: todas
+              ? `El pago es la suma de las ${elegidas.length} facturas abiertas del cliente`
+              : `${elegidas.length} facturas del cliente suman el pago`,
+          },
+          ...senalesDe(elegidas),
+        ],
+      }),
+    );
   }
 
-  // 3) Tercero reconocido por el nombre del banco, sin cruce exacto de valor: se propone
-  //    su factura más antigua (mayor mora). Solo sugiere; el reparto lo define una persona.
-  for (const [terceroRowId, similitudNombre] of tercerosSimilares) {
-    if (candidatas.some((c) => c.terceroRowId === terceroRowId)) continue;
-    const masAntigua = abiertasOrdenadas.find((f) => f.terceroRowId === terceroRowId);
-    if (!masAntigua) continue;
-    const senales: SenalCruce[] = [
-      {
-        tipo: "NOMBRE_PARECIDO",
-        detalle:
-          `La descripción del banco coincide con el cliente ${masAntigua.terceroNombre ?? ""}`.trim(),
-      },
-      {
-        tipo: "FACTURA_MAS_ANTIGUA",
-        detalle:
-          masAntigua.diasMora != null && masAntigua.diasMora > 0
-            ? `Es la factura más antigua del cliente (${masAntigua.diasMora} días de mora)`
-            : "Es la factura más antigua del cliente",
-      },
-    ];
-    candidatas.push({
+  // 4) y 5) Cliente reconocido sin nada que cuadre.
+  for (const terceroRowId of new Set([...conNit, ...similares.keys()])) {
+    if (clientesCubiertos.has(terceroRowId)) continue;
+    const lista = porCliente.get(terceroRowId);
+    if (!lista) continue;
+    const porNit = conNit.has(terceroRowId);
+
+    // 4) Una factura apenas mayor que el pago: retención o descuento.
+    const cercana = lista
+      .filter((f) => saldoDe(f) > valor && saldoDe(f) - valor <= saldoDe(f) * MARGEN_RETENCION)
+      .sort((a, b) => saldoDe(a) - saldoDe(b))[0];
+    if (cercana) {
+      const menos = saldoDe(cercana) - valor;
+      const porcentaje = ((menos / saldoDe(cercana)) * 100).toLocaleString("es-CO", {
+        maximumFractionDigits: 1,
+      });
+      proponer({
+        lista: [cercana],
+        tipo: "FACTURA",
+        nivel: porNit ? NIVEL.NIT_CERCANO : NIVEL.NOMBRE_CERCANO,
+        confianza: "MEDIA",
+        senales: [
+          {
+            tipo: "VALOR_CERCANO",
+            detalle: `El pago es ${enPesos(menos)} menor (${porcentaje} %): posible retención o descuento`,
+          },
+          ...senalesDe([cercana]),
+        ],
+      });
+      continue;
+    }
+
+    // 5) Abono a sus facturas más antiguas.
+    const mora = lista[0].diasMora;
+    proponer({
+      lista,
       tipo: "FACTURA_ANTIGUA",
-      facturaIds: [masAntigua.id],
-      terceroRowId,
-      terceroNit: masAntigua.terceroNit,
-      terceroNombre: masAntigua.terceroNombre,
-      total: masAntigua.saldoPorConciliar,
-      senales,
-      puntaje: puntaje(senales) + Math.round(similitudNombre * 100),
-      conIdentidad: true,
+      nivel: porNit ? NIVEL.NIT_ABONO : NIVEL.NOMBRE_ABONO,
+      confianza: "BAJA",
+      senales: [
+        ...senalesDe(lista.slice(0, 1)),
+        {
+          tipo: "FACTURA_MAS_ANTIGUA",
+          detalle:
+            mora != null && mora > 0
+              ? `Abono a lo más antiguo del cliente (${mora} días de mora)`
+              : "Abono a lo más antiguo del cliente",
+        },
+      ],
     });
   }
 
-  if (candidatas.length === 0) return { resultado: "NINGUNO", sugerencias: [] };
-  candidatas.sort(
+  const sugerencias = [...porClave.values()].sort(
     (a, b) => b.puntaje - a.puntaje || (a.terceroNombre ?? "").localeCompare(b.terceroNombre ?? ""),
   );
+  if (sugerencias.length === 0) return { resultado: "NINGUNO", sugerencias: [] };
   return {
-    resultado: candidatas.length === 1 ? "UNICO" : "AMBIGUO",
-    sugerencias: candidatas.slice(0, maxCandidatos),
+    resultado: sugerencias.length === 1 ? "UNICO" : "AMBIGUO",
+    sugerencias: sugerencias.slice(0, maxCandidatos),
   };
 }

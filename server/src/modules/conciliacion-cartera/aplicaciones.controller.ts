@@ -10,14 +10,18 @@ import {
 } from "../../domain/creditos/conciliacion-saldo";
 import { valorPendienteAbono } from "../../domain/creditos/conciliacion-extracto";
 import { actor, aNumero } from "./conciliacion-cartera.datos";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
+import { respuestaErrorSiesa } from "../../lib/siesa-errores";
+import { leerEstadoFilasSiesa } from "../integraciones-siesa/siesa-cartera-conciliacion.service";
 
 /**
  * Aplicaciones: la relación CONFIRMADA por una persona entre un abono y una
- * factura de la copia. Es una hoja de trabajo previa al registro MANUAL del pago
- * en SIESA: RicoSoft nunca escribe en SIESA y el sistema nunca cambia el
- * `estado` de una aplicación por su cuenta (la sincronización solo observa).
+ * factura de la copia. Es una hoja de trabajo previa al registro del pago en
+ * SIESA (una persona importa allá el archivo): RicoSoft nunca escribe en SIESA.
+ * El único cambio de estado automático es MARCADA → REFLEJADA, cuando la
+ * sincronización ve que el saldo bajó exactamente lo enviado.
  *
- *   LISTA_PARA_SIESA ──marcar──▶ MARCADA_EN_SIESA ──verificar reflejo──▶ REFLEJADA
+ *   LISTA_PARA_SIESA ──descargar archivo──▶ MARCADA_EN_SIESA ──sincronizar──▶ REFLEJADA
  *        │  ▲                          │
  *        │  └────────── devolver ──────┘
  *        ├── eliminar (solo si NUNCA se marcó; borrado definitivo con auditoría)
@@ -420,6 +424,54 @@ async function leerAplicacion(
   return app;
 }
 
+/**
+ * Pasa una aplicación a MARCADA_EN_SIESA dentro de la transacción. `saldoBase` es el
+ * saldo de SIESA contra el que luego se compara; sin él se usa el de la copia.
+ */
+async function marcarEnTx(
+  tx: Pick<TenantPrisma, "carteraConciliacionAplicacion" | "auditoria">,
+  tenantId: string,
+  id: string,
+  quien: ReturnType<typeof actor>,
+  saldoBase?: number,
+) {
+  const app = await leerAplicacion(tx.carteraConciliacionAplicacion, tenantId, id);
+  if (app.estado !== "LISTA_PARA_SIESA") {
+    throw new ErrorNegocio(409, "Solo una aplicación lista para SIESA se puede marcar.");
+  }
+  if (app.factura.estadoSiesa !== "ABIERTA") {
+    throw new ErrorNegocio(409, "La factura ya no está abierta en SIESA.");
+  }
+  const saldo = saldoBase ?? aNumero(app.factura.saldoSiesa);
+  const ahora = new Date();
+  const { count } = await tx.carteraConciliacionAplicacion.updateMany({
+    where: { id, tenantId, estado: "LISTA_PARA_SIESA" },
+    data: {
+      estado: "MARCADA_EN_SIESA",
+      marcadaPorId: quien.id,
+      marcadaPorNombre: quien.nombre,
+      marcadaEn: ahora,
+      // La primera marca nunca se borra ni se sobrescribe: decide si se puede ELIMINAR.
+      primeraMarcaEn: app.primeraMarcaEn ?? ahora,
+      saldoSiesaAlMarcar: saldo,
+    },
+  });
+  if (count === 0)
+    throw new ErrorNegocio(409, "La aplicación cambió de estado. Actualiza y reintenta.");
+  await tx.auditoria.create({
+    data: {
+      tenantId,
+      usuarioId: quien.id,
+      accion: "CONCILIACION_APLICACION_MARCADA_SIESA",
+      detalle: `${quien.nombre} marcó como enviada a SIESA una aplicación de ${aNumero(app.valorAplicado).toLocaleString("es-CO")} (saldo de SIESA visto: ${saldo.toLocaleString("es-CO")}).`,
+      entidadTipo: "CarteraConciliacionAplicacion",
+      entidadId: id,
+      datosAnteriores: JSON.stringify({ estado: "LISTA_PARA_SIESA" }),
+      datosNuevos: JSON.stringify({ estado: "MARCADA_EN_SIESA", saldoSiesaAlMarcar: saldo }),
+    },
+  });
+}
+
 /** POST /aplicaciones/:id/marcar-aplicada-siesa — la persona ya registró el pago a mano en SIESA. */
 export const marcarAplicadaSiesa = (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
@@ -427,45 +479,64 @@ export const marcarAplicadaSiesa = (req: AuthenticatedRequest, res: Response) =>
   const quien = actor(req);
   return ejecutar(res, "marcar la aplicación como registrada en SIESA", () =>
     req.tenantPrisma!.$transaction(async (tx) => {
-      const app = await leerAplicacion(tx.carteraConciliacionAplicacion, tenantId, id);
-      if (app.estado !== "LISTA_PARA_SIESA") {
-        throw new ErrorNegocio(409, "Solo una aplicación lista para SIESA se puede marcar.");
-      }
-      if (app.factura.estadoSiesa !== "ABIERTA") {
-        throw new ErrorNegocio(409, "La factura ya no está abierta en SIESA.");
-      }
-      const ahora = new Date();
-      const { count } = await tx.carteraConciliacionAplicacion.updateMany({
-        where: { id, tenantId, estado: "LISTA_PARA_SIESA" },
-        data: {
-          estado: "MARCADA_EN_SIESA",
-          marcadaPorId: quien.id,
-          marcadaPorNombre: quien.nombre,
-          marcadaEn: ahora,
-          // La primera marca nunca se borra ni se sobrescribe: decide si se puede ELIMINAR.
-          primeraMarcaEn: app.primeraMarcaEn ?? ahora,
-          saldoSiesaAlMarcar: app.factura.saldoSiesa,
-        },
-      });
-      if (count === 0)
-        throw new ErrorNegocio(409, "La aplicación cambió de estado. Actualiza y reintenta.");
-      await tx.auditoria.create({
-        data: {
-          tenantId,
-          usuarioId: quien.id,
-          accion: "CONCILIACION_APLICACION_MARCADA_SIESA",
-          detalle: `${quien.nombre} marcó como registrada en SIESA una aplicación de ${aNumero(app.valorAplicado).toLocaleString("es-CO")} (saldo de SIESA visto: ${aNumero(app.factura.saldoSiesa).toLocaleString("es-CO")}).`,
-          entidadTipo: "CarteraConciliacionAplicacion",
-          entidadId: id,
-          datosAnteriores: JSON.stringify({ estado: "LISTA_PARA_SIESA" }),
-          datosNuevos: JSON.stringify({
-            estado: "MARCADA_EN_SIESA",
-            saldoSiesaAlMarcar: aNumero(app.factura.saldoSiesa),
-          }),
-        },
-      });
+      await marcarEnTx(tx, tenantId, id, quien);
       return { ok: true, estado: "MARCADA_EN_SIESA" };
     }),
+  );
+};
+
+/**
+ * POST /aplicaciones/marcar-enviadas — se descargó el archivo para SIESA: sus pagos
+ * quedan como enviados (no vuelven a salir en otro archivo). Todos o ninguno. El
+ * saldo base se lee de SIESA en este momento, no de la copia (puede estar atrasada).
+ */
+export const marcarEnviadas = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const db = req.tenantPrisma!;
+  const quien = actor(req);
+  const ids = [...new Set((req.body as { aplicacionIds: string[] }).aplicacionIds)];
+
+  let saldos: Map<string, number>;
+  try {
+    const cia = await resolverCiaSiesa(tenantId);
+    if (cia === null) {
+      return res.status(400).json({ message: "Este tenant no tiene compañía de Siesa." });
+    }
+    const filas = await db.carteraConciliacionAplicacion.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, factura: { select: { siesaRowId: true } } },
+    });
+    if (filas.length !== ids.length) {
+      return res
+        .status(404)
+        .json({ message: "Algún pago ya no existe. Genera el archivo de nuevo." });
+    }
+    const enSiesa = await leerEstadoFilasSiesa(
+      cia,
+      filas.map((f) => f.factura.siesaRowId),
+    );
+    saldos = new Map(
+      filas.flatMap((f) => {
+        const estado = enSiesa.get(f.factura.siesaRowId);
+        return estado ? [[f.id, estado.saldo] as const] : [];
+      }),
+    );
+  } catch (error) {
+    console.error("Error al preparar los pagos enviados a Siesa:", error);
+    const siesa = respuestaErrorSiesa(error);
+    return res
+      .status(siesa?.status ?? 500)
+      .json({ message: siesa?.message ?? "No fue posible marcar los pagos como enviados." });
+  }
+
+  return ejecutar(res, "marcar los pagos como enviados a SIESA", () =>
+    db.$transaction(
+      async (tx) => {
+        for (const id of ids) await marcarEnTx(tx, tenantId, id, quien, saldos.get(id));
+        return { ok: true, enviadas: ids.length };
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    ),
   );
 };
 

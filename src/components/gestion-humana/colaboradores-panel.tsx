@@ -193,7 +193,7 @@ export function ColaboradoresPanel({
                       </TableCell>
                       <TableCell className="px-4 py-3 text-center">
                         {emp.strikesCount > 0 ? (
-                          <Badge className="rounded-full border-transparent bg-slate-900 text-white">
+                          <Badge className="rounded-full border-transparent bg-blue-800 text-white">
                             {emp.strikesCount}
                           </Badge>
                         ) : (

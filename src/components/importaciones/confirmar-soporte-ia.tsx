@@ -44,7 +44,7 @@ export function ConfirmarSoporteIa({ ordenId, documentoId, tipoSugerido, onArchi
         type="button"
         disabled={enviando}
         onClick={confirmar}
-        className="rounded bg-blue-600 px-2 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-blue-800 px-2 py-1 font-semibold text-white hover:bg-blue-900 disabled:opacity-50"
       >
         {enviando ? "Archivando…" : "Confirmar y archivar"}
       </button>

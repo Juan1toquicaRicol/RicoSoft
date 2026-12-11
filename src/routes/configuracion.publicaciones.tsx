@@ -102,7 +102,7 @@ const ESTADO_LABEL: Record<EstadoPublicacion, string> = {
 const ESTADO_ESTILO: Record<EstadoPublicacion, string> = {
   PROGRAMADA: "border-slate-300 bg-slate-100 text-slate-700",
   PUBLICADA: "border-blue-200 bg-blue-50 text-blue-800",
-  DESACTIVADA: "border-transparent bg-slate-900 text-white",
+  DESACTIVADA: "border-transparent bg-blue-800 text-white",
   VENCIDA: "border-slate-300 bg-white text-slate-500",
 };
 
@@ -433,7 +433,7 @@ function PublicacionesConfigPage() {
                       </Button>
                       <button
                         onClick={() => setAEliminar(p)}
-                        className="rounded-md p-1.5 align-middle text-slate-500 transition-colors hover:bg-slate-900 hover:text-white"
+                        className="rounded-md p-1.5 align-middle text-slate-500 transition-colors hover:bg-blue-800 hover:text-white"
                         title="Eliminar publicación"
                       >
                         <Trash2 className="inline h-3.5 w-3.5" />

@@ -113,9 +113,12 @@ export function parametrosDeFiltros(
     if (tipo === "pedido") p.estadoPedido = f.estado.trim();
     else p.estado = f.estado.trim();
   }
-  // "hasta" incluye todo ese día.
-  if (f.desde) p.desde = `${f.desde}T00:00:00`;
-  if (f.hasta) p.hasta = `${f.hasta}T23:59:59.999`;
+  // La fecha de un pedido es "solo día" (medianoche UTC, como la entrega Siesa): hay que
+  // pedir el día en UTC, o en Colombia (UTC-5) el de "desde" queda fuera. Las proformas
+  // se filtran por su hora real, así que van en hora local. "hasta" incluye todo ese día.
+  const zona = tipo === "pedido" || tipo === "cotizacion" ? "Z" : "";
+  if (f.desde) p.desde = `${f.desde}T00:00:00${zona}`;
+  if (f.hasta) p.hasta = `${f.hasta}T23:59:59.999${zona}`;
   const min = numeroNoNegativo(f.valorMin);
   const max = numeroNoNegativo(f.valorMax);
   if (min !== undefined) p.valorMin = min;
@@ -123,4 +126,47 @@ export function parametrosDeFiltros(
   const proforma = Number(f.proforma);
   if (tipo === "pedido" && Number.isInteger(proforma) && proforma > 0) p.proformaNumero = proforma;
   return p;
+}
+
+/** Rangos de fecha de un clic. Usan la fecha local del equipo. */
+export const PERIODOS = [
+  { id: "todo", etiqueta: "Todo" },
+  { id: "hoy", etiqueta: "Hoy" },
+  { id: "7dias", etiqueta: "Últimos 7 días" },
+  { id: "mes", etiqueta: "Este mes" },
+  { id: "mesPasado", etiqueta: "Mes pasado" },
+] as const;
+
+export type Periodo = (typeof PERIODOS)[number]["id"];
+
+const fechaIso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+export function rangoPeriodo(
+  periodo: Periodo,
+  hoy: Date = new Date(),
+): Pick<FiltrosBandeja, "desde" | "hasta"> {
+  const [a, m, d] = [hoy.getFullYear(), hoy.getMonth(), hoy.getDate()];
+  const rango = (desde: Date, hasta: Date) => ({ desde: fechaIso(desde), hasta: fechaIso(hasta) });
+  switch (periodo) {
+    case "todo":
+      return { desde: "", hasta: "" };
+    case "hoy":
+      return rango(hoy, hoy);
+    case "7dias":
+      return rango(new Date(a, m, d - 6), hoy);
+    case "mes":
+      return rango(new Date(a, m, 1), hoy);
+    case "mesPasado":
+      return rango(new Date(a, m - 1, 1), new Date(a, m, 0));
+  }
+}
+
+/** Periodo que coincide con las fechas elegidas; null si es un rango a mano. */
+export function periodoDe(f: FiltrosBandeja, hoy: Date = new Date()): Periodo | null {
+  const igual = PERIODOS.find((p) => {
+    const r = rangoPeriodo(p.id, hoy);
+    return r.desde === f.desde && r.hasta === f.hasta;
+  });
+  return igual?.id ?? null;
 }

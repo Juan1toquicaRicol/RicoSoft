@@ -39,7 +39,7 @@ export function MenuConfiguracion({ pathname }: { pathname: string }) {
           onChange={(e) => setConsulta(e.target.value)}
           placeholder="Buscar sección..."
           aria-label="Buscar sección de configuración"
-          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-900"
+          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-800"
         />
       </div>
 

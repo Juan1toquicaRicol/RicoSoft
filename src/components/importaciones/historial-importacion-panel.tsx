@@ -104,7 +104,7 @@ export function HistorialImportacion({
             className={cn(
               "rounded-full border px-3 py-1 text-xs font-semibold",
               filtro === clave
-                ? "border-slate-800 bg-slate-800 text-white"
+                ? "border-blue-800 bg-blue-800 text-white"
                 : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
             )}
           >

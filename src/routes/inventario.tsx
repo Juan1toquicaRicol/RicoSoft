@@ -596,7 +596,7 @@ function Inventario() {
             {puedeVerComprometidoEnPedidos ? (
               <Link
                 to="/comercial/gestion"
-                search={{ tab: "pedidos" }}
+                search={{ tab: "pedidos", estado: "Cantidad Comprometida" }}
                 className="panel p-5 bg-white border-slate-200 shadow-2xs text-left cursor-pointer transition hover:border-slate-300 hover:shadow-md"
               >
                 <TarjetaComprometidoSiesa

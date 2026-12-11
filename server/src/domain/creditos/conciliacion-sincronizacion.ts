@@ -6,8 +6,8 @@
  * Reglas (decisiones confirmadas):
  *  - SIESA es solo lectura y `saldoSiesa` es un snapshot que nunca se edita.
  *  - Los terceros excluidos nunca entran a la copia.
- *  - La sincronización solo OBSERVA y registra el estado de cada fila en SIESA;
- *    no decide nada sobre pagos ni aplicaciones (eso lo hace siempre una persona).
+ *  - Este planificador solo registra el estado de cada fila en SIESA; no decide
+ *    nada sobre aplicaciones (la confirmación automática está en `reflejo-automatico.ts`).
  *  - Una factura saldada no desaparece de t353: queda con fecha de cancelación.
  *    Por eso una fila que dejó de aparecer entre las abiertas se consulta por su
  *    clave y se clasifica como CANCELADA, SALDO_CERO, FUERA_DEL_FILTRO o

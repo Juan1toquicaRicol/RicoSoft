@@ -64,13 +64,8 @@ export async function buscarClientes(cia: number, texto: string): Promise<Client
   return recordset.map((r) => ({ ...r, saldo: Number(r.saldo) }));
 }
 
-export async function facturasAbiertas(
-  cia: number,
-  terceroRowId: number,
-): Promise<FacturaAbierta[]> {
-  const pool = await getSiesaPool();
-  const { recordset } = await pool.request().input("cia", cia).input("tercero", terceroRowId)
-    .query<FacturaAbierta>(`
+// Columnas y cruces de una factura abierta.
+const SELECT_FACTURA = `
       SELECT
         s.f353_rowid AS rowid,
         RTRIM(t.f200_id) AS tercero,
@@ -90,17 +85,52 @@ export async function facturasAbiertas(
       LEFT JOIN t201_mm_clientes c
         ON c.f201_id_cia = s.f353_id_cia
         AND c.f201_rowid_tercero = s.f353_rowid_tercero
-        AND c.f201_id_sucursal = s.f353_id_sucursal
+        AND c.f201_id_sucursal = s.f353_id_sucursal`;
+
+const aFactura = (r: FacturaAbierta): FacturaAbierta => ({
+  ...r,
+  rowid: Number(r.rowid),
+  saldo: Number(r.saldo),
+  consecutivo: Number(r.consecutivo),
+  cuota: Number(r.cuota),
+});
+
+export async function facturasAbiertas(
+  cia: number,
+  terceroRowId: number,
+): Promise<FacturaAbierta[]> {
+  const pool = await getSiesaPool();
+  const { recordset } = await pool.request().input("cia", cia).input("tercero", terceroRowId)
+    .query<FacturaAbierta>(`
+      ${SELECT_FACTURA}
       WHERE ${FILTRO_CARTERA} AND s.f353_rowid_tercero = @tercero
       ORDER BY COALESCE(s.f353_fecha_vcto, s.f353_fecha), s.f353_consec_docto_cruce
     `);
-  return recordset.map((r) => ({
-    ...r,
-    rowid: Number(r.rowid),
-    saldo: Number(r.saldo),
-    consecutivo: Number(r.consecutivo),
-    cuota: Number(r.cuota),
-  }));
+  return recordset.map(aFactura);
+}
+
+/** Las facturas pedidas que TODAVÍA tienen saldo en Siesa (las demás no vuelven). */
+export async function facturasAbiertasPorRowid(
+  cia: number,
+  rowids: number[],
+): Promise<FacturaAbierta[]> {
+  const pool = await getSiesaPool();
+  const unicos = [...new Set(rowids)];
+  const resultado: FacturaAbierta[] = [];
+  // SQL Server admite máximo ~2100 parámetros por consulta.
+  for (let i = 0; i < unicos.length; i += 500) {
+    const peticion = pool.request().input("cia", cia);
+    const marcas = unicos.slice(i, i + 500).map((id, n) => {
+      peticion.input(`r${n}`, id);
+      return `@r${n}`;
+    });
+    const { recordset } = await peticion.query<FacturaAbierta>(`
+      ${SELECT_FACTURA}
+      WHERE ${FILTRO_CARTERA} AND s.f353_rowid IN (${marcas.join(",")})
+    `);
+    resultado.push(...recordset.map(aFactura));
+  }
+  return resultado;
 }
 
 export async function listarBancosYCajas(cia: number) {

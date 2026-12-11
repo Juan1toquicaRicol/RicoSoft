@@ -118,7 +118,7 @@ export function ResumenEmbarque({
                 <button
                   type="button"
                   disabled={confirmando}
-                  className="mt-2 rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="mt-2 rounded bg-blue-800 px-3 py-1 font-semibold text-white hover:bg-blue-900 disabled:opacity-50"
                   onClick={async () => {
                     if (
                       !(await confirmar({

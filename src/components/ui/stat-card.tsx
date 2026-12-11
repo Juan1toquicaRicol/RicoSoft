@@ -38,7 +38,7 @@ export function StatCard({
 }: StatCardProps) {
   const iconoClasses =
     enfasis === "atencion"
-      ? "bg-slate-900 text-white border-slate-900"
+      ? "bg-blue-800 text-white border-blue-800"
       : "bg-blue-50 text-blue-700 border-blue-200";
 
   return (

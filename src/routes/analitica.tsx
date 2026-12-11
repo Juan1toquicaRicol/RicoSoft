@@ -815,7 +815,7 @@ function FilaVendedor({
               e.stopPropagation();
               setAbierto((a) => !a);
             }}
-            className="cursor-pointer rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1"
+            className="cursor-pointer rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-800 focus-visible:ring-offset-1"
           >
             <ChevronDown
               aria-hidden="true"

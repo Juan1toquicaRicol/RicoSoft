@@ -262,10 +262,7 @@ function FilaRegla({
             {regla.evento}
           </span>
           {!regla.activa && (
-            <Badge
-              variant="outline"
-              className="shrink-0 border-transparent bg-slate-900 text-white"
-            >
+            <Badge variant="outline" className="shrink-0 border-transparent bg-blue-800 text-white">
               Inactiva
             </Badge>
           )}
@@ -282,7 +279,7 @@ function FilaRegla({
           {puedeEliminar && (
             <button
               onClick={onEliminar}
-              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors"
+              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-blue-800 transition-colors"
               title="Eliminar regla"
             >
               <Trash2 className="h-3.5 w-3.5" />

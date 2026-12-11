@@ -91,16 +91,24 @@ export const Route = createFileRoute("/facturas/")({
       },
     ],
   }),
+  // ?estado= abre la lista ya filtrada (p. ej. desde el aviso de "factura pendiente").
+  validateSearch: (search: Record<string, unknown>): { estado?: EstadoFactura } => ({
+    estado:
+      typeof search.estado === "string" &&
+      (ESTADOS_FACTURA_FILTRABLES as readonly string[]).includes(search.estado)
+        ? (search.estado as EstadoFactura)
+        : undefined,
+  }),
   component: FacturasPage,
 });
 
-const estadosFilter: (EstadoFactura | "Todas")[] = [
-  "Todas",
+const ESTADOS_FACTURA_FILTRABLES: readonly EstadoFactura[] = [
   "Pendiente",
   "Aprobada",
   "Pagada",
   "Rechazada",
 ];
+const estadosFilter: (EstadoFactura | "Todas")[] = ["Todas", ...ESTADOS_FACTURA_FILTRABLES];
 
 const ACCION_LABEL: Record<"Aprobada" | "Rechazada", { verbo: string; titulo: string }> = {
   Aprobada: { verbo: "aprobar", titulo: "¿Aprobar esta factura?" },
@@ -111,7 +119,13 @@ const PAGE_SIZE = 25;
 
 function FacturasPage() {
   const { empresaActiva, empresas } = useTenant();
-  const [estadoSel, setEstadoSel] = useState<(typeof estadosFilter)[number]>("Todas");
+  const { estado: estadoDeUrl } = Route.useSearch();
+  const [estadoSel, setEstadoSel] = useState<(typeof estadosFilter)[number]>(
+    estadoDeUrl ?? "Todas",
+  );
+  useEffect(() => {
+    if (estadoDeUrl) setEstadoSel(estadoDeUrl);
+  }, [estadoDeUrl]);
   const [q, setQ] = useState("");
   const [qDebounced, setQDebounced] = useState("");
   const [page, setPage] = useState(1);

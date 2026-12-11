@@ -114,7 +114,7 @@ function PanelResumen({ cliente }: { cliente: ClienteSiesa }) {
                   Activo
                 </Badge>
               ) : (
-                <Badge className="bg-slate-900 text-white border-transparent" variant="outline">
+                <Badge className="bg-blue-800 text-white border-transparent" variant="outline">
                   Inactivo
                 </Badge>
               )}

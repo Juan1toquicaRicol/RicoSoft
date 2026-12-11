@@ -416,7 +416,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
             </Link>
             <NotificationBell />
             {user.isSuperadmin && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white border border-slate-900">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-800 text-white border border-blue-800">
                 <ShieldAlert className="h-3.5 w-3.5" /> SuperAdmin
               </span>
             )}

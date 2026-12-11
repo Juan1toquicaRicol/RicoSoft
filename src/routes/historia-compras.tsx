@@ -51,6 +51,15 @@ export const Route = createFileRoute("/historia-compras")({
       },
     ],
   }),
+  // ?estado= abre el historial ya filtrado (p. ej. desde el aviso "Tu solicitud fue aprobada").
+  validateSearch: (search: Record<string, unknown>): { estado?: EstadoFiltro } => ({
+    estado:
+      typeof search.estado === "string" &&
+      (ESTADOS_FILTRO as readonly string[]).includes(search.estado) &&
+      search.estado !== "Todas"
+        ? (search.estado as EstadoFiltro)
+        : undefined,
+  }),
   component: HistoriaComprasPage,
 });
 
@@ -81,7 +90,11 @@ const PAGE_SIZE = 10;
 function HistoriaComprasPage() {
   const { empresaActiva, empresas } = useTenant();
 
-  const [estadoSel, setEstadoSel] = useState<EstadoFiltro>("Todas");
+  const { estado: estadoDeUrl } = Route.useSearch();
+  const [estadoSel, setEstadoSel] = useState<EstadoFiltro>(estadoDeUrl ?? "Todas");
+  useEffect(() => {
+    if (estadoDeUrl) setEstadoSel(estadoDeUrl);
+  }, [estadoDeUrl]);
   const [area, setArea] = useState<string>("__todas__");
   const [solicitante, setSolicitante] = useState("");
   const [desde, setDesde] = useState("");
@@ -174,7 +187,7 @@ function HistoriaComprasPage() {
                   className={cn(
                     "rounded-md border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
                     estadoSel === e
-                      ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                      ? "border-blue-800 bg-blue-800 text-white shadow-2xs"
                       : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                   )}
                 >

@@ -188,7 +188,7 @@ export function ErrorPage({
         )}
 
         {esDev && detalleTecnico && (
-          <pre className="mt-6 max-h-40 overflow-auto rounded-md bg-slate-950 p-3 text-left text-xs text-slate-100">
+          <pre className="mt-6 max-h-40 overflow-auto rounded-md bg-blue-950 p-3 text-left text-xs text-slate-100">
             {detalleTecnico}
           </pre>
         )}

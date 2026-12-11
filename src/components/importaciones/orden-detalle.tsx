@@ -330,7 +330,7 @@ const ICONO_ETAPA: Record<EstadoEtapaVisual, typeof CheckCircle2> = {
 
 const ESTILO_ETAPA: Record<EstadoEtapaVisual, string> = {
   completada: "border-blue-200 bg-blue-50 text-blue-700",
-  actual: "border-slate-900 bg-slate-900 text-white",
+  actual: "border-blue-800 bg-blue-800 text-white",
   pendiente: "border-slate-200 bg-white text-slate-500",
   novedad: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
 };

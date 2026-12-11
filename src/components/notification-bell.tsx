@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNotificaciones, type NotificacionApi } from "@/hooks/use-notificaciones";
 import { cn } from "@/lib/utils";
+import { destinoDeEnlace } from "@/lib/enlaces";
 import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 function tiempoRelativo(fecha: string): string {
@@ -65,7 +66,7 @@ export function NotificationBell() {
 
   const handleClickNotificacion = (n: NotificacionApi) => {
     if (!n.leida) marcarLeida(n.id);
-    if (n.enlace) navigate({ to: n.enlace });
+    if (n.enlace) navigate(destinoDeEnlace(n.enlace));
   };
 
   return (

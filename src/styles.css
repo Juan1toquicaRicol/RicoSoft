@@ -67,15 +67,22 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.03);
-  --shadow-lift: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 10px 20px -5px rgba(0, 0, 0, 0.04);
+  /* Sombras con tinte azul de marca (#1e40af), no grises. */
+  --shadow-2xs: 0 1px 2px 0 rgb(30 64 175 / 0.10);
+  --shadow-xs: 0 1px 3px 0 rgb(30 64 175 / 0.12);
+  --shadow: 0 1px 3px 0 rgb(30 64 175 / 0.14), 0 1px 2px -1px rgb(30 64 175 / 0.10);
+  --shadow-sm: 0 1px 3px 0 rgb(30 64 175 / 0.14), 0 1px 2px -1px rgb(30 64 175 / 0.10);
+  --shadow-md: 0 4px 6px -1px rgb(30 64 175 / 0.15), 0 2px 4px -2px rgb(30 64 175 / 0.10);
+  --shadow-lg: 0 10px 15px -3px rgb(30 64 175 / 0.17), 0 4px 6px -4px rgb(30 64 175 / 0.10);
+  --shadow-xl: 0 20px 25px -5px rgb(30 64 175 / 0.17), 0 8px 10px -6px rgb(30 64 175 / 0.10);
+  --shadow-soft: 0 1px 3px rgb(30 64 175 / 0.08), 0 4px 12px rgb(30 64 175 / 0.06);
+  --shadow-lift: 0 4px 6px -1px rgb(30 64 175 / 0.12), 0 10px 20px -5px rgb(30 64 175 / 0.08);
 }
 
 /*
- * Identidad visual: negro + blanco + grises neutros, con azul como color de
- * acento (acción primaria, foco, selección, información). Las ACCIONES
- * (botones, --success/--destructive/--warning de abajo) siguen siendo
- * monocromas.
+ * Identidad visual: blanco + grises neutros, con azul como color de marca en
+ * botones, pestañas, selección, íconos destacados y sombras. El negro se
+ * reserva para el texto (y el menú lateral). El rojo es para eliminar.
  *
  * ESTADO OPERATIVO (semáforo oficial de Ricol S.A.S. para el flujo comercial y
  * la integración ERP Siesa): cada estado usa SIEMPRE un tono de los cinco
@@ -99,9 +106,9 @@
   --muted-foreground: #475569; /* Slate 600 */
   --accent: #eff6ff;     /* Azul 50 - estado seleccionado/activo */
   --accent-foreground: #1d4ed8;
-  --destructive: #0f172a;    /* Negro/slate 900 - acciones y estados negativos, sin rojo */
+  --destructive: #b91c1c;    /* Rojo - acciones y estados negativos */
   --destructive-foreground: #ffffff;
-  --success: #0f172a;        /* Negro/slate 900 - estados positivos, sin verde */
+  --success: #1e40af;        /* Azul de marca - estados positivos */
   --success-foreground: #ffffff;
   --warning: #475569;        /* Gris neutro - sin ámbar */
   --warning-foreground: #ffffff;

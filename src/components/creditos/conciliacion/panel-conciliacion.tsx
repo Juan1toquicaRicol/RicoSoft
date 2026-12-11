@@ -1,5 +1,15 @@
 import { useState } from "react";
-import { Cloud, Download, Loader2, Upload, Wallet } from "lucide-react";
+import {
+  Download,
+  FileText,
+  History,
+  Landmark,
+  Loader2,
+  Send,
+  Upload,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,7 +26,10 @@ import { VistaCartera } from "./vista-cartera";
 import { VistaExtractos } from "./vista-extractos";
 import { formatFechaHora } from "./utilidades";
 
-type Vista = "cartera" | "extractos" | "listas" | "marcadas" | "historial";
+type Vista = "cartera" | "extractos" | "listas" | "historial";
+
+const SUBPESTANA =
+  "h-11 gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 text-xs font-semibold text-slate-500 hover:text-blue-800 data-[state=active]:border-blue-800 data-[state=active]:bg-transparent data-[state=active]:text-blue-800 data-[state=active]:shadow-none";
 
 /**
  * Pestaña "Conciliación bancaria" de Créditos. Misma distribución que Cartera
@@ -52,6 +65,8 @@ export function PanelConciliacion() {
   const [versionLista, setVersionLista] = useState(0);
   /** Cambia tras refrescar desde aquí: reinicia los filtros de la vista de cartera. */
   const [versionCartera, setVersionCartera] = useState(0);
+  /** Cambia cuando un pago enviado vuelve a la lista: recarga «Listos para SIESA». */
+  const [versionListos, setVersionListos] = useState(0);
 
   const recargarCartera = async () => {
     await refresh();
@@ -62,7 +77,11 @@ export function PanelConciliacion() {
     setSincronizando(true);
     try {
       const respuesta = await sincronizar();
+      const { reflejadas } = respuesta.resumen;
       toast.success(`Copia sincronizada: ${textoResumenSincronizacion(respuesta.resumen)}`);
+      if (reflejadas > 0) {
+        toast.success(`${reflejadas} pago(s) ya están en Siesa y pasaron a Historial.`);
+      }
     } catch (err: unknown) {
       toast.error(
         err instanceof Error ? err.message : "No fue posible sincronizar la cartera desde SIESA.",
@@ -86,20 +105,20 @@ export function PanelConciliacion() {
 
   return (
     <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-        <div className="flex items-start gap-2">
-          <Cloud className="mt-0.5 h-4 w-4 text-blue-600" aria-hidden="true" />
-          <div className="max-w-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <span className="rounded-lg bg-blue-800 p-2 text-white">
+            <Landmark className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
             <h2 className="text-sm font-bold text-slate-900">
               Conciliación bancaria — copia de trabajo
             </h2>
             <p className="text-xs text-slate-500">
-              Copia de las facturas de venta abiertas de tus clientes. Subes el extracto en PDF
-              (solo se procesan los abonos), relacionas cada pago con sus facturas y, tras
-              registrarlo a mano en SIESA, lo marcas aquí. RicoSoft nunca escribe en SIESA y la
-              cartera en vivo no cambia.
+              Sube el extracto, relaciona cada pago con sus facturas y descarga el archivo para
+              SIESA.
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="text-xs text-slate-500">
               {ultimaSincronizacion
                 ? `Última sincronización: ${formatFechaHora(ultimaSincronizacion.finalizadaEn ?? ultimaSincronizacion.iniciadaEn)}${ultimaSincronizacion.ejecutadoPorNombre ? ` · ${ultimaSincronizacion.ejecutadoPorNombre}` : ""}.`
                 : "Aún no se ha sincronizado."}
@@ -112,14 +131,7 @@ export function PanelConciliacion() {
             <Button
               size="sm"
               variant="outline"
-              className="gap-2"
-              onClick={() => setSubirAbierto(true)}
-            >
-              <Upload className="h-4 w-4" aria-hidden="true" /> Subir extracto PDF
-            </Button>
-            <Button
-              size="sm"
-              className="gap-2"
+              className="h-9 gap-2 text-xs font-bold"
               onClick={handleSincronizar}
               disabled={ocupado}
               title="Lee la cartera de SIESA (solo lectura) y actualiza esta copia"
@@ -130,6 +142,13 @@ export function PanelConciliacion() {
                 <Download className="h-4 w-4" aria-hidden="true" />
               )}
               {sincronizando ? "Sincronizando..." : "Traer de SIESA"}
+            </Button>
+            <Button
+              size="sm"
+              className="h-9 gap-2 text-xs font-bold"
+              onClick={() => setSubirAbierto(true)}
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" /> Subir extracto PDF
             </Button>
           </div>
         )}
@@ -145,27 +164,25 @@ export function PanelConciliacion() {
       )}
 
       <Tabs value={vista} onValueChange={(v) => setVista(v as Vista)}>
-        <div className="border-b border-slate-200 px-4 py-2">
-          <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-slate-100 p-1">
-            <TabsTrigger value="cartera" className="text-xs">
-              Cartera
-            </TabsTrigger>
-            <TabsTrigger value="extractos" className="text-xs">
-              Extractos y abonos
-            </TabsTrigger>
-            <TabsTrigger value="listas" className="text-xs">
-              Listos para SIESA
-              {resumen.aplicacionesListas > 0 && ` (${resumen.aplicacionesListas})`}
-            </TabsTrigger>
-            <TabsTrigger value="marcadas" className="text-xs">
-              Por verificar reflejo
-              {resumen.aplicacionesPorVerificar > 0 && ` (${resumen.aplicacionesPorVerificar})`}
-            </TabsTrigger>
-            <TabsTrigger value="historial" className="text-xs">
-              Historial
-            </TabsTrigger>
-          </TabsList>
-        </div>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-slate-200 bg-transparent px-2 py-0">
+          <TabsTrigger value="cartera" className={SUBPESTANA}>
+            <Users className="h-4 w-4" aria-hidden="true" /> Cartera
+          </TabsTrigger>
+          <TabsTrigger value="extractos" className={SUBPESTANA}>
+            <FileText className="h-4 w-4" aria-hidden="true" /> Extractos y abonos
+          </TabsTrigger>
+          <TabsTrigger value="listas" className={SUBPESTANA}>
+            <Send className="h-4 w-4" aria-hidden="true" /> Listos para SIESA
+            {resumen.aplicacionesListas > 0 && (
+              <span className="num rounded-full bg-blue-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                {resumen.aplicacionesListas}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="historial" className={SUBPESTANA}>
+            <History className="h-4 w-4" aria-hidden="true" /> Historial
+          </TabsTrigger>
+        </TabsList>
 
         <TabsContent value="cartera" className="m-0">
           {nuncaSincronizada ? (
@@ -179,7 +196,11 @@ export function PanelConciliacion() {
               }
             />
           ) : (
-            <VistaCartera key={versionCartera} datos={datos} />
+            <VistaCartera
+              key={versionCartera}
+              datos={datos}
+              onVerListas={() => setVista("listas")}
+            />
           )}
         </TabsContent>
 
@@ -195,17 +216,24 @@ export function PanelConciliacion() {
 
         <TabsContent value="listas" className="m-0">
           <VistaAplicaciones
+            key={versionListos}
             modo="LISTAS"
             puedeConciliar={puedeConciliar}
             onCambio={recargarCartera}
           />
-        </TabsContent>
-        <TabsContent value="marcadas" className="m-0">
-          <VistaAplicaciones
-            modo="MARCADAS"
-            puedeConciliar={puedeConciliar}
-            onCambio={recargarCartera}
-          />
+          {resumen.aplicacionesPorVerificar > 0 && (
+            <div className="border-t-4 border-slate-100">
+              <VistaAplicaciones
+                key={`${resumen.aplicacionesPorVerificar}-${ultimaSincronizacion?.iniciadaEn}`}
+                modo="MARCADAS"
+                puedeConciliar={puedeConciliar}
+                onCambio={() => {
+                  setVersionListos((v) => v + 1);
+                  void recargarCartera();
+                }}
+              />
+            </div>
+          )}
         </TabsContent>
         <TabsContent value="historial" className="m-0">
           <VistaAplicaciones

@@ -713,7 +713,7 @@ function UsuariosConfigPage() {
                           {u.isSuperadmin && (
                             <Badge
                               variant="outline"
-                              className="border-transparent bg-slate-900 text-white gap-1"
+                              className="border-transparent bg-blue-800 text-white gap-1"
                             >
                               <Shield className="h-3 w-3" /> Superadmin
                             </Badge>
@@ -783,7 +783,7 @@ function UsuariosConfigPage() {
                           </Badge>
                         ) : (
                           <Badge
-                            className="border-transparent bg-slate-900 text-white gap-1"
+                            className="border-transparent bg-blue-800 text-white gap-1"
                             variant="outline"
                           >
                             <UserX className="h-3 w-3" /> Inactivo

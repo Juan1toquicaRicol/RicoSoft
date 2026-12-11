@@ -109,7 +109,7 @@ describe("VistaCartera (misma distribución que Cartera Siesa)", () => {
   it("suma lo propio de la conciliación: por conciliar, aplicado por reflejar y contadores", () => {
     expect(html).toContain("Aplicado por reflejar");
     expect(html).toContain("Listas para SIESA");
-    expect(html).toContain("Por verificar reflejo");
+    expect(html).not.toContain("Por verificar reflejo");
     expect(html).toContain("saldo de SIESA − lo aplicado sin verificar");
   });
 

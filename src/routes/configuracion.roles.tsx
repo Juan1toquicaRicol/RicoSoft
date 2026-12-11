@@ -495,7 +495,7 @@ function RolesConfigPage() {
                     ) : (
                       <Badge
                         variant="outline"
-                        className="border-transparent bg-slate-900 text-white"
+                        className="border-transparent bg-blue-800 text-white"
                       >
                         Inactivo
                       </Badge>
@@ -574,7 +574,7 @@ function RolesConfigPage() {
                       e.stopPropagation();
                       handleEliminar(rol);
                     }}
-                    className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-blue-800 transition-colors cursor-pointer"
                     title="Eliminar rol"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -601,7 +601,7 @@ function RolesConfigPage() {
                       onChange={(e) => setBusquedaPermiso(e.target.value)}
                       placeholder="Buscar permiso, módulo o área..."
                       aria-label="Buscar permiso"
-                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-900"
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-800"
                     />
                     {gruposAreaFiltrados.length === 0 && (
                       <p className="text-xs text-slate-500">
