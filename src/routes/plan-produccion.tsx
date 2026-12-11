@@ -42,6 +42,7 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { formatCantidad } from "@/lib/data";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/plan-produccion")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PLAN_PRODUCCION_VER),
@@ -133,7 +134,7 @@ function DialogoNuevoPlan({
         </DialogHeader>
         <div className="grid gap-3">
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+            <Label className="text-xs font-semibold text-slate-500 uppercase">
               Referencia (item Siesa)
             </Label>
             <Input
@@ -145,7 +146,7 @@ function DialogoNuevoPlan({
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Producto</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Producto</Label>
             <Input
               value={form.descripcion ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
@@ -154,7 +155,7 @@ function DialogoNuevoPlan({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+              <Label className="text-xs font-semibold text-slate-500 uppercase">
                 Cantidad planeada
               </Label>
               <Input
@@ -167,7 +168,7 @@ function DialogoNuevoPlan({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+              <Label className="text-xs font-semibold text-slate-500 uppercase">
                 Fecha planeada
               </Label>
               <Input
@@ -179,7 +180,7 @@ function DialogoNuevoPlan({
             </div>
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">Notas</Label>
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Notas</Label>
             <Input
               value={form.notas ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
@@ -295,7 +296,7 @@ function PlanProduccionPage() {
 
       <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
         <h2 className="text-sm font-bold text-slate-900">Planes de producción</h2>
-        {loading && <p className="mt-3 text-xs text-slate-500">Cargando...</p>}
+        {loading && <BloqueCargando className="mt-3" etiqueta="Cargando..." />}
         {!loading && planes.length === 0 && (
           <p className="mt-3 text-xs text-slate-500">Todavía no se ha creado ningún plan.</p>
         )}
@@ -304,19 +305,19 @@ function PlanProduccionPage() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Producto
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Cantidad
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Fecha planeada
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Responsable
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Estado
                   </TableHead>
                   <TableHead />

@@ -27,6 +27,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ComparadorRoles } from "@/components/comparador-roles";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/configuracion/roles")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ROLES_VER),
@@ -327,7 +329,13 @@ function RolesConfigPage() {
       nuevo === "GENERAL"
         ? `¿Convertir "${rol.nombre}" en GENERAL? Quedará disponible para asignar en todas las empresas.`
         : `¿Convertir "${rol.nombre}" en exclusivo de esta empresa? Se bloqueará si ya está asignado en otra empresa.`;
-    if (!confirm(mensaje)) return;
+    if (
+      !(await confirmar({
+        titulo: mensaje,
+        accion: nuevo === "GENERAL" ? "Convertir en general" : "Convertir en exclusivo",
+      }))
+    )
+      return;
     try {
       await fetchAuth(`/roles/${rol.id}`, {
         method: "PATCH",
@@ -340,7 +348,14 @@ function RolesConfigPage() {
   };
 
   const handleEliminar = async (rol: RolApi) => {
-    if (!confirm(`¿Eliminar el rol "${rol.nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el rol "${rol.nombre}"?`,
+        accion: "Eliminar rol",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await fetchAuth(`/roles/${rol.id}`, { method: "DELETE" });
       fetchRoles();
@@ -434,9 +449,7 @@ function RolesConfigPage() {
       {error && <p className="text-sm text-slate-900 font-semibold">{error}</p>}
 
       <div className="space-y-3">
-        {loading && roles.length === 0 && (
-          <p className="text-sm text-slate-500">Cargando roles...</p>
-        )}
+        {loading && roles.length === 0 && <BloqueCargando etiqueta="Cargando roles..." />}
         {roles.map((rol) => (
           <div
             key={rol.id}
@@ -448,9 +461,9 @@ function RolesConfigPage() {
             >
               <div className="flex items-center gap-3">
                 {expandido === rol.id ? (
-                  <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                  <ChevronDown className="h-4 w-4 text-slate-500 shrink-0" />
                 ) : (
-                  <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                  <ChevronRight className="h-4 w-4 text-slate-500 shrink-0" />
                 )}
                 <div>
                   <div className="flex items-center gap-2">
@@ -463,7 +476,7 @@ function RolesConfigPage() {
                     {rol.alcance === "GENERAL" ? (
                       <Badge
                         variant="outline"
-                        className="border-emerald-200 bg-emerald-50 text-emerald-700 gap-1"
+                        className="border-estado-success-border bg-estado-success-bg text-estado-success-fg gap-1"
                       >
                         <Globe2 className="h-3 w-3" /> General
                       </Badge>
@@ -506,7 +519,7 @@ function RolesConfigPage() {
                       e.stopPropagation();
                       handleDuplicar(rol);
                     }}
-                    className="h-7 gap-1 text-[11px] font-bold"
+                    className="h-7 gap-1 text-xs font-bold"
                     title="Crear una copia de este rol con los mismos permisos"
                   >
                     <Copy className="h-3 w-3" /> Duplicar
@@ -523,7 +536,7 @@ function RolesConfigPage() {
                         search: { entidadTipo: "Rol", entidadId: rol.id },
                       });
                     }}
-                    className="h-7 gap-1 text-[11px] font-bold"
+                    className="h-7 gap-1 text-xs font-bold"
                     title="Ver el historial de cambios de este rol"
                   >
                     <History className="h-3 w-3" /> Historial
@@ -537,7 +550,7 @@ function RolesConfigPage() {
                       e.stopPropagation();
                       handleToggleActivo(rol);
                     }}
-                    className="h-7 text-[11px] font-bold"
+                    className="h-7 text-xs font-bold"
                   >
                     {rol.activo ? "Desactivar" : "Activar"}
                   </Button>
@@ -550,7 +563,7 @@ function RolesConfigPage() {
                       e.stopPropagation();
                       handleCambiarAlcance(rol);
                     }}
-                    className="h-7 text-[11px] font-bold"
+                    className="h-7 text-xs font-bold"
                   >
                     {rol.alcance === "GENERAL" ? "Hacer exclusivo" : "Hacer general"}
                   </Button>
@@ -561,7 +574,7 @@ function RolesConfigPage() {
                       e.stopPropagation();
                       handleEliminar(rol);
                     }}
-                    className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer"
                     title="Eliminar rol"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -613,14 +626,14 @@ function RolesConfigPage() {
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
                               {cerrada ? "▸" : "▾"} {area.nombre}
                             </span>
-                            <span className="text-[10px] font-semibold text-slate-500">
+                            <span className="text-xs font-semibold text-slate-500">
                               {activos} / {permisosArea.length} activos
                             </span>
                           </button>
                           {!cerrada &&
                             area.modulos.map((modulo) => (
                               <div key={modulo.clave}>
-                                <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-2">
+                                <p className="text-xs uppercase font-bold text-slate-500 tracking-wider mb-2">
                                   {modulo.nombre}
                                 </p>
                                 <div className="space-y-3">
@@ -683,7 +696,7 @@ function RolesConfigPage() {
                                                 </span>
                                                 <Badge
                                                   variant="outline"
-                                                  className="ml-1.5 h-4 px-1 text-[9px] align-middle"
+                                                  className="ml-1.5 h-4 px-1 text-xs align-middle"
                                                 >
                                                   especial
                                                 </Badge>

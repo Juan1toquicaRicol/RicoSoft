@@ -64,6 +64,8 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/facturas/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.FACTURAS_VER),
@@ -153,9 +155,7 @@ function DetalleFactura() {
   if (loading && !factura) {
     return (
       <AppShell title="Cargando factura..." description="RicoSoft Contabilidad">
-        <div className="panel p-12 text-center text-xs text-slate-500 bg-white border-slate-200 shadow-2xs">
-          Cargando...
-        </div>
+        <BloqueCargando className="p-12" etiqueta="Cargando..." />
       </AppShell>
     );
   }
@@ -258,7 +258,7 @@ function DetalleFactura() {
               <h2 className="text-sm font-semibold">Datos Generales de la Factura</h2>
               <div className="flex items-center gap-2">
                 {factura.vencida && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
                     <AlertTriangle className="h-3 w-3" /> Vencida
                   </span>
                 )}
@@ -304,38 +304,36 @@ function DetalleFactura() {
             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               {campos.map(([label, value]) => (
                 <div key={label} className="min-w-0">
-                  <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
                   <dd className="mt-0.5 truncate text-sm font-medium">{value}</dd>
                 </div>
               ))}
             </dl>
             <div className="mt-6 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-3 lg:grid-cols-5">
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-slate-500">Subtotal</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Subtotal</p>
                 <p className="num text-base font-semibold">
                   {money(factura.subtotal, factura.moneda)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-slate-500">IVA</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">IVA</p>
                 <p className="num text-base font-semibold">{money(factura.iva, factura.moneda)}</p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-slate-500">Total a Pagar</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Total a Pagar</p>
                 <p className="num text-lg font-bold text-blue-800">
                   {money(factura.total, factura.moneda)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-slate-500">Total Pagado</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Total Pagado</p>
                 <p className="num text-base font-semibold text-slate-900">
                   {money(totalPagado, factura.moneda)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                  Saldo Pendiente
-                </p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Saldo Pendiente</p>
                 <p className="num text-base font-semibold">
                   {money(saldoPendiente, factura.moneda)}
                 </p>
@@ -391,7 +389,7 @@ function DetalleFactura() {
                   <dd className="font-semibold text-right">
                     {factura.solicitudCompraRel.aprobadaPor || "—"}
                     {factura.solicitudCompraRel.aprobadaEn && (
-                      <span className="block text-[10px] font-normal text-slate-400">
+                      <span className="block text-xs font-normal text-slate-500">
                         {new Date(factura.solicitudCompraRel.aprobadaEn).toLocaleDateString(
                           "es-CO",
                         )}
@@ -405,7 +403,7 @@ function DetalleFactura() {
                       <dt className="text-slate-500">Proveedor ganador</dt>
                       <dd className="font-semibold text-right">
                         {factura.solicitudCompraRel.cotizacionGanadora.proveedorNombre}
-                        <span className="block text-[10px] font-normal text-slate-400">
+                        <span className="block text-xs font-normal text-slate-500">
                           NIT {factura.solicitudCompraRel.cotizacionGanadora.proveedorNit}
                         </span>
                       </dd>
@@ -424,7 +422,7 @@ function DetalleFactura() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-slate-400 italic">
+                  <p className="text-slate-500 italic">
                     Esta solicitud no tuvo cuadro comparativo de cotizaciones.
                   </p>
                 )}
@@ -442,7 +440,7 @@ function DetalleFactura() {
                     <span className="absolute left-[4.5px] top-5 h-[calc(100%+0.5rem)] w-px bg-border" />
                   )}
                   <p className="text-xs font-semibold">{h.accion}</p>
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {new Date(h.fecha).toLocaleString("es-CO")} · {h.actor}
                   </p>
                   {h.detalle && <p className="mt-1 text-xs text-slate-500 italic">{h.detalle}</p>}
@@ -607,11 +605,11 @@ function RegistrarPagoModal({
                 onChange={(e) => setForm({ ...form, valor: Number(e.target.value) })}
                 className={cn(
                   "h-9 text-xs",
-                  excedeSaldo && "border-red-400 focus-visible:ring-red-400",
+                  excedeSaldo && "border-estado-danger-border focus-visible:ring-red-400",
                 )}
               />
               {excedeSaldo && (
-                <p className="text-[11px] font-semibold text-red-600">
+                <p className="text-xs font-semibold text-estado-danger-fg">
                   No puede superar el saldo pendiente ({money(saldoPendiente, moneda)}).
                 </p>
               )}
@@ -639,7 +637,7 @@ function RegistrarPagoModal({
                 </SelectContent>
               </Select>
               {errorMetodosPago && (
-                <p className="text-[11px] text-red-600">
+                <p className="text-xs text-estado-danger-fg">
                   No se pudieron cargar los métodos de pago.
                 </p>
               )}
@@ -668,7 +666,7 @@ function RegistrarPagoModal({
               className="h-9 text-xs"
             />
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             El comprobante se puede adjuntar después de registrar el pago, desde la lista de pagos.
           </p>
           <DialogFooter>
@@ -770,19 +768,17 @@ function CondicionesPagoFactura({
       {!editando ? (
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <div>
-            <dt className="text-[11px] uppercase tracking-wide text-slate-500">Proveedor / NIT</dt>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Proveedor / NIT</dt>
             <dd className="mt-0.5 text-sm font-medium">
               {proveedor} · {nit}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wide text-slate-500">
-              Condiciones de pago
-            </dt>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Condiciones de pago</dt>
             <dd className="mt-0.5 text-sm font-medium">{condicionesPago || "Sin especificar"}</dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="text-[11px] uppercase tracking-wide text-slate-500">
+            <dt className="text-xs uppercase tracking-wide text-slate-500">
               Dónde pagar (banco / cuenta / beneficiario)
             </dt>
             <dd className="mt-0.5 whitespace-pre-wrap text-sm font-medium">
@@ -851,9 +847,12 @@ function PagosFactura({
 
   const handleAnular = async (pago: Pago) => {
     if (
-      !confirm(
-        `¿Anular el pago de ${money(pago.valor, moneda)}? La factura volverá a "Aprobada" si queda saldo pendiente.`,
-      )
+      !(await confirmar({
+        titulo: `¿Anular el pago de ${money(pago.valor, moneda)}?`,
+        descripcion: 'Si queda saldo pendiente, la factura vuelve a "Aprobada".',
+        accion: "Anular pago",
+        destructiva: true,
+      }))
     )
       return;
     setAnulandoId(pago.id);
@@ -909,18 +908,16 @@ function PagosFactura({
                 <p className="font-semibold text-sm">
                   {money(p.valor, moneda)}{" "}
                   {p.estado === "Anulado" && (
-                    <span className="ml-1 text-[10px] font-bold uppercase text-slate-500">
-                      Anulado
-                    </span>
+                    <span className="ml-1 text-xs font-bold uppercase text-slate-500">Anulado</span>
                   )}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   {new Date(p.fecha).toLocaleDateString("es-CO")} · {p.metodoPago}
                   {p.referencia ? ` · Ref: ${p.referencia}` : ""} · Registrado por{" "}
                   {p.registradoPorNombre}
                 </p>
                 {p.observaciones && (
-                  <p className="mt-1 text-[11px] italic text-slate-500">{p.observaciones}</p>
+                  <p className="mt-1 text-xs italic text-slate-500">{p.observaciones}</p>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -1060,7 +1057,14 @@ function DocumentoFactura({
   };
 
   const handleEliminar = async () => {
-    if (!confirm("¿Eliminar el documento adjunto de esta factura?")) return;
+    if (
+      !(await confirmar({
+        titulo: "¿Eliminar el documento adjunto de esta factura?",
+        accion: "Eliminar documento",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await eliminarArchivoFactura(facturaId);
     } catch (err: unknown) {
@@ -1164,7 +1168,7 @@ function DocumentoFactura({
             ) : null}
           </p>
           {archivo.subidoPor && (
-            <p className="text-[10px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Subido por {archivo.subidoPor}
               {archivo.subidoEn ? ` · ${new Date(archivo.subidoEn).toLocaleString("es-CO")}` : ""}
             </p>
@@ -1249,7 +1253,7 @@ function ComentariosFactura({
           placeholder="Escribe un comentario para el equipo..."
           rows={2}
           maxLength={2000}
-          className="flex w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs shadow-xs placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-800"
+          className="flex w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs shadow-xs placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-800"
         />
         <div className="flex items-center justify-between">
           {errorComentario ? (
@@ -1273,9 +1277,7 @@ function ComentariosFactura({
         {comentarios.map((c, i) => (
           <li key={i} className="text-xs">
             <p className="font-semibold">{c.actor}</p>
-            <p className="text-[10px] text-slate-500">
-              {new Date(c.fecha).toLocaleString("es-CO")}
-            </p>
+            <p className="text-xs text-slate-500">{new Date(c.fecha).toLocaleString("es-CO")}</p>
             <p className="mt-1 whitespace-pre-wrap text-slate-700">{c.detalle}</p>
           </li>
         ))}

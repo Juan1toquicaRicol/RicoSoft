@@ -322,7 +322,7 @@ function SeccionInventario() {
           </p>
           {SECCIONES_PARAMETROS_NEGOCIO.map((seccion) => (
             <div key={seccion.titulo} className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
                 {seccion.titulo}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -475,13 +475,13 @@ function ConfiguracionComercialSection() {
           Debe ser igual o superior al siguiente consecutivo vigente.
         </p>
         {errorConsecutivo && (
-          <p role="alert" className="text-xs text-red-600">
+          <p role="alert" className="text-xs text-estado-danger-fg">
             {errorConsecutivo}
           </p>
         )}
       </div>
       {!puedeEditar && (
-        <p className="text-xs text-amber-700">
+        <p className="text-xs text-estado-warning-fg">
           Necesitas el permiso configuracion.editar para modificar esta configuración.
         </p>
       )}
@@ -579,13 +579,13 @@ function ConsecutivoImportacionesSection() {
           </p>
         )}
         {(errorGuardar || error) && (
-          <p role="alert" className="text-xs text-red-600">
+          <p role="alert" className="text-xs text-estado-danger-fg">
             {errorGuardar || error}
           </p>
         )}
       </div>
       {!puedeEditar && (
-        <p className="text-xs text-amber-700">
+        <p className="text-xs text-estado-warning-fg">
           Necesitas el permiso configuracion.editar para modificar esta configuración.
         </p>
       )}

@@ -28,8 +28,8 @@ vi.mock("./biometrico-usuarios.service", () => ({
   usuariosDelBiometrico: (...args: unknown[]) => usuariosMock(...args),
 }));
 
-vi.mock("../../config/prisma", () => ({
-  prisma: {
+vi.mock("../../config/prisma", () => {
+  const modelos = {
     empleadoBiometrico: {
       findMany: (...args: unknown[]) => empleadoBiometricoFindManyMock(...args),
       count: (...args: unknown[]) => empleadoBiometricoCountMock(...args),
@@ -40,8 +40,12 @@ vi.mock("../../config/prisma", () => ({
     fuenteBiometrica: { findFirst: (...args: unknown[]) => fuenteFindFirstMock(...args) },
     empleado: { findFirst: (...args: unknown[]) => empleadoFindFirstMock(...args) },
     auditoria: { create: (...args: unknown[]) => auditoriaCreateMock(...args) },
-  },
-}));
+  };
+  // El cambio y su auditoría van en la misma transacción.
+  return {
+    prisma: { ...modelos, $transaction: (fn: (tx: typeof modelos) => unknown) => fn(modelos) },
+  };
+});
 
 function fakeRes() {
   const res: Partial<Response> = {};

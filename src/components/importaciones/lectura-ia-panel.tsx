@@ -19,7 +19,7 @@ export function LecturaIa({
     vista.motivoError !== null;
 
   return (
-    <details className="text-[10px]" data-testid="lectura-ia">
+    <details className="text-xs" data-testid="lectura-ia">
       <summary
         className={cn(
           "inline-flex cursor-pointer select-none items-center rounded border px-1.5 py-0.5 font-semibold",
@@ -43,10 +43,10 @@ export function LecturaIa({
             </p>
           )}
           {vista.motivoRevision && (
-            <p className="text-amber-800">Revisión: {vista.motivoRevision}</p>
+            <p className="text-estado-warning-fg">Revisión: {vista.motivoRevision}</p>
           )}
           {vista.discrepancias.length > 0 && (
-            <ul className="list-disc pl-4 text-amber-800">
+            <ul className="list-disc pl-4 text-estado-warning-fg">
               {vista.discrepancias.map((d) => (
                 <li key={d.campo}>
                   {d.campo}: reglas «{d.reglas}» vs IA «{d.ia}»

@@ -211,7 +211,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
           />
           <div className="min-w-0 flex-1">
             <h1 className="font-bold text-black text-base leading-none">RicoSoft</h1>
-            <p className="text-[11px] text-black mt-1">Enterprise V1.0</p>
+            <p className="text-xs text-black mt-1">Enterprise V1.0</p>
           </div>
           <button
             onClick={() => setSidebarAbierto(false)}
@@ -235,7 +235,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
                     <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
                   )}
                   <div className="mb-3 space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+                    <div className="text-xs uppercase font-bold text-black px-3 pb-2 tracking-wider">
                       {grupo.nombre}
                     </div>
                     {grupo.modulos.map((m) => {
@@ -264,7 +264,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
               {/* ── MI CUENTA (visible para cualquier usuario autenticado) ── */}
               <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
               <div className="mb-3 space-y-1">
-                <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+                <div className="text-xs uppercase font-bold text-black px-3 pb-2 tracking-wider">
                   Mi cuenta
                 </div>
                 <Link
@@ -285,7 +285,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
                 <>
                   <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
                   <div>
-                    <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+                    <div className="text-xs uppercase font-bold text-black px-3 pb-2 tracking-wider">
                       Administración Global
                     </div>
 
@@ -296,11 +296,11 @@ export function AppShell({ children, title, description, actions }: AppShellProp
                       to="/configuracion"
                       className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
                         pathname.startsWith("/configuracion")
-                          ? "bg-slate-100 text-black font-semibold"
-                          : "hover:bg-slate-100 text-black"
+                          ? "bg-blue-50 text-blue-800 font-semibold border border-blue-100"
+                          : "hover:bg-slate-100 text-black border border-transparent"
                       }`}
                     >
-                      <Settings className="h-4 w-4 text-black" />
+                      <Settings className="h-4 w-4" />
                       <span>Configuración</span>
                     </Link>
                   </div>
@@ -318,12 +318,13 @@ export function AppShell({ children, title, description, actions }: AppShellProp
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-black truncate">{user.nombre}</p>
-              <p className="text-[10px] text-black truncate">{user.email}</p>
+              <p className="text-xs text-black truncate">{user.email}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
             title="Cerrar sesión"
+            aria-label="Cerrar sesión"
             className="shrink-0 p-2 rounded-lg text-black hover:bg-slate-100 transition-colors"
           >
             <LogOut className="h-4 w-4" />
@@ -408,7 +409,7 @@ export function AppShell({ children, title, description, actions }: AppShellProp
             >
               <Inbox className="h-4.5 w-4.5" />
               {pendientesBandeja > 0 && (
-                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
+                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-xs font-bold text-white">
                   {pendientesBandeja > 9 ? "9+" : pendientesBandeja}
                 </span>
               )}

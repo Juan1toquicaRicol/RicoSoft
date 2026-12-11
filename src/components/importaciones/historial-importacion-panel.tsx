@@ -10,14 +10,22 @@ import {
 } from "./historial-importacion";
 
 const ESTILO_NIVEL: Record<NivelHecho, { caja: string; icono: typeof Circle; color: string }> = {
-  problema: { caja: "border-red-200 bg-red-50", icono: XCircle, color: "text-red-600" },
-  alerta: { caja: "border-amber-200 bg-amber-50", icono: AlertTriangle, color: "text-amber-600" },
-  ok: {
-    caja: "border-emerald-200 bg-emerald-50/50",
-    icono: CheckCircle2,
-    color: "text-emerald-600",
+  problema: {
+    caja: "border-estado-danger-border bg-estado-danger-bg",
+    icono: XCircle,
+    color: "text-estado-danger-fg",
   },
-  info: { caja: "border-slate-200 bg-white", icono: Circle, color: "text-slate-400" },
+  alerta: {
+    caja: "border-estado-warning-border bg-estado-warning-bg",
+    icono: AlertTriangle,
+    color: "text-estado-warning-fg",
+  },
+  ok: {
+    caja: "border-estado-success-border bg-emerald-50/50",
+    icono: CheckCircle2,
+    color: "text-estado-success-fg",
+  },
+  info: { caja: "border-slate-200 bg-white", icono: Circle, color: "text-slate-500" },
 };
 
 const ESTILO_RESPONSABLE: Record<ResponsableHecho, string> = {
@@ -58,9 +66,9 @@ export function HistorialImportacion({
   });
 
   const tarjetas: Array<[string, number, string]> = [
-    ["Retrasos", resumen.retrasos, "text-red-700"],
-    ["Documentos", resumen.documentos, "text-amber-700"],
-    ["Pagos", resumen.pagos, "text-amber-700"],
+    ["Retrasos", resumen.retrasos, "text-estado-danger-fg"],
+    ["Documentos", resumen.documentos, "text-estado-warning-fg"],
+    ["Pagos", resumen.pagos, "text-estado-warning-fg"],
     ["Atribuidos a Ricol", resumen.porResponsable.Ricol, "text-blue-700"],
     ["Atribuidos a terceros", resumen.porResponsable.Tercero, "text-violet-700"],
     ["Por determinar", resumen.porResponsable["Por determinar"], "text-slate-700"],
@@ -123,13 +131,13 @@ export function HistorialImportacion({
                     <span className="text-xs font-semibold text-slate-500">
                       {h.fecha ? fecha(h.fecha) : ""}
                     </span>
-                    <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-semibold text-slate-600">
                       {h.categoria}
                     </span>
                     {h.responsable !== "—" && (
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[11px] font-bold",
+                          "rounded-full px-2 py-0.5 text-xs font-bold",
                           ESTILO_RESPONSABLE[h.responsable],
                         )}
                       >

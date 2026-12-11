@@ -232,14 +232,14 @@ function FormularioEmbarque({
         Si la orden está en Borrador, al crearlo pasa a Confirmada.
       </p>
       {propuesta?.conflictos.map((c) => (
-        <p key={c.campo} className="rounded bg-amber-50 p-1.5 text-amber-800">
+        <p key={c.campo} className="rounded bg-estado-warning-bg p-1.5 text-estado-warning-fg">
           En revisión · <b>{c.campo}</b>: {c.valores.join(" / ")} — {c.motivo}
         </p>
       ))}
       <div className="grid gap-2 sm:grid-cols-2">
         {CAMPOS_FORM.map((c) => (
           <label key={c.clave} className="space-y-0.5">
-            <span className="text-[11px] font-semibold text-slate-600">
+            <span className="text-xs font-semibold text-slate-600">
               {c.etiqueta}
               {c.obligatorio && " *"}
             </span>
@@ -250,7 +250,7 @@ function FormularioEmbarque({
               onChange={(e) => setValores({ ...valores, [c.clave]: e.target.value })}
             />
             {propuesta?.evidencias[c.clave] && (
-              <span className="block truncate text-[10px] text-slate-500">
+              <span className="block truncate text-xs text-slate-500">
                 “{propuesta.evidencias[c.clave]}”
               </span>
             )}
@@ -411,7 +411,7 @@ export function BotonConsultarEstado({
                     {contexto.correos && contexto.correos.length > 0 ? (
                       <ListaCorreos correos={contexto.correos} />
                     ) : contexto.correosVinculados === 0 ? (
-                      <p className="text-xs text-amber-800">
+                      <p className="text-xs text-estado-warning-fg">
                         Ningún correo de este responsable está vinculado a la orden, por eso no hay
                         documentación para revisar.
                       </p>
@@ -464,9 +464,9 @@ export function BotonConsultarEstado({
           {fase === "resultado" && (
             <div className="space-y-4 text-xs">
               {actualizaciones && (
-                <div className="space-y-1 rounded-md border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="font-bold text-emerald-800">Se actualizó</p>
-                  <ul className="list-disc pl-4 text-emerald-900">
+                <div className="space-y-1 rounded-md border border-estado-success-border bg-estado-success-bg p-3">
+                  <p className="font-bold text-estado-success-fg">Se actualizó</p>
+                  <ul className="list-disc pl-4 text-estado-success-fg">
                     {lineasActualizacion(actualizaciones).map((l) => (
                       <li key={l}>{l}</li>
                     ))}
@@ -497,7 +497,7 @@ export function BotonConsultarEstado({
                           {documentacion.busquedaGeneral.mensajes.map((m, i) => (
                             <li
                               key={`${m.fecha}-${i}`}
-                              className={m.concuerda ? "text-slate-700" : "text-slate-400"}
+                              className={m.concuerda ? "text-slate-700" : "text-slate-500"}
                             >
                               {new Date(m.fecha).toLocaleDateString("es-CO")} ·{" "}
                               {m.asunto || "(detalle oculto)"} · {m.adjuntos} adjunto(s) ·{" "}
@@ -513,13 +513,19 @@ export function BotonConsultarEstado({
                     )
                   )}
                   {documentacion.aplicados.map((a) => (
-                    <p key={`${a.loteId}-${a.campo}`} className="rounded bg-emerald-50 p-1.5">
+                    <p
+                      key={`${a.loteId}-${a.campo}`}
+                      className="rounded bg-estado-success-bg p-1.5"
+                    >
                       Aplicado en BL {a.blAwb}: <b>{etiquetaCampo(a.campo)}</b> {a.valor}
                       {a.evidencia && <span className="text-slate-500"> — “{a.evidencia}”</span>}
                     </p>
                   ))}
                   {documentacion.revision.map((r, i) => (
-                    <p key={`${r.campo}-${i}`} className="rounded bg-amber-50 p-1.5 text-amber-800">
+                    <p
+                      key={`${r.campo}-${i}`}
+                      className="rounded bg-estado-warning-bg p-1.5 text-estado-warning-fg"
+                    >
                       En revisión · <b>{etiquetaCampo(r.campo)}</b>
                       {r.valores.length > 0 && `: ${r.valores.join(" / ")}`} — {r.motivo}
                     </p>
@@ -531,11 +537,11 @@ export function BotonConsultarEstado({
                       <div className="space-y-1 rounded bg-slate-50 p-2">
                         <p className="font-bold">Documentos de los correos</p>
                         {documentacion.documentos.adjuntados.map((d) => (
-                          <div key={d.id} className="rounded bg-emerald-50 p-1.5">
+                          <div key={d.id} className="rounded bg-estado-success-bg p-1.5">
                             <p>
                               Adjuntado a la importación: <b>{d.nombre}</b> · {d.clasificacion}
                               {!d.legible && d.clasificacion !== "Imagen de correo" && (
-                                <span className="text-amber-800">
+                                <span className="text-estado-warning-fg">
                                   {" "}
                                   — PDF sin texto legible (escaneado); se guardó sin leer sus datos
                                 </span>
@@ -551,7 +557,7 @@ export function BotonConsultarEstado({
                           </div>
                         ))}
                         {documentacion.documentos.distribucion?.movimientos.map((mv, i) => (
-                          <p key={`mv-${i}`} className="rounded bg-emerald-50 p-1.5">
+                          <p key={`mv-${i}`} className="rounded bg-estado-success-bg p-1.5">
                             Archivado: <b>{mv.documento}</b> → {mv.destino}
                           </p>
                         ))}
@@ -596,7 +602,7 @@ export function BotonConsultarEstado({
 
               {respuesta && (
                 <>
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Consulta en vivo · {new Date(respuesta.consultadoEn).toLocaleString("es-CO")}
                   </p>
                   {respuesta.lotes.length === 0 && (
@@ -648,7 +654,7 @@ export function BotonConsultarEstado({
                     </>
                   )}
                   {(respuesta.agecoldexCandidatas?.length ?? 0) > 0 && (
-                    <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3">
+                    <div className="space-y-1 rounded-md border border-estado-warning-border bg-estado-warning-bg p-3">
                       <p className="font-bold">En revisión · reporte de Agecoldex</p>
                       <p className="text-slate-600">
                         Filas del mismo proveedor cuyo BL no coincide con un embarque de esta orden.

@@ -66,6 +66,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 // Declaración indispensable para TanStack Router
 export const Route = createFileRoute("/configuracion/usuarios")({
@@ -652,7 +653,7 @@ function UsuariosConfigPage() {
 
       <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-wrap items-center gap-3">
         <div className="relative max-w-md flex-1 min-w-[220px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
           <Input
             placeholder="Buscar por nombre o correo electrónico..."
             value={search}
@@ -697,10 +698,10 @@ function UsuariosConfigPage() {
                     <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
                       <TableCell
                         colSpan={5}
-                        className="text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                        className="text-xs font-bold uppercase tracking-wider text-slate-500"
                       >
                         {grupo.clave}{" "}
-                        <span className="font-normal text-slate-400">({grupo.filas.length})</span>
+                        <span className="font-normal text-slate-500">({grupo.filas.length})</span>
                       </TableCell>
                     </TableRow>
                   )}
@@ -802,7 +803,7 @@ function UsuariosConfigPage() {
                           </Button>
                           {u.origen === "MEMBRESIA" ? (
                             <span
-                              className="text-xs text-slate-400"
+                              className="text-xs text-slate-500"
                               title={`Esta cuenta se gestiona desde ${u.empresaOrigen}, su empresa hogar.`}
                             >
                               Gestionar desde {u.empresaOrigen}
@@ -828,7 +829,7 @@ function UsuariosConfigPage() {
                                   {u.activo ? "Desactivar" : "Activar"}
                                 </Button>
                               ) : (
-                                !puedeGestionar && <span className="text-xs text-slate-400">—</span>
+                                !puedeGestionar && <span className="text-xs text-slate-500">—</span>
                               )}
                             </>
                           )}
@@ -930,9 +931,9 @@ function UsuariosConfigPage() {
                 </div>
 
                 {cargandoMembresias ? (
-                  <p className="text-xs text-slate-400">Cargando...</p>
+                  <BloqueCargando etiqueta="Cargando..." />
                 ) : membresias.length === 0 ? (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-500">
                     Este usuario solo tiene acceso a su empresa (no tiene membresías adicionales).
                   </p>
                 ) : (
@@ -947,7 +948,7 @@ function UsuariosConfigPage() {
                             <p className="text-xs font-semibold text-slate-800 truncate">
                               {m.tenant.nombre}
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-xs text-slate-500">
                               {m.isSuperadmin ? "Superadmin" : (m.rolRel?.nombre ?? "Sin rol")}
                               {" · "}
                               {m.departamento?.nombre ?? "Sin departamento propio"}
@@ -957,7 +958,7 @@ function UsuariosConfigPage() {
                             <Button
                               size="sm"
                               variant={m.activo ? "outline" : "success"}
-                              className="h-7 text-[11px] px-2"
+                              className="h-7 text-xs px-2"
                               onClick={() => handleToggleMembresia(m)}
                             >
                               {m.activo ? "Activo" : "Inactivo"}
@@ -966,7 +967,7 @@ function UsuariosConfigPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 text-[11px] px-2"
+                                className="h-7 text-xs px-2"
                                 onClick={() =>
                                   editandoMembresiaId === m.id
                                     ? setEditandoMembresiaId(null)
@@ -1048,7 +1049,7 @@ function UsuariosConfigPage() {
 
                 {tenantsDisponiblesParaMembresia.length > 0 && (
                   <div className="rounded-md bg-slate-50 border border-slate-200 p-2.5 space-y-2">
-                    <p className="text-[11px] font-semibold text-slate-600">
+                    <p className="text-xs font-semibold text-slate-600">
                       Dar acceso a otra empresa
                     </p>
                     <Select
@@ -1257,7 +1258,7 @@ function UsuariosConfigPage() {
                 value={nuevoUsuario.password}
                 onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, password: e.target.value })}
               />
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-500">
                 Mínimo 8 caracteres, con mayúscula, minúscula y número.
               </p>
             </div>

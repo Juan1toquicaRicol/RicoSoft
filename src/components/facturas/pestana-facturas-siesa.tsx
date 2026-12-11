@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import { money } from "@/lib/data";
 import { useFacturasSiesa, type FacturaSiesa } from "@/hooks/use-facturas-siesa";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const PAGE_SIZE = 25;
 
@@ -67,7 +68,7 @@ export function PestanaFacturasSiesa() {
           >
             <Database className="h-3 w-3 mr-1" /> Fuente: Siesa (solo lectura)
           </Badge>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Facturas de proveedores registradas en Siesa. No se editan, pagan ni eliminan desde aquí
             — son independientes de las facturas nativas de RicoSoft.
           </p>
@@ -93,19 +94,19 @@ export function PestanaFacturasSiesa() {
           <Table>
             <TableHeader className="bg-slate-100/80">
               <TableRow className="hover:bg-slate-100/80">
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Factura
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Proveedor / NIT
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Fecha factura
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   Valor neto
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   CxP registrado
                 </TableHead>
               </TableRow>
@@ -122,15 +123,13 @@ export function PestanaFacturasSiesa() {
                     <span className="text-blue-800 hover:underline">
                       {f.prefijo ? `${f.prefijo}-${f.numero}` : (f.numero ?? "—")}
                     </span>
-                    <p className="text-[10px] text-slate-400 font-normal">
-                      Siesa #{f.facturaRowId}
-                    </p>
+                    <p className="text-xs text-slate-500 font-normal">Siesa #{f.facturaRowId}</p>
                   </TableCell>
                   <TableCell className="px-4 py-3">
                     <p className="font-bold text-slate-900 truncate max-w-[220px]">
                       {f.terceroNombre || "—"}
                     </p>
-                    <p className="text-[10px] text-slate-500 font-mono">{f.terceroNit || "—"}</p>
+                    <p className="text-xs text-slate-500 font-mono">{f.terceroNit || "—"}</p>
                   </TableCell>
                   <TableCell className="px-4 py-3 text-xs font-mono text-slate-500">
                     {f.fechaDocumentoProveedor
@@ -149,9 +148,7 @@ export function PestanaFacturasSiesa() {
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={5} className="p-0">
                     {loading ? (
-                      <div className="py-12 text-center text-xs text-slate-500">
-                        Cargando facturas de Siesa...
-                      </div>
+                      <BloqueCargando className="py-12" etiqueta="Cargando facturas de Siesa..." />
                     ) : error ? (
                       <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                     ) : (
@@ -216,7 +213,7 @@ export function PestanaFacturasSiesa() {
 
               <div className="space-y-4 text-xs">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5 mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5 mb-2">
                     Proveedor
                   </p>
                   <p className="font-bold text-slate-900">{facturaDetalle.terceroNombre || "—"}</p>
@@ -228,7 +225,7 @@ export function PestanaFacturasSiesa() {
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5 mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5 mb-2">
                     Fechas
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -254,7 +251,7 @@ export function PestanaFacturasSiesa() {
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5 mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5 mb-2">
                     Valores ({facturaDetalle.monedaCausacion || "COP"})
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -292,15 +289,15 @@ export function PestanaFacturasSiesa() {
                       </p>
                     </div>
                   </div>
-                  <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                  <div className="mt-3 rounded-md border border-estado-warning-border bg-estado-warning-bg px-3 py-2">
                     <p className="text-slate-600">CxP registrado en la factura</p>
-                    <p className="font-bold text-amber-900">
+                    <p className="font-bold text-estado-warning-fg">
                       {money(
                         facturaDetalle.valorCxpRegistrado,
                         facturaDetalle.monedaCausacion || "COP",
                       )}
                     </p>
-                    <p className="mt-1 text-[10px] text-amber-700">
+                    <p className="mt-1 text-xs text-estado-warning-fg">
                       Valor tal como quedó causado en la factura — NO es el saldo pendiente actual
                       (pagos u otros movimientos posteriores no se reflejan aquí). El saldo abierto
                       real se consulta en Créditos &gt; Cartera Siesa.

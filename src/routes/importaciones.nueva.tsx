@@ -85,6 +85,7 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money, formatCantidadPeso } from "@/lib/data";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { cn } from "@/lib/utils";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/importaciones/nueva")({
   validateSearch: (
@@ -197,8 +198,8 @@ function ItemDescripcionAutocomplete({
           }}
           placeholder={disponible ? "Escribe para buscar en Siesa..." : undefined}
           className={cn(
-            "h-8 text-[11px] border-slate-300",
-            invalid && !value && "border-red-400 focus-visible:ring-red-300",
+            "h-8 text-xs border-slate-300",
+            invalid && !value && "border-estado-danger-border focus-visible:ring-red-300",
           )}
         />
       </PopoverAnchor>
@@ -208,11 +209,11 @@ function ItemDescripcionAutocomplete({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-3 text-[11px] text-slate-500">
+          <div className="flex items-center justify-center gap-2 py-3 text-xs text-slate-500">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando en Siesa...
           </div>
         ) : opciones.length === 0 ? (
-          <p className="px-2 py-2 text-[11px] text-slate-500">
+          <p className="px-2 py-2 text-xs text-slate-500">
             Ningún ítem de Siesa coincide — puedes seguir escribiendo libremente.
           </p>
         ) : (
@@ -225,7 +226,7 @@ function ItemDescripcionAutocomplete({
                     onSeleccionar(op);
                     setOpen(false);
                   }}
-                  className="w-full rounded-sm px-2 py-1.5 text-left text-[11px] hover:bg-slate-100"
+                  className="w-full rounded-sm px-2 py-1.5 text-left text-xs hover:bg-slate-100"
                 >
                   <p className="font-semibold text-slate-800 truncate">{op.descripcion || "—"}</p>
                   <p className="text-slate-500 truncate">
@@ -267,7 +268,7 @@ function EntradaNuevaOrden() {
   if (loading)
     return (
       <AppShell title="Nueva orden desde correo">
-        <p>Cargando sesión…</p>
+        <BloqueCargando etiqueta="Cargando sesión…" />
       </AppShell>
     );
   if (
@@ -389,7 +390,7 @@ function NuevaOrdenDesdeCorreo({ id }: { id: string }) {
   if (loading)
     return (
       <AppShell title="Nueva orden desde correo">
-        <p>Cargando correo…</p>
+        <BloqueCargando etiqueta="Cargando correo…" />
       </AppShell>
     );
   if (
@@ -841,14 +842,14 @@ function NuevaOrdenIntlPage({
               <div
                 id={ID_ALERTA_ERRORES_ETAPA}
                 role="alert"
-                className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3"
+                className="space-y-1 rounded-md border border-estado-danger-border bg-estado-danger-bg p-3"
               >
-                <p className="text-xs font-bold text-red-700">
+                <p className="text-xs font-bold text-estado-danger-fg">
                   Completa lo siguiente para continuar a la siguiente etapa:
                 </p>
                 <ul className="space-y-0.5">
                   {erroresEtapaActual.map((e, i) => (
-                    <li key={i} className="text-xs text-red-700">
+                    <li key={i} className="text-xs text-estado-danger-fg">
                       • {e.texto}
                     </li>
                   ))}
@@ -892,7 +893,7 @@ function NuevaOrdenIntlPage({
                           "h-9 text-xs border-slate-300",
                           mostrarErroresEtapa &&
                             !form.fechaOrden &&
-                            "border-red-400 focus-visible:ring-red-300",
+                            "border-estado-danger-border focus-visible:ring-red-300",
                         )}
                       />
                     </div>
@@ -966,7 +967,7 @@ function NuevaOrdenIntlPage({
                     <div className="space-y-1">
                       <Label className="text-xs font-semibold text-slate-700">
                         Nombre del Proveedor{" "}
-                        <span className="font-normal text-slate-400">(autocompletado)</span>
+                        <span className="font-normal text-slate-500">(autocompletado)</span>
                       </Label>
                       <Input
                         disabled
@@ -990,7 +991,7 @@ function NuevaOrdenIntlPage({
                           mostrarErroresEtapa &&
                             proveedorNoCatalogado &&
                             !form.proveedorExtranjero &&
-                            "border-red-400 focus-visible:ring-red-300",
+                            "border-estado-danger-border focus-visible:ring-red-300",
                         )}
                       />
                     </div>
@@ -1024,7 +1025,7 @@ function NuevaOrdenIntlPage({
                         </SelectContent>
                       </Select>
                       {errorIncoterms && (
-                        <p className="text-[11px] text-red-600">
+                        <p className="text-xs text-estado-danger-fg">
                           No se pudieron cargar los Incoterms: {errorIncoterms}
                         </p>
                       )}
@@ -1055,7 +1056,7 @@ function NuevaOrdenIntlPage({
                             "h-9 text-xs border-slate-300 bg-white",
                             mostrarErroresEtapa &&
                               !form.paisOrigen &&
-                              "border-red-400 focus-visible:ring-red-300",
+                              "border-estado-danger-border focus-visible:ring-red-300",
                           )}
                         >
                           <SelectValue
@@ -1071,12 +1072,12 @@ function NuevaOrdenIntlPage({
                         </SelectContent>
                       </Select>
                       {mostrarErroresEtapa && !form.paisOrigen && (
-                        <p className="text-[11px] text-red-600">
+                        <p className="text-xs text-estado-danger-fg">
                           El país de origen es obligatorio.
                         </p>
                       )}
                       {errorPaises && (
-                        <p className="text-[11px] text-red-600">
+                        <p className="text-xs text-estado-danger-fg">
                           No se pudieron cargar los países: {errorPaises}
                         </p>
                       )}
@@ -1139,18 +1140,18 @@ function NuevaOrdenIntlPage({
                     </div>
                     <div className="grid grid-cols-2 gap-3 pt-1">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium text-slate-500">
+                        <Label className="text-xs font-medium text-slate-500">
                           Fecha de la tasa
                         </Label>
                         <Input
                           type="date"
                           value={form.tasaCambioFecha}
                           onChange={(e) => setForm({ ...form, tasaCambioFecha: e.target.value })}
-                          className="h-8 text-[11px] border-slate-300"
+                          className="h-8 text-xs border-slate-300"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium text-slate-500">Fuente</Label>
+                        <Label className="text-xs font-medium text-slate-500">Fuente</Label>
                         <Select
                           value={form.tasaCambioFuente || undefined}
                           onValueChange={(val) =>
@@ -1160,7 +1161,7 @@ function NuevaOrdenIntlPage({
                             })
                           }
                         >
-                          <SelectTrigger className="h-8 text-[11px] border-slate-300 bg-white">
+                          <SelectTrigger className="h-8 text-xs border-slate-300 bg-white">
                             <SelectValue placeholder="Selecciona..." />
                           </SelectTrigger>
                           <SelectContent className="bg-white border-slate-200">
@@ -1180,7 +1181,7 @@ function NuevaOrdenIntlPage({
                     {trmOficial && (
                       <p
                         className={cn(
-                          "flex items-center gap-1 text-[11px]",
+                          "flex items-center gap-1 text-xs",
                           trmDifiereMucho ? "text-slate-900 font-semibold" : "text-slate-500",
                         )}
                       >
@@ -1214,7 +1215,7 @@ function NuevaOrdenIntlPage({
                         </SelectContent>
                       </Select>
                       {errorFormasPago && (
-                        <p className="text-[11px] text-red-600">
+                        <p className="text-xs text-estado-danger-fg">
                           No se pudieron cargar las formas de pago: {errorFormasPago}
                         </p>
                       )}
@@ -1260,12 +1261,12 @@ function NuevaOrdenIntlPage({
                       size="xs"
                       variant="outline"
                       onClick={() => setItems([...items, { ...itemVacio }])}
-                      className="h-7 text-[11px] font-bold"
+                      className="h-7 text-xs font-bold"
                     >
                       <Plus className="h-3 w-3 mr-1" /> Agregar ítem
                     </Button>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     <strong>Cantidad</strong>: cantidad comercial comprada en la unidad seleccionada
                     (define el subtotal y el costo unitario). <strong>Peso total (Kg)</strong>: peso
                     físico del ítem completo — un dato aparte que no cambia la cantidad comercial
@@ -1325,7 +1326,7 @@ function NuevaOrdenIntlPage({
                                     };
                                     setItems(next);
                                   }}
-                                  className="h-8 text-[11px] border-slate-300"
+                                  className="h-8 text-xs border-slate-300"
                                 />
                               </TableCell>
                               <TableCell className="px-2 py-1.5">
@@ -1374,7 +1375,7 @@ function NuevaOrdenIntlPage({
                                     };
                                     setItems(next);
                                   }}
-                                  className="h-8 text-[11px] border-slate-300"
+                                  className="h-8 text-xs border-slate-300"
                                 />
                               </TableCell>
                               <TableCell className="px-2 py-1.5">
@@ -1393,10 +1394,10 @@ function NuevaOrdenIntlPage({
                                 >
                                   <SelectTrigger
                                     className={cn(
-                                      "h-8 text-[11px] border-slate-300 bg-white",
+                                      "h-8 text-xs border-slate-300 bg-white",
                                       filaInvalida &&
                                         !item.unidadMedida &&
-                                        "border-red-400 focus-visible:ring-red-300",
+                                        "border-estado-danger-border focus-visible:ring-red-300",
                                     )}
                                   >
                                     <SelectValue
@@ -1412,7 +1413,7 @@ function NuevaOrdenIntlPage({
                                   </SelectContent>
                                 </Select>
                                 {errorUnidadesMedida && (
-                                  <p className="mt-0.5 text-[10px] text-red-600">
+                                  <p className="mt-0.5 text-xs text-estado-danger-fg">
                                     Error cargando unidades.
                                   </p>
                                 )}
@@ -1431,10 +1432,10 @@ function NuevaOrdenIntlPage({
                                     setItems(next);
                                   }}
                                   className={cn(
-                                    "h-8 text-[11px] border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300",
+                                    "h-8 text-xs border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300",
                                     filaInvalida &&
                                       Number(item.cantidad) <= 0 &&
-                                      "border-red-400 focus-visible:ring-red-300",
+                                      "border-estado-danger-border focus-visible:ring-red-300",
                                   )}
                                 />
                               </TableCell>
@@ -1454,10 +1455,10 @@ function NuevaOrdenIntlPage({
                                     };
                                     setItems(next);
                                   }}
-                                  className="h-8 text-[11px] border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300"
+                                  className="h-8 text-xs border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300"
                                 />
                                 {!!item.pesoKg && !!item.cantidad && (
-                                  <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">
+                                  <p className="mt-0.5 whitespace-nowrap text-xs text-slate-500">
                                     {item.cantidad} {item.unidadMedida || "und."} ={" "}
                                     {formatCantidadPeso(Number(item.pesoKg), "KG")}
                                   </p>
@@ -1480,14 +1481,14 @@ function NuevaOrdenIntlPage({
                                     setItems(next);
                                   }}
                                   className={cn(
-                                    "h-8 text-[11px] border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300",
+                                    "h-8 text-xs border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300",
                                     mostrarErroresEtapa &&
                                       Number(item.valorUnitarioFob) < 0 &&
-                                      "border-red-400 focus-visible:ring-red-300",
+                                      "border-estado-danger-border focus-visible:ring-red-300",
                                   )}
                                 />
                               </TableCell>
-                              <TableCell className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                              <TableCell className="px-2 py-1.5 text-right text-xs font-semibold text-slate-700 whitespace-nowrap">
                                 {money(subtotal, form.moneda)}
                               </TableCell>
                               <TableCell className="px-2 py-1.5 text-right">
@@ -1496,7 +1497,7 @@ function NuevaOrdenIntlPage({
                                     type="button"
                                     aria-label={`Quitar ítem ${idx + 1}`}
                                     onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                                    className="text-slate-400 hover:text-slate-900"
+                                    className="text-slate-500 hover:text-slate-900"
                                   >
                                     <Trash2 className="h-3 w-3" />
                                   </button>
@@ -1535,7 +1536,7 @@ function NuevaOrdenIntlPage({
                         className="h-9 text-xs border-slate-300 aria-invalid:border-red-400 aria-invalid:focus-visible:ring-red-300"
                       />
                       {mostrarErroresEtapa && fechaRequeridaInvalida && (
-                        <p className="text-[11px] text-red-600">
+                        <p className="text-xs text-estado-danger-fg">
                           No puede ser anterior a la fecha de la orden.
                         </p>
                       )}
@@ -1561,7 +1562,7 @@ function NuevaOrdenIntlPage({
                           ))}
                         </SelectContent>
                       </Select>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         No reemplaza a quien crea/audita la orden — solo indica quién la gestiona.
                       </p>
                     </div>
@@ -1598,7 +1599,7 @@ function NuevaOrdenIntlPage({
                       <span className="flex flex-wrap items-center gap-2">
                         <span>
                           • {e.texto}{" "}
-                          <span className="text-red-500">
+                          <span className="text-estado-danger-fg">
                             (Etapa {e.etapa}: {ETAPAS_ORDEN[e.etapa - 1].etiqueta})
                           </span>
                         </span>
@@ -1613,7 +1614,7 @@ function NuevaOrdenIntlPage({
                     )}
                   />
                 ) : (
-                  <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                  <p className="flex items-center gap-1 text-xs font-semibold text-estado-success-fg">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Sin errores
                     bloqueantes.
                   </p>
@@ -1721,7 +1722,7 @@ function NuevaOrdenIntlPage({
                 <dd className="font-bold text-slate-900">{items.length}</dd>
               </div>
             </dl>
-            <p className="border-t border-slate-200 px-4 py-3 text-[11px] text-slate-500">
+            <p className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
               Estimado en COP = FOB total × tasa de cambio pactada, sin flete, seguro, arancel ni
               nacionalización todavía (eso se calcula al liquidar cada lote).
             </p>
@@ -1751,7 +1752,7 @@ function NuevaOrdenIntlPage({
                 items={errores}
               />
             ) : (
-              <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
+              <p className="flex items-center gap-1 text-xs font-semibold text-estado-success-fg">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Sin errores bloqueantes.
               </p>
             )}

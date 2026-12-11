@@ -25,7 +25,7 @@ function textoAdjuntos(archivos: ArchivoPublicacion[]) {
 export function ChipAdjuntos({ archivos }: { archivos: ArchivoPublicacion[] }) {
   if (archivos.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
       <Paperclip className="h-3 w-3" /> {textoAdjuntos(archivos)}
     </span>
   );
@@ -75,7 +75,7 @@ function ImagenAdjunta({
 
   if (error) {
     return (
-      <div className="flex aspect-video items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-400">
+      <div className="flex aspect-video items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-500">
         No se pudo cargar la imagen
       </div>
     );
@@ -128,7 +128,7 @@ function VideoAdjunto({
         <Play className="h-6 w-6" />
       )}
       <span className="max-w-full truncate px-3 text-xs font-semibold">{archivo.nombre}</span>
-      <span className="text-[11px] text-slate-300">
+      <span className="text-xs text-slate-300">
         {error ? "No se pudo cargar. Reintentar" : `Reproducir · ${formatTamano(archivo.tamano)}`}
       </span>
     </button>
@@ -182,7 +182,7 @@ function DocumentoAdjunto({
       </div>
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-slate-800">{archivo.nombre}</p>
-        <p className="text-[11px] text-slate-400">{formatTamano(archivo.tamano)}</p>
+        <p className="text-xs text-slate-500">{formatTamano(archivo.tamano)}</p>
       </div>
     </button>
   );
@@ -252,7 +252,7 @@ export function PublicacionDetalleDialog({
                 <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800">
                   {publicacion.tipo}
                 </Badge>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-xs text-slate-500">
                   {new Date(publicacion.fechaEvento ?? publicacion.fechaPublicacion).toLocaleString(
                     "es-CO",
                     {
@@ -269,7 +269,7 @@ export function PublicacionDetalleDialog({
             </DialogHeader>
             <p className="whitespace-pre-wrap text-sm text-slate-600">{publicacion.contenido}</p>
             {publicacion.autorNombre && (
-              <p className="text-[11px] text-slate-400">Publicado por {publicacion.autorNombre}</p>
+              <p className="text-xs text-slate-500">Publicado por {publicacion.autorNombre}</p>
             )}
             {publicacion.archivos.length > 0 && (
               <ListaArchivos publicacionId={publicacion.id} archivos={publicacion.archivos} />

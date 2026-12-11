@@ -130,6 +130,16 @@
   --estado-orange-bg: #fff4e8;       /* Naranja · Pendiente ERP */
   --estado-orange-fg: #9a3412;
   --estado-orange-border: #fdc891;
+  /* ── Gráficas ─ paleta categórica en orden fijo (nunca rotar). Azul de marca
+     primero; el orden pasa la validación de daltonismo (ΔE adyacente ≥ 8).
+     Los tonos 2–5 quedan bajo 3:1 sobre blanco: toda gráfica que los use
+     muestra además la tabla o etiquetas visibles. Ver src/lib/graficas.ts. */
+  --chart-1: #1d4ed8;    /* Azul marca */
+  --chart-2: #f47230;    /* Naranja */
+  --chart-3: #00b894;    /* Aguamarina */
+  --chart-4: #f2a600;    /* Amarillo */
+  --chart-5: #ee7fac;    /* Magenta */
+  --chart-otros: #94a3b8; /* Gris: categoría "Otros" */
   --border: #e2e8f0;     /* Slate 200 */
   --input: #e2e8f0;
   --ring: #2563eb;

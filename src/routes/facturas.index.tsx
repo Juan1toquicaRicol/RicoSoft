@@ -78,6 +78,7 @@ import { requirePermisoGuard } from "@/lib/route-guards";
 import { money, EstadoFactura, PrioridadOptions } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { PLAZO_CREDITO_DIAS_DEFECTO } from "@/lib/constantes-negocio";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/facturas/")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.FACTURAS_VER),
@@ -438,31 +439,31 @@ function FacturasPage() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Factura
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Empresa
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Proveedor / NIT
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Departamento
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Vencimiento
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                     Total
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Prioridad
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                     Estado
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                     Acciones
                   </TableHead>
                 </TableRow>
@@ -488,7 +489,7 @@ function FacturasPage() {
                           >
                             {f.numero}
                           </Link>
-                          <p className="text-[10px] text-slate-400 font-normal">{f.origen}</p>
+                          <p className="text-xs text-slate-500 font-normal">{f.origen}</p>
                         </TableCell>
                         <TableCell className="px-4 py-3">
                           <Badge
@@ -502,7 +503,7 @@ function FacturasPage() {
                           <p className="font-bold text-slate-900 truncate max-w-[200px]">
                             {f.proveedor}
                           </p>
-                          <p className="text-[10px] text-slate-500 font-mono">{f.nit}</p>
+                          <p className="text-xs text-slate-500 font-mono">{f.nit}</p>
                         </TableCell>
                         <TableCell className="px-4 py-3 text-xs text-slate-600 font-semibold">
                           {f.area}
@@ -543,7 +544,7 @@ function FacturasPage() {
                                         estado: "Aprobada",
                                       })
                                     }
-                                    className="h-7 text-[11px]"
+                                    className="h-7 text-xs"
                                   >
                                     <CheckCircle2 className="h-3 w-3 mr-1" /> Aprobar
                                   </Button>
@@ -559,7 +560,7 @@ function FacturasPage() {
                                         estado: "Rechazada",
                                       })
                                     }
-                                    className="h-7 text-[11px]"
+                                    className="h-7 text-xs"
                                   >
                                     <XCircle className="h-3 w-3 mr-1" /> Rechazar
                                   </Button>
@@ -568,7 +569,7 @@ function FacturasPage() {
                             )}
                             {f.estado === "Aprobada" && puedePagar && (
                               <Link to="/facturas/$id" params={{ id: f.id }}>
-                                <Button size="xs" variant="outline" className="h-7 text-[11px]">
+                                <Button size="xs" variant="outline" className="h-7 text-xs">
                                   Registrar Pago
                                 </Button>
                               </Link>
@@ -578,7 +579,7 @@ function FacturasPage() {
                                 size="xs"
                                 variant="ghost"
                                 onClick={() => setFacturaAEliminar({ id: f.id, numero: f.numero })}
-                                className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                                className="h-7 text-xs text-slate-500 hover:text-slate-900"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </Button>
@@ -593,9 +594,7 @@ function FacturasPage() {
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={9} className="p-0">
                       {loading ? (
-                        <div className="py-12 text-center text-xs text-slate-500">
-                          Cargando facturas...
-                        </div>
+                        <BloqueCargando className="py-12" etiqueta="Cargando facturas..." />
                       ) : error ? (
                         <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                       ) : (
@@ -659,7 +658,7 @@ function FacturasPage() {
           <form onSubmit={handleSaveFactura} className="space-y-5 py-2">
             {/* ── FACTURA ── */}
             <div className="space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5">
                 Factura
               </p>
               <div className="space-y-1">
@@ -682,12 +681,12 @@ function FacturasPage() {
                   options={proveedorOpciones.map((p) => ({ value: p.id, label: p.nombre }))}
                 />
                 {proveedorSeleccionado?.nit && (
-                  <p className="text-[11px] text-slate-500">NIT {proveedorSeleccionado.nit}</p>
+                  <p className="text-xs text-slate-500">NIT {proveedorSeleccionado.nit}</p>
                 )}
                 {form.proveedorId === "" &&
                   proveedorOpciones.length === 0 &&
                   !buscandoProveedores && (
-                    <p className="text-[11px] font-semibold text-slate-600">
+                    <p className="text-xs font-semibold text-slate-600">
                       No hay proveedores registrados.{" "}
                       <Link to="/configuracion/proveedores" className="font-semibold underline">
                         Créalos en Configuración
@@ -751,7 +750,7 @@ function FacturasPage() {
 
             {/* ── VALORES ── */}
             <div className="space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5">
                 Valores
               </p>
               <div className="grid grid-cols-3 gap-3">
@@ -792,22 +791,20 @@ function FacturasPage() {
               {alertaValorPreview && (
                 <Alert variant="warning" className="py-2.5">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  <AlertDescription className="text-[11px]">{alertaValorPreview}</AlertDescription>
+                  <AlertDescription className="text-xs">{alertaValorPreview}</AlertDescription>
                 </Alert>
               )}
               {alertaSolicitudPreview && (
                 <Alert variant="warning" className="py-2.5">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  <AlertDescription className="text-[11px]">
-                    {alertaSolicitudPreview}
-                  </AlertDescription>
+                  <AlertDescription className="text-xs">{alertaSolicitudPreview}</AlertDescription>
                 </Alert>
               )}
             </div>
 
             {/* ── RELACIONAR ── */}
             <div className="space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5">
                 Relacionar factura
               </p>
               <div className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-slate-50/60">
@@ -821,7 +818,7 @@ function FacturasPage() {
                         <p className="truncate text-xs font-bold text-blue-900">
                           {solicitudSeleccionada.item}
                         </p>
-                        <p className="text-[11px] text-blue-700">
+                        <p className="text-xs text-blue-700">
                           Pendiente {money(solicitudSeleccionada.saldoPendiente)}
                         </p>
                       </div>
@@ -929,7 +926,7 @@ function FacturasPage() {
 
             {/* ── GESTIÓN ── */}
             <div className="space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 pb-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5">
                 Gestión
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -986,7 +983,7 @@ function FacturasPage() {
                 </div>
               </div>
               {areaDepartamentoId && !cargandoUsuariosArea && usuariosArea.length === 0 && (
-                <p className="text-[11px] font-semibold text-slate-600">
+                <p className="text-xs font-semibold text-slate-600">
                   No hay usuarios asignados a "{form.area}". Asígnalos en Configuración &gt;
                   Usuarios.
                 </p>
@@ -1097,9 +1094,9 @@ function FacturasPage() {
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-slate-900">{s.item}</p>
                       {s.descripcion && (
-                        <p className="truncate text-[11px] text-slate-500">{s.descripcion}</p>
+                        <p className="truncate text-xs text-slate-500">{s.descripcion}</p>
                       )}
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="mt-1 text-xs text-slate-500">
                         {s.proveedor || "Sin proveedor"} ·{" "}
                         {new Date(s.fechaSolicitud).toLocaleDateString("es-CO")} · {s.estado}
                       </p>
@@ -1147,7 +1144,7 @@ function FacturasPage() {
                       Seleccionar
                     </Button>
                   </div>
-                  <div className="mt-2 flex gap-4 text-[11px]">
+                  <div className="mt-2 flex gap-4 text-xs">
                     <span className="text-slate-500">
                       Solicitado <b className="text-slate-800">{money(s.valorEstimado)}</b>
                     </span>

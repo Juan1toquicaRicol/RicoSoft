@@ -161,6 +161,44 @@ export function useVentasGerencial(filtro: FiltroRangoVentas = {}) {
   return { ventas, loading, error, refresh };
 }
 
+export interface VentasAnuales {
+  disponible: boolean;
+  motivo?: string;
+  anio?: number;
+  aniosDisponibles?: number[];
+  /** Enero..diciembre. neto null = mes que aún no llega. */
+  meses?: { mes: number; neto: number | null; bruto: number | null; documentos: number | null }[];
+  totalNeto?: number;
+}
+
+/** Ventas netas de enero a diciembre del año pedido (GET /analitica/ventas/anual). */
+export function useVentasAnuales(anio: number | null) {
+  const [datos, setDatos] = useState<VentasAnuales>({ disponible: false });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let vigente = true;
+    setLoading(true);
+    setError("");
+    fetchAuth(`/analitica/ventas/anual${anio ? `?anio=${anio}` : ""}`)
+      .then((data: VentasAnuales) => {
+        if (vigente) setDatos(data);
+      })
+      .catch((err: unknown) => {
+        if (vigente) setError(err instanceof Error ? err.message : "Error cargando las ventas.");
+      })
+      .finally(() => {
+        if (vigente) setLoading(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [anio]);
+
+  return { datos, loading, error };
+}
+
 export interface VentaVendedor {
   vendedorRowId: number | null;
   vendedorNombre: string | null;

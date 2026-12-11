@@ -142,19 +142,21 @@ export async function crearFuenteBiometrica(req: AuthenticatedRequest, res: Resp
       return res.status(409).json({ message: MENSAJE_SINCRONIZACION_EN_CURSO });
     }
 
-    const fuente = await prisma.fuenteBiometrica.create({
-      data: { tenantId, nombre: nombre.trim(), proveedor: proveedorFinal },
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "BIOMETRICO_FUENTE_CREADA",
-        detalle: `${req.user!.nombre} creó la fuente biométrica "${fuente.nombre}" (${fuente.proveedor}).`,
-        entidadTipo: "FuenteBiometrica",
-        entidadId: fuente.id,
-      },
+    const fuente = await prisma.$transaction(async (tx) => {
+      const creada = await tx.fuenteBiometrica.create({
+        data: { tenantId, nombre: nombre.trim(), proveedor: proveedorFinal },
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "BIOMETRICO_FUENTE_CREADA",
+          detalle: `${req.user!.nombre} creó la fuente biométrica "${creada.nombre}" (${creada.proveedor}).`,
+          entidadTipo: "FuenteBiometrica",
+          entidadId: creada.id,
+        },
+      });
+      return creada;
     });
 
     return res.status(201).json(serializarFuente({ ...fuente, sincronizaciones: [] }));
@@ -208,17 +210,19 @@ export async function actualizarFuenteBiometrica(req: AuthenticatedRequest, res:
       return res.status(400).json({ message: "No se envió ningún campo válido para actualizar." });
     }
 
-    const actualizada = await prisma.fuenteBiometrica.update({ where: { id }, data });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "BIOMETRICO_FUENTE_EDITADA",
-        detalle: `${req.user!.nombre} editó la fuente biométrica "${fuente.nombre}".`,
-        entidadTipo: "FuenteBiometrica",
-        entidadId: fuente.id,
-      },
+    const actualizada = await prisma.$transaction(async (tx) => {
+      const f = await tx.fuenteBiometrica.update({ where: { id }, data });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "BIOMETRICO_FUENTE_EDITADA",
+          detalle: `${req.user!.nombre} editó la fuente biométrica "${fuente.nombre}".`,
+          entidadTipo: "FuenteBiometrica",
+          entidadId: fuente.id,
+        },
+      });
+      return f;
     });
 
     return res.json(serializarFuente({ ...actualizada, sincronizaciones: [] }));
@@ -253,20 +257,19 @@ export async function desactivarFuenteBiometrica(req: AuthenticatedRequest, res:
       return res.json(serializarFuente({ ...fuente, sincronizaciones: [] }));
     }
 
-    const actualizada = await prisma.fuenteBiometrica.update({
-      where: { id },
-      data: { activa: false },
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "BIOMETRICO_FUENTE_DESACTIVADA",
-        detalle: `${req.user!.nombre} desactivó la fuente biométrica "${fuente.nombre}".`,
-        entidadTipo: "FuenteBiometrica",
-        entidadId: fuente.id,
-      },
+    const actualizada = await prisma.$transaction(async (tx) => {
+      const f = await tx.fuenteBiometrica.update({ where: { id }, data: { activa: false } });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "BIOMETRICO_FUENTE_DESACTIVADA",
+          detalle: `${req.user!.nombre} desactivó la fuente biométrica "${fuente.nombre}".`,
+          entidadTipo: "FuenteBiometrica",
+          entidadId: fuente.id,
+        },
+      });
+      return f;
     });
 
     return res.json(serializarFuente({ ...actualizada, sincronizaciones: [] }));

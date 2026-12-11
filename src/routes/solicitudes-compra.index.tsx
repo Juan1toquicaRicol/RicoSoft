@@ -78,6 +78,7 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
 import { money, Prioridad } from "@/lib/data";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const PRIORIDADES_SOLICITUD: Prioridad[] = ["Baja", "Media", "Alta", "Urgente"];
 const PROVEEDOR_MANUAL = "__manual__";
@@ -559,31 +560,31 @@ function SolicitudesCompraPage() {
           <Table>
             <TableHeader className="bg-slate-100/80">
               <TableRow className="hover:bg-slate-100/80">
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Fecha
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Empresa
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Ítem Solicitado
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Departamento / Solicitante
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-center">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-center">
                   Cant.
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   Menor valor
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Prioridad
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                   Estado
                 </TableHead>
-                <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+                <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                   Acciones
                 </TableHead>
               </TableRow>
@@ -626,19 +627,19 @@ function SolicitudesCompraPage() {
                               title={`Ver cotización: ${sol.cotizacion.nombre}`}
                               disabled={descargandoCotizacion}
                               onClick={() => handleVerCotizacion(sol.id)}
-                              className="shrink-0 text-slate-400 hover:text-blue-700"
+                              className="shrink-0 text-slate-500 hover:text-blue-700"
                             >
                               <Paperclip className="h-3 w-3" />
                             </button>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                        <p className="text-xs text-slate-500 truncate max-w-[200px]">
                           {sol.descripcion || "-"}
                         </p>
                       </TableCell>
                       <TableCell className="px-4 py-3">
                         <p className="font-semibold text-slate-900">{sol.solicitante}</p>
-                        <p className="text-[11px] text-slate-500">{sol.area}</p>
+                        <p className="text-xs text-slate-500">{sol.area}</p>
                       </TableCell>
                       <TableCell className="px-4 py-3 text-center font-bold text-xs text-slate-900">
                         {sol.cantidad}
@@ -654,7 +655,7 @@ function SolicitudesCompraPage() {
                       <TableCell className="px-4 py-3">
                         <EstadoBadge estado={sol.estado} />
                         {(sol.estado === "Pendiente" || sol.estado === "En Cotización") && (
-                          <p className="mt-1 text-[10px] font-semibold text-slate-500">
+                          <p className="mt-1 text-xs font-semibold text-slate-500">
                             {sol.cotizacionesResumen.total}/{sol.cotizacionesResumen.maximo}{" "}
                             cotizaciones
                             {sol.cotizacionesResumen.tieneGanadora ? " · ganadora elegida" : ""}
@@ -679,7 +680,7 @@ function SolicitudesCompraPage() {
                                       sol.cotizacionesResumen.maximo,
                                     )
                                   }
-                                  className="h-7 text-[11px]"
+                                  className="h-7 text-xs"
                                 >
                                   <FileSpreadsheet className="h-3 w-3 mr-1" /> Cotizaciones
                                 </Button>
@@ -706,7 +707,7 @@ function SolicitudesCompraPage() {
                                       onClick={() =>
                                         abrirConfirmacion(sol.id, sol.item, "Aprobada")
                                       }
-                                      className="h-7 text-[11px]"
+                                      className="h-7 text-xs"
                                     >
                                       <CheckCircle2 className="h-3 w-3 mr-1" /> Aprobar
                                     </Button>
@@ -728,7 +729,7 @@ function SolicitudesCompraPage() {
                                       onClick={() =>
                                         abrirConfirmacion(sol.id, sol.item, "Rechazada")
                                       }
-                                      className="h-7 text-[11px]"
+                                      className="h-7 text-xs"
                                     >
                                       <XCircle className="h-3 w-3 mr-1" /> Rechazar
                                     </Button>
@@ -741,7 +742,7 @@ function SolicitudesCompraPage() {
                               size="xs"
                               variant="outline"
                               onClick={() => abrirConfirmacion(sol.id, sol.item, "Comprado")}
-                              className="h-7 text-[11px]"
+                              className="h-7 text-xs"
                             >
                               <Package className="h-3 w-3 mr-1" /> Marcar Comprado
                             </Button>
@@ -751,7 +752,7 @@ function SolicitudesCompraPage() {
                               size="xs"
                               variant="ghost"
                               onClick={() => setSolicitudAEliminar({ id: sol.id, item: sol.item })}
-                              className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                              className="h-7 text-xs text-slate-500 hover:text-slate-900"
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -766,9 +767,7 @@ function SolicitudesCompraPage() {
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={9} className="p-0">
                     {loading ? (
-                      <div className="py-12 text-center text-xs text-slate-500">
-                        Cargando solicitudes...
-                      </div>
+                      <BloqueCargando className="py-12" etiqueta="Cargando solicitudes..." />
                     ) : error ? (
                       <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                     ) : (
@@ -901,12 +900,12 @@ function SolicitudesCompraPage() {
               </div>
             </div>
 
-            <p className="-mt-1 text-[11px] font-semibold text-slate-600">
+            <p className="-mt-1 text-xs font-semibold text-slate-600">
               El proveedor se define en el cuadro comparativo de cotizaciones, no aquí: después de
               guardar podrás registrar las 2 o 3 cotizaciones y elegir la ganadora.
             </p>
             {areaDepartamentoId && !cargandoUsuariosArea && usuariosArea.length === 0 && (
-              <p className="-mt-2 text-[11px] font-semibold text-slate-600">
+              <p className="-mt-2 text-xs font-semibold text-slate-600">
                 No hay usuarios asignados a "{form.area}". Asígnalos en Configuración &gt; Usuarios.
               </p>
             )}
@@ -917,7 +916,7 @@ function SolicitudesCompraPage() {
                   <p className="text-xs font-bold text-slate-700">
                     Cotizaciones de proveedor ({filasCotizacion.length}/3)
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Carga las 2 o 3 cotizaciones ahora mismo; el ganador se elige después de
                     guardar, desde el detalle de la solicitud.
                   </p>
@@ -927,7 +926,7 @@ function SolicitudesCompraPage() {
                     type="button"
                     variant="outline"
                     size="xs"
-                    className="h-7 shrink-0 gap-1 text-[11px]"
+                    className="h-7 shrink-0 gap-1 text-xs"
                     onClick={agregarFilaCotizacion}
                   >
                     <Plus className="h-3 w-3" /> Agregar cotización
@@ -941,12 +940,12 @@ function SolicitudesCompraPage() {
                   className="space-y-2 rounded-md border border-slate-200 bg-white p-2.5"
                 >
                   <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold text-slate-600">Cotización {index + 1}</p>
+                    <p className="text-xs font-bold text-slate-600">Cotización {index + 1}</p>
                     {filasCotizacion.length > 1 && (
                       <button
                         type="button"
                         onClick={() => quitarFilaCotizacion(index)}
-                        className="text-slate-400 hover:text-slate-900"
+                        className="text-slate-500 hover:text-slate-900"
                         title="Quitar cotización"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -1029,7 +1028,7 @@ function SolicitudesCompraPage() {
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                     <Input
                       key={`${index}-${formVersion}`}
                       type="file"
@@ -1131,22 +1130,22 @@ function SolicitudesCompraPage() {
               <Table>
                 <TableHeader className="bg-slate-100/80">
                   <TableRow className="hover:bg-slate-100/80">
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
                       Proveedor
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2">
                       NIT
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
                       Valor COP
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
                       Entrega (días)
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-center">
                       Documento
                     </TableHead>
-                    <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
+                    <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-3 py-2 text-right">
                       Acciones
                     </TableHead>
                   </TableRow>
@@ -1172,7 +1171,7 @@ function SolicitudesCompraPage() {
                           type="button"
                           title={`Ver documento: ${c.archivo.nombre}`}
                           onClick={() => handleVerCotizacionProveedor(c.id)}
-                          className="text-slate-400 hover:text-blue-700"
+                          className="text-slate-500 hover:text-blue-700"
                         >
                           <Paperclip className="h-3.5 w-3.5" />
                         </button>
@@ -1198,7 +1197,7 @@ function SolicitudesCompraPage() {
                                       : undefined
                                   }
                                   onClick={() => handleSeleccionarGanadora(c.id)}
-                                  className="h-6 text-[10px]"
+                                  className="h-6 text-xs"
                                 >
                                   Elegir ganadora
                                 </Button>
@@ -1210,7 +1209,7 @@ function SolicitudesCompraPage() {
                               variant="ghost"
                               disabled={accionCotizacionId === c.id}
                               onClick={() => handleEliminarCotizacion(c.id)}
-                              className="h-6 text-[10px] text-slate-500 hover:text-slate-900"
+                              className="h-6 text-xs text-slate-500 hover:text-slate-900"
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -1274,7 +1273,7 @@ function SolicitudesCompraPage() {
                     ]}
                   />
                   {proveedoresDelAreaCotizacion.length === 0 && !buscandoProveedoresCotizacion && (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-slate-500">
                       No hay proveedores asignados a "{cotizacionesModal?.area}" en el catálogo.
                     </p>
                   )}
@@ -1366,7 +1365,7 @@ function SolicitudesCompraPage() {
                     Documento de la cotización *
                   </Label>
                   <div className="flex items-center gap-2">
-                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                     <Input
                       ref={archivoCotizacionRef}
                       required

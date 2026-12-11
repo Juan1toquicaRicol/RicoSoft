@@ -55,6 +55,7 @@ import {
   SelectGroup,
   SelectLabel,
 } from "@/components/ui/select";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/configuracion/catalogos")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.CONFIGURACION_CATALOGOS),
@@ -314,7 +315,7 @@ function CatalogosConfigPage() {
                   </SelectItem>
                 ))}
                 {cargandoTipos && (
-                  <p className="px-2 py-1.5 text-[11px] text-slate-400">Cargando catálogo...</p>
+                  <BloqueCargando className="px-2 py-1.5" etiqueta="Cargando catálogo..." />
                 )}
               </>
             )}
@@ -324,11 +325,11 @@ function CatalogosConfigPage() {
 
       {definicionActual && (
         <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
           <p>
             {definicionActual.descripcion}
             {definicionActual.equivalenteCanonico && (
-              <span className="ml-1 text-slate-400">
+              <span className="ml-1 text-slate-500">
                 — heredado, se mantiene por compatibilidad con datos ya guardados; el catálogo
                 vigente es "
                 {tipos.find((t) => t.tipo === definicionActual.equivalenteCanonico)?.etiqueta ??
@@ -475,7 +476,7 @@ function CatalogosConfigPage() {
                   <TableCell className="font-medium text-slate-800">
                     {valor.etiqueta}
                     {valor.descripcion && (
-                      <p className="mt-0.5 max-w-xs text-[11px] font-normal text-slate-400">
+                      <p className="mt-0.5 max-w-xs text-xs font-normal text-slate-500">
                         {valor.descripcion}
                       </p>
                     )}
@@ -486,7 +487,7 @@ function CatalogosConfigPage() {
                       {valor.alcance === "GENERAL" ? (
                         <Badge
                           variant="outline"
-                          className="border-emerald-200 bg-emerald-50 text-emerald-700 gap-1 w-fit"
+                          className="border-estado-success-border bg-estado-success-bg text-estado-success-fg gap-1 w-fit"
                         >
                           <Globe2 className="h-3 w-3" /> General
                         </Badge>
@@ -499,12 +500,12 @@ function CatalogosConfigPage() {
                         </Badge>
                       )}
                       {valor.sobrescribeGeneral && (
-                        <span className="text-[10px] text-amber-600">Sobrescribe al general</span>
+                        <span className="text-xs text-estado-warning-fg">
+                          Sobrescribe al general
+                        </span>
                       )}
                       {valor.sobrescrito && (
-                        <span className="text-[10px] text-slate-400">
-                          Sobrescrito por esta empresa
-                        </span>
+                        <span className="text-xs text-slate-500">Sobrescrito por esta empresa</span>
                       )}
                     </div>
                   </TableCell>
@@ -542,7 +543,7 @@ function CatalogosConfigPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="text-red-600 hover:bg-red-50"
+                          className="text-estado-danger-fg hover:bg-red-50"
                           onClick={() => setAEliminar(valor)}
                         >
                           Eliminar

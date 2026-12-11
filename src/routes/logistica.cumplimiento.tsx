@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useCumplimientoLogistico } from "@/hooks/use-logistica";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/logistica/cumplimiento")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.DESPACHOS_VER),
@@ -47,7 +48,7 @@ function CumplimientoLogisticoPage() {
     >
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+          <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
           <Input
             type="date"
             value={desde}
@@ -56,7 +57,7 @@ function CumplimientoLogisticoPage() {
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+          <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
           <Input
             type="date"
             value={hasta}
@@ -68,16 +69,12 @@ function CumplimientoLogisticoPage() {
 
       {error && <p className="text-sm font-semibold text-slate-900">{error}</p>}
 
-      {loading && (
-        <div className="panel p-12 text-center text-xs text-slate-500 bg-white border-slate-200 shadow-2xs">
-          Cargando...
-        </div>
-      )}
+      {loading && <BloqueCargando className="p-12" etiqueta="Cargando..." />}
 
       {!loading && cumplimiento && (
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               OTIF (a tiempo)
             </p>
             <p className="num mt-1 flex items-center gap-2 text-3xl font-bold text-slate-900">
@@ -93,7 +90,7 @@ function CumplimientoLogisticoPage() {
             </p>
           </div>
           <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Despachos evaluados
             </p>
             <p className="num mt-1 text-3xl font-bold text-slate-900">
@@ -104,7 +101,7 @@ function CumplimientoLogisticoPage() {
             </p>
           </div>
           <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Sin datos para evaluar
             </p>
             <p className="num mt-1 text-3xl font-bold text-slate-900">
@@ -117,7 +114,7 @@ function CumplimientoLogisticoPage() {
         </div>
       )}
 
-      <p className="mt-6 text-[11px] text-slate-400">
+      <p className="mt-6 text-xs text-slate-500">
         OTIF mide únicamente "a tiempo" (fecha real ≤ fecha estimada). No mide "en full" (cantidad
         completa por línea) — esa comparación requiere un umbral de negocio todavía no definido (ver
         Fase 2.1 del Motor de Decisiones).

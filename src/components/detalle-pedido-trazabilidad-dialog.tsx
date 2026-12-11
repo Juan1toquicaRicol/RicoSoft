@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { LineaPedidoSiesa, useTrazabilidadPedido } from "@/hooks/use-cliente-360";
 import { formatCantidadPeso } from "@/lib/data";
 import { formatearFechaDocumento } from "@/lib/fecha-local";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 const formatFecha = (iso: string | null | undefined) =>
   // Las fechas de Siesa llegan a medianoche UTC: evita el corrimiento de un día en Colombia.
@@ -73,7 +74,7 @@ export function DetallePedidoTrazabilidadDialog({
           </div>
         )}
         {loading ? (
-          <p className="text-sm text-slate-500">Cargando...</p>
+          <BloqueCargando etiqueta="Cargando..." />
         ) : lineas.length === 0 ? (
           <p className="text-sm text-slate-500">{motivo || "Sin líneas para este pedido."}</p>
         ) : (
@@ -94,7 +95,7 @@ export function DetallePedidoTrazabilidadDialog({
                   </p>
                 </div>
                 {linea.remisiones.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-400">Sin remisiones todavía.</p>
+                  <p className="mt-2 text-xs text-slate-500">Sin remisiones todavía.</p>
                 ) : (
                   <table className="mt-2 w-full text-xs">
                     <thead>

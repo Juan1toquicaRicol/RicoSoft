@@ -15,8 +15,8 @@ const permisoUpdateMock = vi.fn();
 const faltaCreateMock = vi.fn();
 const auditoriaCreateMock = vi.fn();
 
-vi.mock("../../config/prisma", () => ({
-  prisma: {
+vi.mock("../../config/prisma", () => {
+  const modelos = {
     empleado: { findFirst: (...a: unknown[]) => empleadoFindFirstMock(...a) },
     permisoLaboral: {
       create: (...a: unknown[]) => permisoCreateMock(...a),
@@ -26,8 +26,12 @@ vi.mock("../../config/prisma", () => ({
     },
     faltaStrike: { create: (...a: unknown[]) => faltaCreateMock(...a) },
     auditoria: { create: (...a: unknown[]) => auditoriaCreateMock(...a) },
-  },
-}));
+  };
+  // El cambio y su auditoría van en la misma transacción.
+  return {
+    prisma: { ...modelos, $transaction: (fn: (tx: typeof modelos) => unknown) => fn(modelos) },
+  };
+});
 
 function fakeRes() {
   const res: Partial<Response> = {};
@@ -274,6 +278,59 @@ describe("crearFalta", () => {
     const res = fakeRes();
     await crearFalta(fakeReq(BODY_FALTA), res);
     expect(res.status).toHaveBeenCalledWith(409);
+    expect(faltaCreateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("validación de entrada (sin 500 por datos inválidos)", () => {
+  it("permiso: días que superan el rango de fechas → 400 sin crear", async () => {
+    const { crearPermisoLaboral } = await import("./permisos-laborales.controller");
+    empleadoFindFirstMock.mockResolvedValue(EMP_ACTIVO);
+    const res = fakeRes();
+    await crearPermisoLaboral(fakeReq({ ...BODY_PERMISO, dias: 4 }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(permisoCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("permiso: días decimales o fechas inválidas → 400 sin crear", async () => {
+    const { crearPermisoLaboral } = await import("./permisos-laborales.controller");
+    empleadoFindFirstMock.mockResolvedValue(EMP_ACTIVO);
+    const decimales = fakeRes();
+    await crearPermisoLaboral(fakeReq({ ...BODY_PERMISO, dias: 1.5 }), decimales);
+    expect(decimales.status).toHaveBeenCalledWith(400);
+    const fecha = fakeRes();
+    await crearPermisoLaboral(fakeReq({ ...BODY_PERMISO, fechaInicio: "abc" }), fecha);
+    expect(fecha.status).toHaveBeenCalledWith(400);
+    expect(permisoCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("permiso: tipo que no es texto o demasiado largo → 400", async () => {
+    const { crearPermisoLaboral } = await import("./permisos-laborales.controller");
+    empleadoFindFirstMock.mockResolvedValue(EMP_ACTIVO);
+    const res = fakeRes();
+    await crearPermisoLaboral(fakeReq({ ...BODY_PERMISO, tipoPermiso: "x".repeat(51) }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(permisoCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("permiso: el alta y su auditoría quedan enlazadas a la entidad", async () => {
+    const { crearPermisoLaboral } = await import("./permisos-laborales.controller");
+    empleadoFindFirstMock.mockResolvedValue(EMP_ACTIVO);
+    permisoCreateMock.mockResolvedValue({ id: "perm-9" });
+    const res = fakeRes();
+    await crearPermisoLaboral(fakeReq(BODY_PERMISO), res);
+    expect(auditoriaCreateMock.mock.calls[0][0].data).toMatchObject({
+      entidadTipo: "PermisoLaboral",
+      entidadId: "perm-9",
+    });
+  });
+
+  it("falta: motivo que no es texto → 400 sin crear", async () => {
+    const { crearFalta } = await import("./faltas.controller");
+    empleadoFindFirstMock.mockResolvedValue(EMP_ACTIVO);
+    const res = fakeRes();
+    await crearFalta(fakeReq({ empleadoId: "emp-1", gravedad: "Leve", motivo: { x: 1 } }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
     expect(faltaCreateMock).not.toHaveBeenCalled();
   });
 });

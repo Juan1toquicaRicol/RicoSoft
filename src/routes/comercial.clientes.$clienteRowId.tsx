@@ -68,6 +68,7 @@ import {
   RESULTADOS_CONTACTO_VALIDOS,
   RESULTADOS_TERMINALES,
 } from "@/hooks/use-oportunidades";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/comercial/clientes/$clienteRowId")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.VENTAS_VER),
@@ -118,7 +119,10 @@ function PanelResumen({ cliente }: { cliente: ClienteSiesa }) {
                 </Badge>
               )}
               {cliente.bloqueadoEstado && (
-                <Badge className="ml-1.5 border-red-200 bg-red-50 text-red-700" variant="outline">
+                <Badge
+                  className="ml-1.5 border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
+                  variant="outline"
+                >
                   Bloqueado
                 </Badge>
               )}
@@ -164,7 +168,10 @@ function PanelResumen({ cliente }: { cliente: ClienteSiesa }) {
 
 function BadgeAlerta() {
   return (
-    <Badge className="gap-1 border-red-200 bg-red-50 text-red-700" variant="outline">
+    <Badge
+      className="gap-1 border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
+      variant="outline"
+    >
       <ShieldAlert className="h-3 w-3" /> Sí
     </Badge>
   );
@@ -203,7 +210,7 @@ function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 
-  if (loading && !data) return <p className="p-6 text-sm text-slate-500">Cargando crédito...</p>;
+  if (loading && !data) return <BloqueCargando className="p-6" etiqueta="Cargando crédito..." />;
   if (!data?.disponible) {
     return (
       <EmptyState
@@ -220,7 +227,7 @@ function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         Snapshot de análisis crediticio — actualizado {formatFechaHora(data.actualizadoEn)}. No
         reemplaza la cartera en vivo (pestaña Cartera).
       </p>
@@ -232,7 +239,7 @@ function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
           { label: "Cartera vencida", value: money(data.carteraVencida ?? 0) },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-[11px] font-semibold uppercase text-slate-500">{k.label}</p>
+            <p className="text-xs font-semibold uppercase text-slate-500">{k.label}</p>
             <p className="num mt-1 text-lg font-bold text-slate-900">{k.value}</p>
           </div>
         ))}
@@ -252,7 +259,10 @@ function PestanaCredito({ clienteRowId }: { clienteRowId: number }) {
 
 function BadgeAlertaTexto({ texto }: { texto: string }) {
   return (
-    <Badge className="gap-1 border-red-200 bg-red-50 text-red-700" variant="outline">
+    <Badge
+      className="gap-1 border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
+      variant="outline"
+    >
       <ShieldAlert className="h-3 w-3" /> {texto}
     </Badge>
   );
@@ -282,7 +292,7 @@ function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 
-  if (loading && !data) return <p className="p-6 text-sm text-slate-500">Cargando cartera...</p>;
+  if (loading && !data) return <BloqueCargando className="p-6" etiqueta="Cargando cartera..." />;
   if (!data?.disponible) {
     return (
       <EmptyState
@@ -303,20 +313,20 @@ function PestanaCartera({ clienteRowId }: { clienteRowId: number }) {
       {data.resumen && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-[11px] text-slate-500">Vencido</p>
-            <p className="num font-bold text-red-700">{money(data.resumen.vencido)}</p>
+            <p className="text-xs text-slate-500">Vencido</p>
+            <p className="num font-bold text-estado-danger-fg">{money(data.resumen.vencido)}</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-[11px] text-slate-500">Por vencer</p>
-            <p className="num font-bold text-amber-700">{money(data.resumen.porVencer)}</p>
+            <p className="text-xs text-slate-500">Por vencer</p>
+            <p className="num font-bold text-estado-warning-fg">{money(data.resumen.porVencer)}</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-[11px] text-slate-500">Al día</p>
+            <p className="text-xs text-slate-500">Al día</p>
             <p className="num font-bold text-blue-700">{money(data.resumen.alDia)}</p>
           </div>
         </div>
       )}
-      <p className="text-[11px] text-slate-500">{data.items.length} documentos abiertos en Siesa</p>
+      <p className="text-xs text-slate-500">{data.items.length} documentos abiertos en Siesa</p>
       <TablaDocumentosCartera documentos={data.items} />
     </div>
   );
@@ -334,7 +344,7 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
   }, [clienteRowId]);
 
   if (loading && items.length === 0)
-    return <p className="p-6 text-sm text-slate-500">Cargando pedidos...</p>;
+    return <BloqueCargando className="p-6" etiqueta="Cargando pedidos..." />;
   if (!disponible) {
     return <EmptyState icon={ShoppingCart} title="Sin pedidos disponibles" description={motivo} />;
   }
@@ -386,7 +396,7 @@ function PestanaPedidos({ clienteRowId }: { clienteRowId: number }) {
                   {p.backorder && (
                     <Badge
                       variant="outline"
-                      className="border-amber-200 bg-amber-50 text-amber-700"
+                      className="border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg"
                     >
                       Backorder
                     </Badge>
@@ -444,7 +454,7 @@ function PestanaRemisiones({ clienteRowId }: { clienteRowId: number }) {
   };
 
   if (loading && items.length === 0)
-    return <p className="p-6 text-sm text-slate-500">Cargando remisiones...</p>;
+    return <BloqueCargando className="p-6" etiqueta="Cargando remisiones..." />;
   if (!disponible) {
     return <EmptyState icon={Truck} title="Sin remisiones disponibles" description={motivo} />;
   }
@@ -503,7 +513,7 @@ function PestanaRemisiones({ clienteRowId }: { clienteRowId: number }) {
             <DialogTitle>Detalle de la remisión {remisionAbierta}</DialogTitle>
           </DialogHeader>
           {cargandoDetalle ? (
-            <p className="text-sm text-slate-500">Cargando...</p>
+            <BloqueCargando etiqueta="Cargando..." />
           ) : (
             <Table>
               <TableHeader>
@@ -524,9 +534,9 @@ function PestanaRemisiones({ clienteRowId }: { clienteRowId: number }) {
                         variant="outline"
                         className={
                           l.origen === "DEVOLUCION"
-                            ? "border-red-200 bg-red-50 text-red-700"
+                            ? "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
                             : l.origen === "VENTA_DIRECTA"
-                              ? "border-amber-200 bg-amber-50 text-amber-700"
+                              ? "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg"
                               : "border-blue-200 bg-blue-50 text-blue-800"
                         }
                       >
@@ -561,7 +571,7 @@ function PestanaFacturas({ clienteRowId }: { clienteRowId: number }) {
   }, [clienteRowId]);
 
   if (loading && items.length === 0)
-    return <p className="p-6 text-sm text-slate-500">Cargando facturas...</p>;
+    return <BloqueCargando className="p-6" etiqueta="Cargando facturas..." />;
   if (!disponible) {
     return <EmptyState icon={FileText} title="Sin facturas disponibles" description={motivo} />;
   }
@@ -620,7 +630,7 @@ function PestanaProductos({ clienteRowId }: { clienteRowId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteRowId]);
 
-  if (loading && !data) return <p className="p-6 text-sm text-slate-500">Cargando productos...</p>;
+  if (loading && !data) return <BloqueCargando className="p-6" etiqueta="Cargando productos..." />;
   if (!data?.disponible || !data.productos || data.productos.length === 0) {
     return (
       <EmptyState
@@ -727,7 +737,7 @@ function PestanaActividad({
           {compromisosPendientes.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"
+              className="flex items-center justify-between rounded-lg border border-estado-warning-border bg-estado-warning-bg px-3 py-2"
             >
               <div>
                 <p className="text-sm font-semibold text-slate-900">{c.proximaAccion}</p>
@@ -754,7 +764,7 @@ function PestanaActividad({
           {compromisosCompletados.map((c) => (
             <div key={c.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
               <p className="text-sm text-slate-700">{c.proximaAccion}</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 Completado {formatFechaHora(c.compromisoCompletadoEn)} por{" "}
                 {c.compromisoCompletadoPor}
               </p>
@@ -766,7 +776,7 @@ function PestanaActividad({
       <div className="space-y-2">
         <h4 className="text-xs font-bold uppercase text-slate-500">Timeline</h4>
         {loading && seguimientos.length === 0 ? (
-          <p className="text-sm text-slate-500">Cargando actividad...</p>
+          <BloqueCargando etiqueta="Cargando actividad..." />
         ) : seguimientos.length === 0 ? (
           <EmptyState icon={MessageSquare} title="Sin actividad comercial registrada todavía" />
         ) : (

@@ -24,6 +24,7 @@ import { aplicarTablaProveedor, type FilaConFecha } from "./importaciones-tabla-
 import { conciliarAduana } from "./importaciones-conciliacion-aduana";
 import { reconocerDocumentosGuardados } from "./importaciones-reconocer-guardados";
 import { leerAvisosDeCorreos, type TextoCorreo } from "./importaciones-avisos-correo";
+import type { ContextoCorreo } from "../../integrations/document-extraction/gemini-lector-correo";
 import {
   buscarHallazgosEnGmail,
   LIMITES_REVISION_COMPLETA,
@@ -1026,6 +1027,7 @@ export interface ResultadoRevisionCorreos {
 }
 
 const MAX_CORREOS_IA_POR_CICLO = 15;
+const unicos = (xs: Array<string | null>) => [...new Set(xs.filter((x): x is string => !!x))];
 
 export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCorreos> {
   const resultado: ResultadoRevisionCorreos = {
@@ -1056,12 +1058,22 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
         continue;
       }
       let textos: TextoCorreo[] = [];
+      let contexto: ContextoCorreo | undefined;
       const r = await aplicarDocumentacionOrden(o.tenantId, o.id, null, email, {
         buscarEnGmail: async (buzon, datos, lotes) => {
           const hallado = await buscarHallazgosEnGmail(buzon, datos, lotes, {
             limites: LIMITES_REVISION_COMPLETA,
           });
           textos = hallado?.textos ?? [];
+          contexto = {
+            proveedor: datos.proveedorExtranjero,
+            pedidos: datos.referencias?.pedidos,
+            bls: unicos([...(datos.referencias?.bls ?? []), ...lotes.map((l) => l.blAwb)]),
+            contenedores: unicos([
+              ...(datos.referencias?.contenedores ?? []),
+              ...lotes.map((l) => l.contenedor),
+            ]),
+          };
           return hallado;
         },
         adjuntar: { actorNombre: "Sistema", transito: true, pagos: true },
@@ -1081,6 +1093,7 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
         await leerAvisosDeCorreos(o.tenantId, o.id, textos, {
           lector: lectorCorreo,
           presupuesto: presupuestoCorreos,
+          contexto,
         });
       }
       await reconocerDocumentosGuardados(o.tenantId, o.id);

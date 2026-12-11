@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Clock, Download, Loader2, RefreshCw } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatoHoraReloj, hoyLocal } from "@/lib/hora-reloj";
-import { fetchAuth } from "@/lib/session";
+import { fetchAuth, fetchAuthBlob } from "@/lib/session";
 
 interface MarcacionBiometrica {
   id: string;
@@ -41,7 +41,7 @@ interface PaginaMarcaciones {
 }
 
 const POR_PAGINA = 20;
-const TH = "text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
+const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
 
 const TIPO: Record<string, string> = {
   ENTRADA: "Entrada",
@@ -58,8 +58,39 @@ export function BiometricoMarcacionesPanel() {
   const [datos, setDatos] = useState<PaginaMarcaciones | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const [exportando, setExportando] = useState(false);
 
+  const exportar = async () => {
+    // Sin fechas elegidas se exporta el mes en curso.
+    const hoy = hoyLocal();
+    const fechaHasta = hasta || hoy;
+    const fechaDesde = desde || `${fechaHasta.slice(0, 8)}01`;
+    setExportando(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ fechaDesde, fechaHasta });
+      const blob = await fetchAuthBlob(
+        `/gestion-humana/biometrico/reporte-asistencia?${params}`,
+        120_000,
+      );
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `asistencia_${fechaDesde}_a_${fechaHasta}.xlsx`;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No fue posible exportar el reporte.");
+    } finally {
+      setExportando(false);
+    }
+  };
+
+  // Solo la respuesta de la última consulta pinta la tabla: si el usuario cambia
+  // filtros rápido, una respuesta lenta anterior no pisa la actual.
+  const ultimaConsulta = useRef(0);
   const cargar = useCallback(async () => {
+    const consulta = ++ultimaConsulta.current;
     setCargando(true);
     try {
       const params = new URLSearchParams({ page: String(pagina), limit: String(POR_PAGINA) });
@@ -68,12 +99,14 @@ export function BiometricoMarcacionesPanel() {
       if (desde) params.set("fechaDesde", desde);
       if (hasta) params.set("fechaHasta", hasta);
       const resultado = await fetchAuth(`/gestion-humana/biometrico/marcaciones?${params}`);
+      if (consulta !== ultimaConsulta.current) return;
       setDatos(resultado as PaginaMarcaciones);
       setError("");
     } catch (err: unknown) {
+      if (consulta !== ultimaConsulta.current) return;
       setError(err instanceof Error ? err.message : "No fue posible cargar las marcaciones.");
     } finally {
-      setCargando(false);
+      if (consulta === ultimaConsulta.current) setCargando(false);
     }
   }, [pagina, tipoMarcacion, desde, hasta]);
 
@@ -97,16 +130,33 @@ export function BiometricoMarcacionesPanel() {
             </p>
           )}
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="h-8 gap-2 text-xs"
-          onClick={() => void cargar()}
-          disabled={cargando}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} /> Actualizar
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 gap-2 text-xs"
+            onClick={() => void exportar()}
+            disabled={exportando}
+            title="Asistencia día por día y totales, según las fechas Desde y Hasta. Sin fechas, el mes en curso."
+          >
+            {exportando ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            Exportar a Excel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 gap-2 text-xs"
+            onClick={() => void cargar()}
+            disabled={cargando}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} /> Actualizar
+          </Button>
+        </div>
       </header>
 
       <div className="p-4 space-y-4">
@@ -194,7 +244,7 @@ export function BiometricoMarcacionesPanel() {
         </div>
 
         {datos && !datos.nombresDisponibles && datos.items.length > 0 && (
-          <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+          <Alert className="border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg">
             <AlertDescription className="text-xs">
               No se pudieron leer los nombres del biométrico en este momento; se muestra solo el ID
               de cada usuario.
@@ -219,7 +269,7 @@ export function BiometricoMarcacionesPanel() {
             description={
               datos.ultimaMarcacion
                 ? `Prueba con otro rango o quita los filtros. La última marcación guardada es del ${formatoHoraReloj(datos.ultimaMarcacion)}: si es anterior al día que buscas, aún no han llegado las de ese día (la sincronización corre cada minuto).`
-                : "Todavía no se ha guardado ninguna marcación. Revisa la vista Sincronizaciones."
+                : "Todavía no se ha guardado ninguna marcación. Revisa las sincronizaciones en Configuración › Monitoreo."
             }
           />
         ) : (
@@ -245,7 +295,7 @@ export function BiometricoMarcacionesPanel() {
                         <span className="font-semibold text-slate-900">
                           {m.usuarioBiometrico?.nombre ?? "Sin nombre en el biométrico"}
                         </span>
-                        <span className="block text-[11px] text-slate-500">
+                        <span className="block text-xs text-slate-500">
                           ID {m.externalUserId}
                           {m.usuarioBiometrico?.codigo
                             ? ` · Código ${m.usuarioBiometrico.codigo}`

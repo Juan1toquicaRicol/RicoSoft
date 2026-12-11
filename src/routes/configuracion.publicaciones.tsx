@@ -255,7 +255,7 @@ function PublicacionesConfigPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <Input
             placeholder="Buscar publicaciones..."
             value={busqueda}
@@ -367,7 +367,7 @@ function PublicacionesConfigPage() {
                       >
                         {p.titulo}
                       </button>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
                         <span>{p.tipo}</span>
                         <ChipAdjuntos archivos={p.archivos} />
                       </div>
@@ -382,7 +382,7 @@ function PublicacionesConfigPage() {
                       {p.alcance === "GENERAL" ? (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+                          className="gap-1 border-estado-success-border bg-estado-success-bg text-estado-success-fg"
                         >
                           <Globe2 className="h-3 w-3" /> General
                         </Badge>
@@ -433,7 +433,7 @@ function PublicacionesConfigPage() {
                       </Button>
                       <button
                         onClick={() => setAEliminar(p)}
-                        className="rounded-md p-1.5 align-middle text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
+                        className="rounded-md p-1.5 align-middle text-slate-500 transition-colors hover:bg-slate-900 hover:text-white"
                         title="Eliminar publicación"
                       >
                         <Trash2 className="inline h-3.5 w-3.5" />
@@ -688,7 +688,7 @@ function FormularioPublicacion({
                 onChange={(e) => setFechaPublicacion(e.target.value)}
                 className="h-9 text-sm"
               />
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-500">
                 Vacío = se publica de inmediato. Una fecha futura la programa: no se verá en el
                 Inicio hasta esa fecha.
               </p>
@@ -701,7 +701,7 @@ function FormularioPublicacion({
                 onChange={(e) => setFechaVencimiento(e.target.value)}
                 className="h-9 text-sm"
               />
-              <p className="text-[11px] text-slate-400">Opcional. Deja de verse al cumplirse.</p>
+              <p className="text-xs text-slate-500">Opcional. Deja de verse al cumplirse.</p>
             </div>
           </div>
 
@@ -722,7 +722,7 @@ function FormularioPublicacion({
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs font-semibold text-slate-700">
                 Archivos adjuntos{" "}
-                <span className="font-normal text-slate-400">
+                <span className="font-normal text-slate-500">
                   ({totalArchivos}/{MAX_ARCHIVOS_POR_PUBLICACION})
                 </span>
               </Label>
@@ -744,7 +744,7 @@ function FormularioPublicacion({
                 className="hidden"
               />
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-500">
               Fotos (PNG, JPG, WEBP, GIF), videos (MP4, WEBM, MOV) y documentos (PDF, Word, Excel,
               PowerPoint). Hasta 100 MB por video y 25 MB por foto o documento.
             </p>
@@ -757,15 +757,15 @@ function FormularioPublicacion({
                     <li key={a.id} className="flex items-center gap-2.5 px-3 py-2">
                       <IconoTipoArchivo tipo={a.tipo} />
                       <span
-                        className={`min-w-0 flex-1 truncate text-xs ${quitando ? "text-slate-400 line-through" : "text-slate-700"}`}
+                        className={`min-w-0 flex-1 truncate text-xs ${quitando ? "text-slate-500 line-through" : "text-slate-700"}`}
                       >
                         {a.nombre}
                       </span>
-                      <span className="text-[11px] text-slate-400">{formatTamano(a.tamano)}</span>
+                      <span className="text-xs text-slate-500">{formatTamano(a.tamano)}</span>
                       <button
                         type="button"
                         onClick={() => alternarQuitar(a.id)}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 hover:underline"
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-900 hover:underline"
                       >
                         {quitando ? "Deshacer" : "Quitar"}
                       </button>
@@ -781,11 +781,11 @@ function FormularioPublicacion({
                     <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800">
                       Nuevo
                     </Badge>
-                    <span className="text-[11px] text-slate-400">{formatTamano(archivo.size)}</span>
+                    <span className="text-xs text-slate-500">{formatTamano(archivo.size)}</span>
                     <button
                       type="button"
                       onClick={() => setArchivosNuevos((prev) => prev.filter((_, j) => j !== i))}
-                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                      className="rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                       title="Quitar archivo"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -803,7 +803,7 @@ function FormularioPublicacion({
                 {publicacion!.alcance === "GENERAL"
                   ? "General (todas las empresas)"
                   : "Esta empresa"}
-                <span className="ml-1 text-[11px] text-slate-400">
+                <span className="ml-1 text-xs text-slate-500">
                   — el alcance no se puede cambiar después de creada.
                 </span>
               </p>
@@ -842,7 +842,7 @@ function FormularioPublicacion({
           </div>
 
           {alcanceBloqueado && (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-500">
               Esta publicación es General: solo un superadministrador puede editarla.
             </p>
           )}
@@ -904,7 +904,7 @@ function TarjetaPreview({
 }) {
   return (
     <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
         Vista previa · Sección "
         {categoria === "NOVEDAD"
           ? "Novedades de la organización"
@@ -918,10 +918,10 @@ function TarjetaPreview({
           <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800">
             {tipo}
           </Badge>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-xs text-slate-500">
             {categoria === "EVENTO" ? formatFecha(fechaEvento) : formatFecha(fechaPublicacion)}
           </span>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-xs text-slate-500">
             · {alcance === "GENERAL" ? "Todo el grupo" : "Esta empresa"}
           </span>
         </div>

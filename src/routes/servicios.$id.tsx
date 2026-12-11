@@ -47,6 +47,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/servicios/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.SERVICIOS_VER),
@@ -114,9 +115,7 @@ function DetalleServicio() {
   if (loading && !servicio) {
     return (
       <AppShell title="Cargando servicio..." description="RicoSoft Contabilidad">
-        <div className="panel p-12 text-center text-xs text-slate-500 bg-white border-slate-200 shadow-2xs">
-          Cargando...
-        </div>
+        <BloqueCargando className="p-12" etiqueta="Cargando..." />
       </AppShell>
     );
   }
@@ -170,7 +169,7 @@ function DetalleServicio() {
               <Receipt className="h-4 w-4 text-slate-500" /> Facturas relacionadas
             </h2>
             {cargandoFacturas ? (
-              <p className="text-xs text-slate-500">Cargando facturas...</p>
+              <BloqueCargando etiqueta="Cargando facturas..." />
             ) : facturas.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
                 <FileText className="mx-auto mb-2 h-7 w-7 opacity-30" />
@@ -181,19 +180,19 @@ function DetalleServicio() {
                 <Table>
                   <TableHeader className="bg-slate-100/80">
                     <TableRow className="hover:bg-slate-100/80">
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
                         Factura
                       </TableHead>
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
                         Emisión
                       </TableHead>
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
                         Vencimiento
                       </TableHead>
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3 text-right">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3 text-right">
                         Valor
                       </TableHead>
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold py-2.5 pr-3">
                         Estado
                       </TableHead>
                     </TableRow>
@@ -257,7 +256,7 @@ function DetalleServicio() {
                       )}
                       {m.variacion < 0 && (
                         <span
-                          className="flex items-center text-slate-400"
+                          className="flex items-center text-slate-500"
                           title={`Bajó ${money(-m.variacion)} vs. el mes anterior`}
                         >
                           <ArrowDown className="h-3 w-3" />
@@ -445,14 +444,14 @@ function DatosServicioPanel({ servicio, puedeEditar, onChange }: DatosServicioPa
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
             {campos.map(([label, value]) => (
               <div key={label} className="min-w-0">
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
+                <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
                 <dd className="mt-0.5 truncate text-sm font-medium">{value}</dd>
               </div>
             ))}
           </dl>
 
           <div className="mt-6 border-t border-slate-200 pt-4">
-            <p className="text-[11px] uppercase tracking-wide text-slate-500">Valor recurrente</p>
+            <p className="text-xs uppercase tracking-wide text-slate-500">Valor recurrente</p>
             <p className="num text-xl font-bold text-blue-800">
               {money(servicio.costo, servicio.moneda)}
             </p>
@@ -656,7 +655,7 @@ function HistorialServicio({
             <span className="absolute left-[4.5px] top-5 h-[calc(100%+0.5rem)] w-px bg-border" />
           )}
           <p className="text-xs font-semibold">{ETIQUETAS[ev.accion] ?? ev.accion}</p>
-          <p className="text-[10px] text-slate-500">
+          <p className="text-xs text-slate-500">
             {new Date(ev.fecha).toLocaleString("es-CO")} · {ev.actor}
           </p>
           {ev.detalle && <p className="mt-1 text-xs text-slate-500 italic">{ev.detalle}</p>}

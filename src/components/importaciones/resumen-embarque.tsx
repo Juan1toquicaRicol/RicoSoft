@@ -20,10 +20,11 @@ import {
   fechaHito,
   type NivelAlerta,
 } from "./seguimiento-derivado";
+import { confirmar } from "@/components/ui/confirmar";
 
 const ESTILO_ALERTA: Record<NivelAlerta, string> = {
-  alta: "border-red-300 bg-red-50 text-red-800",
-  media: "border-amber-300 bg-amber-50 text-amber-800",
+  alta: "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg",
+  media: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
   info: "border-slate-200 bg-slate-50 text-slate-600",
 };
 
@@ -94,7 +95,7 @@ export function ResumenEmbarque({
             </ul>
           )}
           {situacion.respaldo && (
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-slate-500">
               Según hito del {fecha(situacion.respaldo.fecha)} · {situacion.respaldo.origen}
             </p>
           )}
@@ -103,7 +104,7 @@ export function ResumenEmbarque({
           )}
           {entrega && (
             <div
-              className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+              className="mt-3 rounded-md border border-estado-warning-border bg-estado-warning-bg p-3 text-xs text-estado-warning-fg"
               data-testid="entrega-detectada"
             >
               <p className="font-semibold">
@@ -120,9 +121,11 @@ export function ResumenEmbarque({
                   className="mt-2 rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                   onClick={async () => {
                     if (
-                      !window.confirm(
-                        `Confirmar la recepción en planta con fecha ${entrega.fecha}? Se generará el costeo provisional del embarque.`,
-                      )
+                      !(await confirmar({
+                        titulo: `¿Confirmar la recepción en planta del ${entrega.fecha}?`,
+                        descripcion: "Se generará el costeo provisional del embarque.",
+                        accion: "Confirmar recepción",
+                      }))
                     ) {
                       return;
                     }
@@ -200,7 +203,7 @@ export function ResumenEmbarque({
                   "rounded-md border px-2.5 py-1 text-sm font-semibold",
                   c.registrado
                     ? "border-slate-300 bg-slate-50 text-slate-800"
-                    : "border-dashed border-amber-300 bg-amber-50 text-amber-800",
+                    : "border-dashed border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
                 )}
                 title={
                   c.registrado
@@ -220,7 +223,7 @@ export function ResumenEmbarque({
       {(costos.length > 0 || pagosPorMoneda.length > 0) && (
         <Seccion titulo="Costos leídos de los documentos">
           {costos.length === 0 ? (
-            <p className="text-sm text-slate-400">Ningún documento trae costos todavía.</p>
+            <p className="text-sm text-slate-500">Ningún documento trae costos todavía.</p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-slate-200">
               <table className="w-full text-sm">
@@ -242,7 +245,7 @@ export function ResumenEmbarque({
                         {c.documento}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-slate-900">
-                        <span className="mr-1 text-xs font-semibold text-slate-400">
+                        <span className="mr-1 text-xs font-semibold text-slate-500">
                           {c.moneda}
                         </span>
                         {c.valor}
@@ -262,14 +265,14 @@ export function ResumenEmbarque({
                 >
                   <div>
                     <p className="text-xs font-semibold text-slate-500">Pagado ({p.moneda})</p>
-                    <p className="text-base font-bold text-emerald-700">
+                    <p className="text-base font-bold text-estado-success-fg">
                       {money(p.pagado, p.moneda)}
                     </p>
                   </div>
                   {p.pendiente > 0 && (
                     <div className="text-right">
                       <p className="text-xs font-semibold text-slate-500">Pendiente</p>
-                      <p className="text-base font-bold text-amber-700">
+                      <p className="text-base font-bold text-estado-warning-fg">
                         {money(p.pendiente, p.moneda)}
                       </p>
                     </div>
@@ -288,7 +291,7 @@ export function ResumenEmbarque({
               key={c.etiqueta}
               className={cn(
                 "flex items-center gap-2 text-sm font-semibold",
-                c.presente ? "text-emerald-700" : "text-slate-400",
+                c.presente ? "text-estado-success-fg" : "text-slate-500",
               )}
             >
               {c.presente ? (

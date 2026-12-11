@@ -65,7 +65,7 @@ function TarjetaCabecera({
 }) {
   return (
     <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
-      <dt className="text-[11px] font-medium text-slate-500">{etiqueta}</dt>
+      <dt className="text-xs font-medium text-slate-500">{etiqueta}</dt>
       <dd
         className={cn(
           "mt-0.5 text-sm tabular-nums text-slate-800",
@@ -102,7 +102,7 @@ export function VistaEstadoPedidoUnoee({
     >
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-800">Estado del Pedido UnoEE</h3>
-        <span className="text-[11px] text-slate-500">Lectura en vivo de Siesa</span>
+        <span className="text-xs text-slate-500">Lectura en vivo de Siesa</span>
       </div>
 
       {loading && <EstadoCarga texto="Consultando Siesa..." />}

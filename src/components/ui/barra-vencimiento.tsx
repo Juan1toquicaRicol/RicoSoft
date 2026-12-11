@@ -32,7 +32,7 @@ export function BarraVencimiento({
   className?: string;
   semaforo?: boolean;
 }) {
-  if (!fecha) return <span className="text-[11px] text-slate-400">—</span>;
+  if (!fecha) return <span className="text-xs text-slate-500">—</span>;
 
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
@@ -83,8 +83,8 @@ export function BarraVencimiento({
   const colorTexto = semaforo
     ? {
         bien: "text-slate-500",
-        pronto: "text-orange-600",
-        urgente: "text-red-600",
+        pronto: "text-estado-orange-fg",
+        urgente: "text-estado-danger-fg",
         vencido: "text-slate-900",
       }[urgenciaSemaforo]
     : vencido
@@ -101,7 +101,7 @@ export function BarraVencimiento({
       </div>
       <span
         className={cn(
-          "text-[10px] font-semibold whitespace-nowrap flex items-center gap-0.5",
+          "text-xs font-semibold whitespace-nowrap flex items-center gap-0.5",
           colorTexto,
         )}
       >

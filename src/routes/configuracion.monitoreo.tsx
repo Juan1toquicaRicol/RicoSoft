@@ -67,15 +67,19 @@ const ESTILO_ESTADO_GENERAL: Record<
 > = {
   OPERATIVO: {
     label: "Operativo",
-    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    className: "bg-estado-success-bg text-estado-success-fg border-estado-success-border",
     icon: CheckCircle2,
   },
   DEGRADADO: {
     label: "Degradado",
-    className: "bg-amber-50 text-amber-800 border-amber-200",
+    className: "bg-estado-warning-bg text-estado-warning-fg border-estado-warning-border",
     icon: AlertTriangle,
   },
-  CAIDO: { label: "Caído", className: "bg-red-50 text-red-800 border-red-200", icon: XCircle },
+  CAIDO: {
+    label: "Caído",
+    className: "bg-estado-danger-bg text-estado-danger-fg border-estado-danger-border",
+    icon: XCircle,
+  },
   NO_CONFIGURADO: {
     label: "No configurado",
     className: "bg-slate-100 text-slate-600 border-slate-200",
@@ -99,10 +103,14 @@ const ESTILO_COMPROBACION: Record<
 > = {
   OK: {
     label: "OK",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    className: "bg-estado-success-bg text-estado-success-fg border-estado-success-border",
     icon: CheckCircle2,
   },
-  FALLO: { label: "Falló", className: "bg-red-50 text-red-700 border-red-200", icon: XCircle },
+  FALLO: {
+    label: "Falló",
+    className: "bg-estado-danger-bg text-estado-danger-fg border-estado-danger-border",
+    icon: XCircle,
+  },
   DESCONOCIDO: {
     label: "Desconocido",
     className: "bg-slate-100 text-slate-600 border-slate-200",
@@ -137,7 +145,7 @@ function FilaComprobacion({
       </div>
       <div className="flex items-center gap-3 shrink-0">
         {comprobacion.latenciaMs !== null && (
-          <span className="text-xs text-slate-400">{duracionLegible(comprobacion.latenciaMs)}</span>
+          <span className="text-xs text-slate-500">{duracionLegible(comprobacion.latenciaMs)}</span>
         )}
         <Badge variant="outline" className={`gap-1 ${cfg.className}`}>
           <Icono className="h-3 w-3" /> {cfg.label}
@@ -187,7 +195,7 @@ function SeccionSiesa() {
             </p>
           ) : (
             <>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 Última comprobación: {fechaLegible(reporte.comprobadoEn)} · duración total{" "}
                 {duracionLegible(reporte.duracionTotalMs)}
                 {reporte.desdeCache && " · resultado en caché"}
@@ -197,7 +205,7 @@ function SeccionSiesa() {
               </p>
 
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">
                   Conectividad
                 </h3>
                 <FilaComprobacion
@@ -219,7 +227,7 @@ function SeccionSiesa() {
               </div>
 
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">
                   Vistas/consultas usadas por RicoSoft
                 </h3>
                 {reporte.vistas.map((v) => (
@@ -240,10 +248,14 @@ const ESTILO_ESTADO_JOB: Record<
 > = {
   OK: {
     label: "OK",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    className: "bg-estado-success-bg text-estado-success-fg border-estado-success-border",
     icon: CheckCircle2,
   },
-  FALLIDO: { label: "Fallido", className: "bg-red-50 text-red-700 border-red-200", icon: XCircle },
+  FALLIDO: {
+    label: "Fallido",
+    className: "bg-estado-danger-bg text-estado-danger-fg border-estado-danger-border",
+    icon: XCircle,
+  },
   EN_EJECUCION: {
     label: "En ejecución",
     className: "bg-blue-50 text-blue-700 border-blue-200",
@@ -274,8 +286,8 @@ function FilaJob({ job }: { job: JobMonitoreado }) {
     <TableRow>
       <TableCell>
         <p className="font-medium text-slate-800">{job.nombre}</p>
-        <p className="text-[11px] text-slate-400 max-w-sm">{job.descripcion}</p>
-        {job.motivo && <p className="text-[11px] text-slate-400 mt-0.5">{job.motivo}</p>}
+        <p className="text-xs text-slate-500 max-w-sm">{job.descripcion}</p>
+        {job.motivo && <p className="text-xs text-slate-500 mt-0.5">{job.motivo}</p>}
       </TableCell>
       <TableCell className="text-slate-500 text-xs">{ETIQUETA_ORIGEN[job.origen]}</TableCell>
       <TableCell>
@@ -291,7 +303,7 @@ function FilaJob({ job }: { job: JobMonitoreado }) {
       </TableCell>
       <TableCell className="text-xs">
         {job.ultimaEjecucionFallida ? (
-          <span className="text-red-700" title={job.mensajeUltimoError ?? undefined}>
+          <span className="text-estado-danger-fg" title={job.mensajeUltimoError ?? undefined}>
             {fechaLegible(job.ultimaEjecucionFallida)}
           </span>
         ) : (
@@ -318,7 +330,7 @@ function SeccionJobs() {
         </div>
         <div className="flex items-center gap-3">
           {generadoEn && (
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               Se actualiza solo cada 30 s · última:{" "}
               {new Date(generadoEn).toLocaleTimeString("es-CO")}
             </span>

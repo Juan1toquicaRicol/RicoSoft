@@ -9,6 +9,7 @@ import {
   obtenerCuentasPorPagar,
   obtenerResumenGerencial,
   obtenerVentasGerencial,
+  obtenerVentasAnualesGerencial,
   obtenerVentasPorVendedorGerencial,
   obtenerHistoricoVentasGerencial,
   obtenerClientesVentaGerencial,
@@ -35,6 +36,7 @@ router.post("/proyeccion", requirePermission("proyeccion.gestionar"), registrarP
 router.get("/cuentas-por-pagar", requirePermission("analitica.ver"), obtenerCuentasPorPagar);
 router.get("/resumen-gerencial", requirePermission("analitica.ver"), obtenerResumenGerencial);
 router.get("/ventas", requirePermission("analitica.ver"), obtenerVentasGerencial);
+router.get("/ventas/anual", requirePermission("analitica.ver"), obtenerVentasAnualesGerencial);
 router.get(
   "/ventas/vendedores",
   requirePermission("analitica.ver"),

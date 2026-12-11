@@ -73,6 +73,7 @@ import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money, formatCantidadPeso } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 /** Siempre se guarda en KG (mismo criterio que el backend); se muestra en
  * TON cuando el valor es grande, para no mostrar cifras de 6+ dígitos. */
@@ -361,7 +362,7 @@ function ObjetivoDetalle({
     loading: cargandoVendedores,
   } = useVendedoresObjetivo(id);
 
-  if (loading) return <p className="text-xs text-slate-500">Cargando...</p>;
+  if (loading) return <BloqueCargando etiqueta="Cargando..." />;
   if (!resumen.disponible) {
     return (
       <div className="panel bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
@@ -398,11 +399,11 @@ function ObjetivoDetalle({
           <div className="flex items-center gap-2">
             <span
               className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-bold",
+                "rounded-full px-2.5 py-1 text-xs font-bold",
                 objetivo.estadoDerivado === "CERRADO"
                   ? "bg-slate-100 text-slate-600"
                   : objetivo.estadoDerivado === "CANCELADO"
-                    ? "bg-slate-100 text-slate-400"
+                    ? "bg-slate-100 text-slate-500"
                     : "bg-blue-50 text-blue-700",
               )}
             >
@@ -413,7 +414,7 @@ function ObjetivoDetalle({
                 size="xs"
                 variant="ghost"
                 onClick={() => onEditar(objetivo)}
-                className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                className="h-7 text-xs text-slate-500 hover:text-slate-900"
               >
                 <Pencil className="h-3 w-3" />
               </Button>
@@ -423,7 +424,7 @@ function ObjetivoDetalle({
                 size="xs"
                 variant="ghost"
                 onClick={() => onEliminar(objetivo)}
-                className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                className="h-7 text-xs text-slate-500 hover:text-slate-900"
               >
                 <Trash2 className="h-3 w-3" />
               </Button>
@@ -471,19 +472,17 @@ function ObjetivoDetalle({
             {ritmo && (
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-4">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Tiempo</p>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Tiempo</p>
                   <p className="num text-sm font-bold text-slate-900">
                     {ritmo.pctTiempoTranscurrido}%
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">
-                    Meta cumplida
-                  </p>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Meta cumplida</p>
                   <p className="num text-sm font-bold text-slate-900">{ritmo.pctMetaCumplida}%</p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Ritmo</p>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Ritmo</p>
                   <p
                     className={cn(
                       "text-sm font-bold",
@@ -494,7 +493,7 @@ function ObjetivoDetalle({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Proyección</p>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Proyección</p>
                   <p className="num text-sm font-bold text-slate-900">
                     {money(ritmo.proyeccionLineal)}
                   </p>
@@ -556,19 +555,19 @@ function ObjetivoDetalle({
             </h3>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-8 gap-y-2">
               <div>
-                <p className="text-[11px] text-slate-500">Este año</p>
+                <p className="text-xs text-slate-500">Este año</p>
                 <p className="num text-lg font-bold text-slate-900">
                   {money(comparativo.ventaActual)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Año anterior</p>
+                <p className="text-xs text-slate-500">Año anterior</p>
                 <p className="num text-lg font-bold text-slate-500">
                   {money(comparativo.ventaAnterior)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Variación</p>
+                <p className="text-xs text-slate-500">Variación</p>
                 <p
                   className={cn(
                     "num text-lg font-bold",
@@ -596,7 +595,7 @@ function ObjetivoDetalle({
             <Users className="h-4 w-4 text-slate-500" /> Aporte por vendedor
           </h3>
         </div>
-        {cargandoVendedores && <p className="p-5 text-xs text-slate-500">Cargando...</p>}
+        {cargandoVendedores && <BloqueCargando className="p-5" etiqueta="Cargando..." />}
         {!cargandoVendedores && !vendedoresDisponible && (
           <p className="p-5 text-xs text-slate-500">Desglose por vendedor no disponible.</p>
         )}
@@ -608,36 +607,36 @@ function ObjetivoDetalle({
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Vendedor
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Venta
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Participación
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Volumen
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Meta individual
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Cumplimiento
                   </TableHead>
                   {hayMetaVolumen && (
                     <>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Meta volumen
                       </TableHead>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Cumpl. volumen
                       </TableHead>
                     </>
                   )}
                   {(puedeCrear || puedeEditar) && (
-                    <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                    <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                       Meta
                     </TableHead>
                   )}
@@ -689,7 +688,7 @@ function ObjetivoDetalle({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[11px]"
+                            className="h-7 text-xs"
                             onClick={() => onEditarMetaIndividual(v.objetivoIndividualId!)}
                           >
                             Editar meta
@@ -699,7 +698,7 @@ function ObjetivoDetalle({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[11px]"
+                            className="h-7 text-xs"
                             onClick={() =>
                               setVendedorMeta({
                                 rowId: v.vendedorRowId!,
@@ -769,22 +768,22 @@ function ObjetivosVendedorSeccion({
         <Table>
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Vendedor
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Período
               </TableHead>
-              <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Meta valor
               </TableHead>
-              <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Meta volumen
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Estado
               </TableHead>
-              <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                 Acciones
               </TableHead>
             </TableRow>
@@ -809,11 +808,11 @@ function ObjetivosVendedorSeccion({
                 <TableCell className="text-xs">
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                      "rounded-full px-2 py-0.5 text-xs font-bold",
                       o.estadoDerivado === "CERRADO"
                         ? "bg-slate-100 text-slate-600"
                         : o.estadoDerivado === "CANCELADO"
-                          ? "bg-slate-100 text-slate-400"
+                          ? "bg-slate-100 text-slate-500"
                           : "bg-blue-50 text-blue-700",
                     )}
                   >
@@ -826,7 +825,7 @@ function ObjetivosVendedorSeccion({
                       size="xs"
                       variant="ghost"
                       onClick={() => onEditar(o)}
-                      className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                      className="h-7 text-xs text-slate-500 hover:text-slate-900"
                     >
                       <Pencil className="h-3 w-3" />
                     </Button>
@@ -836,7 +835,7 @@ function ObjetivosVendedorSeccion({
                       size="xs"
                       variant="ghost"
                       onClick={() => onEliminar(o)}
-                      className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                      className="h-7 text-xs text-slate-500 hover:text-slate-900"
                     >
                       <Trash2 className="h-3 w-3" />
                     </Button>
@@ -1058,7 +1057,7 @@ function NuevoObjetivoDialog({
                 </SelectContent>
               </Select>
               {!cargandoVendedores && vendedores.length === 0 && (
-                <p className="text-[11px] font-semibold text-slate-600">
+                <p className="text-xs font-semibold text-slate-600">
                   No hay vendedores con ventas recientes en Siesa (últimos 12 meses).
                 </p>
               )}
@@ -1128,7 +1127,7 @@ function NuevoObjetivoDialog({
               </div>
             </div>
           </div>
-          <p className="-mt-2 text-[11px] text-slate-500">
+          <p className="-mt-2 text-xs text-slate-500">
             Incluye al menos uno de los dos: valor y/o volumen.
           </p>
 

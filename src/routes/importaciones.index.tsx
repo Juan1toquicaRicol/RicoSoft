@@ -44,6 +44,7 @@ import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money } from "@/lib/data";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/importaciones/")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_VER),
@@ -221,8 +222,8 @@ function ImportacionesPage() {
         return (
           <div className="mb-4 panel p-5 bg-white border-slate-200 shadow-2xs">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-              <AlertTriangle className="h-4 w-4 text-orange-600" /> Importaciones que requieren
-              atención
+              <AlertTriangle className="h-4 w-4 text-estado-orange-fg" /> Importaciones que
+              requieren atención
             </h2>
             <ul className="mt-3 space-y-2">
               {conAlerta.slice(0, 8).map(({ orden, alerta }) => (
@@ -240,7 +241,7 @@ function ImportacionesPage() {
                       <p className="truncate text-slate-500">{alerta.texto}</p>
                     </div>
                     {alerta.responsable && (
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
                         {alerta.responsable}
                       </span>
                     )}
@@ -292,28 +293,28 @@ function ImportacionesPage() {
         <Table>
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Orden
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Proveedor / País
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Incoterm
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                 FOB estimado
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Estado orden
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Estado mercancía
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Próxima acción
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                 Acciones
               </TableHead>
             </TableRow>
@@ -334,7 +335,7 @@ function ImportacionesPage() {
                       >
                         {o.codigo}
                       </Link>
-                      <p className="text-[10px] text-slate-400 font-normal">
+                      <p className="text-xs text-slate-500 font-normal">
                         {o.numeroOrden !== o.codigo ? `${o.numeroOrden} · ` : ""}
                         {o.lotes.length} lote(s)
                       </p>
@@ -343,7 +344,7 @@ function ImportacionesPage() {
                       <p className="font-bold text-slate-900 truncate max-w-[220px]">
                         {o.proveedorExtranjero}
                       </p>
-                      <p className="text-[10px] text-slate-500">{o.paisOrigen}</p>
+                      <p className="text-xs text-slate-500">{o.paisOrigen}</p>
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <Badge
@@ -365,15 +366,13 @@ function ImportacionesPage() {
                     <TableCell className="px-4 py-3 text-xs text-slate-600">
                       {o.situacionActual.proximaAccion ?? "—"}
                       {o.situacionActual.responsable && (
-                        <p className="text-[10px] text-slate-400">
-                          {o.situacionActual.responsable}
-                        </p>
+                        <p className="text-xs text-slate-500">{o.situacionActual.responsable}</p>
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1.5">
                         <Link to="/importaciones/$id" params={{ id: o.id }}>
-                          <Button size="xs" variant="outline" className="h-7 text-[11px]">
+                          <Button size="xs" variant="outline" className="h-7 text-xs">
                             Ver detalle
                           </Button>
                         </Link>
@@ -384,7 +383,7 @@ function ImportacionesPage() {
                             onClick={() =>
                               setOrdenAAnular({ id: o.id, numeroOrden: o.numeroOrden })
                             }
-                            className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                            className="h-7 text-xs text-slate-500 hover:text-slate-900"
                           >
                             <Trash2 className="h-3 w-3" />
                           </Button>
@@ -399,9 +398,10 @@ function ImportacionesPage() {
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={8} className="p-0">
                   {loading ? (
-                    <div className="py-12 text-center text-xs text-slate-500">
-                      Cargando órdenes de compra internacionales...
-                    </div>
+                    <BloqueCargando
+                      className="py-12"
+                      etiqueta="Cargando órdenes de compra internacionales..."
+                    />
                   ) : error ? (
                     <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                   ) : (

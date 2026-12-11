@@ -32,7 +32,7 @@ export function MenuConfiguracion({ pathname }: { pathname: string }) {
       </Link>
 
       <div className="relative mb-3 px-1">
-        <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+        <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
         <input
           type="search"
           value={consulta}
@@ -50,7 +50,7 @@ export function MenuConfiguracion({ pathname }: { pathname: string }) {
           <div key={grupo.clave}>
             <div className="my-3 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
             <div className="mb-3 space-y-1">
-              <div className="text-[10px] uppercase font-bold text-black px-3 pb-2 tracking-wider">
+              <div className="text-xs uppercase font-bold text-black px-3 pb-2 tracking-wider">
                 {grupo.nombre}
               </div>
               {items.map((s) => (

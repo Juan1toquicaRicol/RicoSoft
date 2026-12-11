@@ -41,7 +41,7 @@ export function AvisoRetencionPedido({
     .filter(Boolean)
     .join(" ");
 
-  const icono = <ShieldAlert className="h-4 w-4 text-amber-600" aria-hidden="true" />;
+  const icono = <ShieldAlert className="h-4 w-4 text-estado-warning-fg" aria-hidden="true" />;
   const etiqueta = `Retenido por ${motivos.join(", ")}`;
   const claseBase =
     "inline-flex shrink-0 items-center rounded-sm bg-transparent p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-slate-400";
@@ -73,7 +73,7 @@ export function AvisoRetencionPedido({
           <p className="font-semibold text-slate-900">{etiqueta}</p>
           {detalle && <p className="mt-0.5 text-slate-600">{detalle}</p>}
           {puedeIrACartera && (
-            <p className="mt-1 text-[11px] text-slate-500">Clic para ver la cartera del cliente</p>
+            <p className="mt-1 text-xs text-slate-500">Clic para ver la cartera del cliente</p>
           )}
         </TooltipContent>
       </Tooltip>

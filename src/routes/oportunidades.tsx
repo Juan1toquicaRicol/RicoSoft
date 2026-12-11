@@ -42,6 +42,7 @@ import { formatCantidad, money } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/oportunidades")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.ANALITICA_VER),
@@ -85,7 +86,7 @@ function Oportunidades() {
           (centroComercial.caidasClientesTop ?? []).length > 0) && (
           <div className="mb-4 panel p-5 bg-white border-slate-200 shadow-2xs">
             <div className="flex items-center gap-2">
-              <TrendingDown className="h-4 w-4 text-red-600" />
+              <TrendingDown className="h-4 w-4 text-estado-danger-fg" />
               <h2 className="text-sm font-bold text-slate-900">Clientes en riesgo</h2>
             </div>
             <p className="text-xs text-slate-500">
@@ -94,25 +95,27 @@ function Oportunidades() {
             </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-red-200 bg-red-50/60 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+              <div className="rounded-xl border border-estado-danger-border bg-red-50/60 p-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-estado-danger-fg">
                   Venta estimada en riesgo
                 </p>
-                <p className="num mt-1 text-xl font-bold text-red-700">
+                <p className="num mt-1 text-xl font-bold text-estado-danger-fg">
                   {money(centroComercial.totalVentaEnRiesgo ?? 0)}
                 </p>
-                <p className="mt-1 text-[11px] text-red-600">
+                <p className="mt-1 text-xs text-estado-danger-fg">
                   Estimado: promedio mensual histórico × días de inactividad
                 </p>
               </div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+              <div className="rounded-xl border border-estado-warning-border bg-amber-50/60 p-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-estado-warning-fg">
                   Material estimado en riesgo
                 </p>
-                <p className="num mt-1 text-xl font-bold text-amber-700">
+                <p className="num mt-1 text-xl font-bold text-estado-warning-fg">
                   {formatCantidad(centroComercial.totalKilosEnRiesgo ?? 0, "KG")}
                 </p>
-                <p className="mt-1 text-[11px] text-amber-600">Solo productos vendidos por kilo</p>
+                <p className="mt-1 text-xs text-estado-warning-fg">
+                  Solo productos vendidos por kilo
+                </p>
               </div>
             </div>
 
@@ -122,19 +125,19 @@ function Oportunidades() {
                   <TableHeader className="bg-slate-100/80">
                     <TableRow className="hover:bg-slate-100/80">
                       <TableHead className="w-8" />
-                      <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Cliente
                       </TableHead>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Inactivo hace
                       </TableHead>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Promedio mensual
                       </TableHead>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Venta estimada perdida
                       </TableHead>
-                      <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                         Kilos estimados
                       </TableHead>
                     </TableRow>
@@ -160,7 +163,7 @@ function Oportunidades() {
                       <span className="min-w-0 truncate text-slate-700">
                         {c.clienteNombre ?? "Cliente sin nombre"}
                       </span>
-                      <span className="num shrink-0 font-semibold text-red-600">
+                      <span className="num shrink-0 font-semibold text-estado-danger-fg">
                         -{c.caidaPct}% ({money(c.netoMesAnterior)} → {money(c.netoUltimoMes)})
                       </span>
                     </li>
@@ -169,7 +172,7 @@ function Oportunidades() {
               </div>
             )}
 
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Para riesgo de quiebre de inventario, usa{" "}
@@ -197,7 +200,7 @@ function Oportunidades() {
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-slate-800">{s.clienteNombre}</p>
-                  <p className="text-[11px] text-slate-500">{s.proximaAccion}</p>
+                  <p className="text-xs text-slate-500">{s.proximaAccion}</p>
                 </div>
                 <span className="num shrink-0 font-semibold text-slate-600">
                   {s.proximoSeguimientoFecha
@@ -212,7 +215,7 @@ function Oportunidades() {
         </div>
       )}
 
-      {loading && <p className="text-xs text-slate-500">Cargando...</p>}
+      {loading && <BloqueCargando etiqueta="Cargando..." />}
 
       {!loading && !oportunidad.disponible && (
         <div className="panel p-5 bg-white border-slate-200 shadow-2xs text-xs text-slate-500">
@@ -232,7 +235,7 @@ function Oportunidades() {
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[11px] font-semibold text-slate-500">Potencial total</p>
+                <p className="text-xs font-semibold text-slate-500">Potencial total</p>
                 <p className="num text-lg font-bold text-blue-700">
                   {money(oportunidad.totalPotencialVenta ?? 0)}
                 </p>
@@ -256,7 +259,7 @@ function Oportunidades() {
             )}
           </div>
 
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               Cruza qué le compra cada cliente (últimos 12 meses reales) contra qué hay disponible
@@ -299,7 +302,7 @@ function FilaClienteEnRiesgo({ cliente: c }: { cliente: ClienteEnRiesgo }) {
       <TableRow className="cursor-pointer hover:bg-slate-50/80" onClick={handleToggle}>
         <TableCell className="w-8">
           <ChevronDown
-            className={`h-3.5 w-3.5 text-slate-400 transition-transform ${abierto ? "rotate-180" : ""}`}
+            className={`h-3.5 w-3.5 text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`}
           />
         </TableCell>
         <TableCell className="text-xs font-semibold text-slate-800">
@@ -309,7 +312,7 @@ function FilaClienteEnRiesgo({ cliente: c }: { cliente: ClienteEnRiesgo }) {
           <span
             className={cn(
               "num font-semibold",
-              c.severidad === "alta" ? "text-red-600" : "text-amber-600",
+              c.severidad === "alta" ? "text-estado-danger-fg" : "text-estado-warning-fg",
             )}
           >
             {c.diasInactivo} días
@@ -328,7 +331,7 @@ function FilaClienteEnRiesgo({ cliente: c }: { cliente: ClienteEnRiesgo }) {
       {abierto && (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={6} className="bg-slate-50/60 px-6 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Qué le compraba este cliente (últimos 12 meses)
             </p>
             {loading && !historico && (
@@ -351,19 +354,19 @@ function FilaClienteEnRiesgo({ cliente: c }: { cliente: ClienteEnRiesgo }) {
                   <Table>
                     <TableHeader className="bg-slate-100">
                       <TableRow className="hover:bg-slate-100">
-                        <TableHead className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-500 font-bold">
                           Producto
                         </TableHead>
-                        <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                           Cantidad
                         </TableHead>
-                        <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                           Valor histórico
                         </TableHead>
-                        <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                           Veces comprado
                         </TableHead>
-                        <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                           Última compra
                         </TableHead>
                       </TableRow>
@@ -446,7 +449,7 @@ function TarjetaOportunidadCliente({
       >
         <div className="flex min-w-0 items-center gap-2">
           <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${abierto ? "rotate-180" : ""}`}
+            className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`}
           />
           <span className="min-w-0 truncate text-xs font-bold text-slate-800">
             {cl.clienteNombre ?? "Cliente sin nombre"}
@@ -454,7 +457,7 @@ function TarjetaOportunidadCliente({
           {seguimiento.estadoActual && (
             <Badge
               variant="outline"
-              className="border-slate-200 bg-slate-50 text-[10px] text-slate-600"
+              className="border-slate-200 bg-slate-50 text-xs text-slate-600"
             >
               {etiquetaResultado(seguimiento.estadoActual)}
             </Badge>
@@ -483,7 +486,7 @@ function TarjetaOportunidadCliente({
       {abierto && (
         <div className="border-t border-slate-200 p-4">
           <div className="mb-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Productos con oportunidad
             </p>
             <ul className="mt-1 space-y-1">
@@ -491,7 +494,7 @@ function TarjetaOportunidadCliente({
                 <li key={p.itemRowId} className="flex items-center justify-between text-xs">
                   <span className="min-w-0 truncate text-slate-600">
                     {p.descripcion ?? "Producto sin descripción"}
-                    {p.referencia && <span className="text-slate-400"> · {p.referencia}</span>}
+                    {p.referencia && <span className="text-slate-500"> · {p.referencia}</span>}
                   </span>
                   <span className="num shrink-0 text-slate-500">
                     {formatCantidad(p.cantidadOfertable, p.unidadMedida)} ·{" "}
@@ -539,19 +542,19 @@ function TarjetaOportunidadCliente({
                     <Table>
                       <TableHeader className="bg-slate-100/80">
                         <TableRow className="hover:bg-slate-100/80">
-                          <TableHead className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          <TableHead className="text-xs uppercase tracking-wider text-slate-500 font-bold">
                             Producto
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                             Cantidad
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                             Valor histórico
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                             Veces
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          <TableHead className="text-right text-xs uppercase tracking-wider text-slate-500 font-bold">
                             Última compra
                           </TableHead>
                         </TableRow>
@@ -683,7 +686,7 @@ function SeguimientoComercial({
         <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label className="text-[11px]">Acción de contacto</Label>
+              <Label className="text-xs">Acción de contacto</Label>
               <Select
                 value={accion}
                 disabled={cargandoAcciones}
@@ -701,11 +704,11 @@ function SeguimientoComercial({
                 </SelectContent>
               </Select>
               {errorAcciones && (
-                <p className="text-[11px] text-red-600">No se pudieron cargar las acciones.</p>
+                <p className="text-xs text-estado-danger-fg">No se pudieron cargar las acciones.</p>
               )}
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Resultado</Label>
+              <Label className="text-xs">Resultado</Label>
               <Select
                 value={resultado}
                 disabled={cargandoResultados}
@@ -723,12 +726,14 @@ function SeguimientoComercial({
                 </SelectContent>
               </Select>
               {errorResultados && (
-                <p className="text-[11px] text-red-600">No se pudieron cargar los resultados.</p>
+                <p className="text-xs text-estado-danger-fg">
+                  No se pudieron cargar los resultados.
+                </p>
               )}
             </div>
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px]">Comentario (opcional)</Label>
+            <Label className="text-xs">Comentario (opcional)</Label>
             <Textarea
               value={comentario}
               onChange={(e) => setComentario(e.target.value)}
@@ -739,7 +744,7 @@ function SeguimientoComercial({
           {!esTerminal && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-[11px]">Próxima acción *</Label>
+                <Label className="text-xs">Próxima acción *</Label>
                 <Input
                   value={proximaAccion}
                   onChange={(e) => setProximaAccion(e.target.value)}
@@ -748,7 +753,7 @@ function SeguimientoComercial({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px]">Fecha de seguimiento *</Label>
+                <Label className="text-xs">Fecha de seguimiento *</Label>
                 <Input
                   type="date"
                   value={proximaFecha}
@@ -775,9 +780,9 @@ function SeguimientoComercial({
       )}
 
       <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Historial</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Historial</p>
         {seguimiento.loading && seguimiento.seguimientos.length === 0 && (
-          <p className="mt-1 text-xs text-slate-500">Cargando...</p>
+          <BloqueCargando className="mt-1" etiqueta="Cargando..." />
         )}
         {seguimiento.seguimientos.length === 0 && !seguimiento.loading ? (
           <p className="mt-1 text-xs text-slate-500">Sin seguimiento registrado todavía.</p>
@@ -789,12 +794,12 @@ function SeguimientoComercial({
                   <span className="font-semibold text-slate-800">
                     {s.accion} · {etiquetaResultado(s.resultado)}
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-xs text-slate-500">
                     {new Date(s.createdAt).toLocaleString("es-CO", { timeZone: "UTC" })}
                   </span>
                 </div>
                 {s.comentario && <p className="mt-1 text-slate-600">{s.comentario}</p>}
-                <p className="mt-1 text-[11px] text-slate-400">{s.usuario}</p>
+                <p className="mt-1 text-xs text-slate-500">{s.usuario}</p>
               </li>
             ))}
           </ul>

@@ -103,6 +103,8 @@ const dineroConCentavos = (valor: number, moneda: string, minimo = 2, maximo = 4
   }).format(valor);
 import { cn } from "@/lib/utils";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/importaciones/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.IMPORTACIONES_VER),
@@ -235,7 +237,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
   if (loading) {
     return (
       <AppShell title="Orden de Compra Internacional" description="Cargando...">
-        <div className="p-12 text-center text-xs text-slate-500">Cargando orden...</div>
+        <BloqueCargando className="p-12" etiqueta="Cargando orden..." />
       </AppShell>
     );
   }
@@ -393,7 +395,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                 <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                   Requisitos del Proveedor
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Vigentes hoy para {orden.proveedor.nombre} — administrados en Importaciones →
                   Proveedores y Requisitos.
                 </p>
@@ -403,20 +405,20 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
                     <Badge
                       variant="outline"
-                      className="border-slate-300 bg-slate-50 text-slate-600 text-[10px]"
+                      className="border-slate-300 bg-slate-50 text-slate-600 text-xs"
                     >
                       {r.tipo}
                     </Badge>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-slate-800 truncate">{r.nombre}</p>
                       {r.descripcion && (
-                        <p className="text-[11px] text-slate-500 truncate">{r.descripcion}</p>
+                        <p className="text-xs text-slate-500 truncate">{r.descripcion}</p>
                       )}
                     </div>
                     {r.obligatorio && (
                       <Badge
                         variant="outline"
-                        className="border-slate-300 bg-slate-900 text-white text-[10px] shrink-0"
+                        className="border-slate-300 bg-slate-900 text-white text-xs shrink-0"
                       >
                         Obligatorio
                       </Badge>
@@ -427,7 +429,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
             </div>
           )}
           {!orden.proveedor && (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Proveedor no vinculado al catálogo — sin requisitos asociados.
             </p>
           )}
@@ -441,26 +443,26 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                 Ítems de la Orden
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Cantidad comercial y peso físico son datos distintos del ítem.
               </p>
             </div>
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3">
                     Descripción
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                     Cantidad (comercial)
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                     Peso físico
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                     Valor FOB unit.
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3 text-right">
                     Subtotal FOB
                   </TableHead>
                 </TableRow>
@@ -506,7 +508,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                 Documentos
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Se adjuntan automáticamente desde los correos de la importación.
               </p>
             </div>
@@ -540,11 +542,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                 <Ship className="h-3.5 w-3.5" /> Lotes de Embarque
               </h3>
               {puedeCrear && orden.estado !== "Anulada" && orden.estado !== "Cerrada" && (
-                <Button
-                  size="xs"
-                  onClick={() => setModalLoteOpen(true)}
-                  className="h-7 text-[11px]"
-                >
+                <Button size="xs" onClick={() => setModalLoteOpen(true)} className="h-7 text-xs">
                   <Plus className="h-3 w-3 mr-1" /> Registrar Lote
                 </Button>
               )}
@@ -561,7 +559,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                     <Button
                       size="xs"
                       onClick={() => setModalLoteOpen(true)}
-                      className="h-7 text-[11px]"
+                      className="h-7 text-xs"
                     >
                       <Plus className="h-3 w-3 mr-1" /> Registrar Lote
                     </Button>
@@ -575,7 +573,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                     <div className="flex items-start justify-between flex-wrap gap-2">
                       <div>
                         <p className="text-xs font-bold text-slate-900">BL/AWB {lote.blAwb}</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-slate-500">
                           {lote.puertoOrigen} → {lote.puertoDestino}
                           {lote.contenedor ? ` · Contenedor ${lote.contenedor}` : ""}
                         </p>
@@ -706,7 +704,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                 Historia de la importación
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Todo lo ocurrido en {orden.numeroOrden}: retrasos, documentos, pagos y novedades,
                 con el responsable y el criterio de cada hecho.
               </p>
@@ -723,10 +721,10 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
             <div className="flex items-center justify-between border-b border-slate-200 p-4 bg-slate-50/80">
               <div>
                 <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Pagos</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Anticipos, saldos, impuestos y demás obligaciones asociadas a esta importación.
                 </p>
-                <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                <p className="text-xs font-semibold text-slate-600 mt-0.5">
                   {orden.pagos.length} pago(s) ·{" "}
                   {orden.pagos.filter((p) => p.estado === "Pagado").length} pagado(s) ·{" "}
                   {orden.pagos.filter((p) => p.estado === "Pendiente").length} pendiente(s)
@@ -744,16 +742,16 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                   <Table>
                     <TableHeader className="bg-slate-100/80">
                       <TableRow className="hover:bg-slate-100/80">
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Concepto
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Valor
                         </TableHead>
-                        <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Estado
                         </TableHead>
-                        <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                        <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                           Acción
                         </TableHead>
                       </TableRow>
@@ -766,7 +764,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                             {(() => {
                               const f = facturaDelPago(p.concepto, orden.documentos);
                               return f ? (
-                                <span className="block text-[10px] font-normal text-slate-500">
+                                <span className="block text-xs font-normal text-slate-500">
                                   Factura recibida por correo el{" "}
                                   {new Date(f.fechaRecepcion).toLocaleDateString("es-CO", {
                                     day: "2-digit",
@@ -783,7 +781,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                           </TableCell>
                           <TableCell>
                             {p.estado === "Pagado" ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-estado-success-border bg-estado-success-bg px-2 py-0.5 text-xs font-bold text-estado-success-fg">
                                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 Pagado
                               </span>
@@ -797,7 +795,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
                                 size="xs"
                                 variant="outline"
                                 onClick={() => handleVerComprobante(p.id)}
-                                className="mr-1 h-7 text-[11px]"
+                                className="mr-1 h-7 text-xs"
                                 title={p.comprobante.nombre}
                               >
                                 Comprobante
@@ -940,7 +938,7 @@ function DetalleOrdenIntlContenido({ id }: { id: string }) {
             </DialogDescription>
           </DialogHeader>
           {errorCierre && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">
+            <div className="rounded-lg border border-estado-warning-border bg-estado-warning-bg p-3 text-xs text-estado-warning-fg">
               {errorCierre}
               <p className="mt-2 font-semibold">
                 Si de todos modos necesitas cerrarla, escribe una justificación abajo y usa "Forzar
@@ -1033,7 +1031,14 @@ function DocumentosInicialesPanel({
   };
 
   const handleEliminar = async (documentoId: string, nombre: string) => {
-    if (!confirm(`¿Eliminar el documento "${nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el documento "${nombre}"?`,
+        accion: "Eliminar documento",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await onEliminar(ordenId, documentoId);
       toast.success("Documento eliminado.");
@@ -1069,13 +1074,13 @@ function DocumentosInicialesPanel({
               if (documentosDeEsteTipo.length === 0) return null;
               return (
                 <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
+                  <p className="text-xs uppercase font-bold text-slate-500">{etiqueta}</p>
                   <ul className="mt-1.5 space-y-1">
                     {documentosDeEsteTipo.map((d) => (
                       <li key={d.id} className="flex items-center justify-between gap-1.5">
                         <button
                           type="button"
-                          className="truncate text-left text-[11px] text-blue-700 hover:underline"
+                          className="truncate text-left text-xs text-blue-700 hover:underline"
                           onClick={() => handleVer(d.id)}
                           title={d.nombreOriginal}
                         >
@@ -1084,7 +1089,7 @@ function DocumentosInicialesPanel({
                         {canManage && (
                           <button
                             type="button"
-                            className="shrink-0 text-slate-400 hover:text-red-600"
+                            className="shrink-0 text-slate-500 hover:text-red-600"
                             onClick={() => handleEliminar(d.id, d.nombreOriginal)}
                             title="Eliminar"
                           >
@@ -1131,7 +1136,14 @@ function DocumentosLotePanel({
   };
 
   const handleEliminar = async (documentoId: string, nombre: string) => {
-    if (!confirm(`¿Eliminar el documento "${nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el documento "${nombre}"?`,
+        accion: "Eliminar documento",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await onEliminar(lote.id, documentoId);
       toast.success("Documento eliminado.");
@@ -1143,10 +1155,10 @@ function DocumentosLotePanel({
   return (
     <div className="rounded-md border border-slate-200 p-3 space-y-2">
       <div>
-        <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-600">
           Documentos del lote
         </h4>
-        <p className="text-[10px] text-slate-500">
+        <p className="text-xs text-slate-500">
           La factura comercial, la DIM y el certificado de origen quedan en el expediente aduanero.
           Aquí no se valida obligatoriedad.
         </p>
@@ -1156,16 +1168,16 @@ function DocumentosLotePanel({
           const deEsteTipo = documentos.filter((d) => d.tipo === etiqueta);
           return (
             <div key={tipo} className="rounded-md border border-slate-200 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
+              <p className="text-xs uppercase font-bold text-slate-500">{etiqueta}</p>
               {deEsteTipo.length === 0 ? (
-                <p className="mt-1.5 text-[11px] text-slate-400">Sin documentos.</p>
+                <p className="mt-1.5 text-xs text-slate-500">Sin documentos.</p>
               ) : (
                 <ul className="mt-1.5 space-y-1">
                   {deEsteTipo.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-1.5">
                       <button
                         type="button"
-                        className="truncate text-left text-[11px] text-blue-700 hover:underline"
+                        className="truncate text-left text-xs text-blue-700 hover:underline"
                         onClick={() => handleVer(d.id)}
                         title={d.nombreOriginal}
                       >
@@ -1174,7 +1186,7 @@ function DocumentosLotePanel({
                       {canManage && (
                         <button
                           type="button"
-                          className="shrink-0 text-slate-400 hover:text-red-600"
+                          className="shrink-0 text-slate-500 hover:text-red-600"
                           onClick={() => handleEliminar(d.id, d.nombreOriginal)}
                           title="Eliminar"
                         >
@@ -1222,7 +1234,14 @@ function DocumentoExpedienteSlot({
   };
 
   const handleEliminar = async () => {
-    if (!confirm(`¿Eliminar el documento "${etiqueta}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el documento "${etiqueta}"?`,
+        accion: "Eliminar documento",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await onEliminar(loteId, tipo);
     } catch (err: unknown) {
@@ -1232,16 +1251,16 @@ function DocumentoExpedienteSlot({
 
   return (
     <div className="rounded-md border border-slate-200 p-2.5">
-      <p className="text-[10px] uppercase font-bold text-slate-500">{etiqueta}</p>
+      <p className="text-xs uppercase font-bold text-slate-500">{etiqueta}</p>
       {archivo ? (
         <div className="mt-1.5 flex items-center justify-between gap-2">
-          <p className="truncate text-[11px] text-slate-700">{archivo.nombre}</p>
+          <p className="truncate text-xs text-slate-700">{archivo.nombre}</p>
           <div className="flex shrink-0 gap-1">
             <Button
               type="button"
               size="xs"
               variant="outline"
-              className="h-6 px-2 text-[10px]"
+              className="h-6 px-2 text-xs"
               onClick={handleVer}
             >
               Ver
@@ -1251,7 +1270,7 @@ function DocumentoExpedienteSlot({
                 type="button"
                 size="xs"
                 variant="destructive"
-                className="h-6 px-2 text-[10px]"
+                className="h-6 px-2 text-xs"
                 onClick={handleEliminar}
               >
                 Eliminar
@@ -1260,7 +1279,7 @@ function DocumentoExpedienteSlot({
           </div>
         </div>
       ) : (
-        <p className="mt-1.5 text-[11px] text-slate-400">Sin adjuntar</p>
+        <p className="mt-1.5 text-xs text-slate-500">Sin adjuntar</p>
       )}
     </div>
   );
@@ -1389,7 +1408,7 @@ function EmbarqueTrackingPanel({
   return (
     <div className="rounded-md border border-slate-200 p-3 space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
           <Anchor className="h-3.5 w-3.5" /> Embarque
         </h4>
         <div className="flex items-center gap-1.5">
@@ -1399,14 +1418,14 @@ function EmbarqueTrackingPanel({
               variant="outline"
               disabled={sincronizando}
               onClick={handleSincronizar}
-              className="h-7 text-[11px] font-bold gap-1"
+              className="h-7 text-xs font-bold gap-1"
             >
               <RefreshCw className={cn("h-3 w-3", sincronizando && "animate-spin")} />
               {sincronizando ? "Sincronizando..." : "Sincronizar ahora"}
             </Button>
           )}
           {canManage && (
-            <Button size="xs" variant="outline" onClick={abrirEditar} className="h-7 text-[11px]">
+            <Button size="xs" variant="outline" onClick={abrirEditar} className="h-7 text-xs">
               Editar
             </Button>
           )}
@@ -1415,12 +1434,12 @@ function EmbarqueTrackingPanel({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p className="text-[10px] uppercase font-bold text-slate-500">Buque</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Buque</p>
           <p className="mt-0.5 text-xs font-semibold text-slate-800">
             {lote.buque?.nombre || "Sin configurar"}
           </p>
           {(lote.buque?.imo || lote.buque?.mmsi) && (
-            <p className="text-[10px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {lote.buque?.imo && `IMO ${lote.buque.imo}`}
               {lote.buque?.imo && lote.buque?.mmsi && " · "}
               {lote.buque?.mmsi && `MMSI ${lote.buque.mmsi}`}
@@ -1428,14 +1447,12 @@ function EmbarqueTrackingPanel({
           )}
         </div>
         <div>
-          <p className="text-[10px] uppercase font-bold text-slate-500">Booking / Forwarder</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Booking / Forwarder</p>
           <p className="mt-0.5 text-xs font-semibold text-slate-800">{lote.booking || "—"}</p>
-          {lote.forwarder && <p className="text-[10px] text-slate-500">{lote.forwarder}</p>}
+          {lote.forwarder && <p className="text-xs text-slate-500">{lote.forwarder}</p>}
         </div>
         <div>
-          <p className="text-[10px] uppercase font-bold text-slate-500">
-            ETA proveedor / ETA actual
-          </p>
+          <p className="text-xs uppercase font-bold text-slate-500">ETA proveedor / ETA actual</p>
           <p className="mt-0.5 text-xs font-semibold text-slate-800">
             {lote.fechaLlegadaEstimada
               ? new Date(lote.fechaLlegadaEstimada).toLocaleDateString("es-CO")
@@ -1446,8 +1463,8 @@ function EmbarqueTrackingPanel({
           {lote.tracking.variacionEtaDias != null && lote.tracking.variacionEtaDias !== 0 && (
             <p
               className={cn(
-                "flex items-center gap-1 text-[10px] font-semibold",
-                lote.tracking.variacionEtaDias > 0 ? "text-amber-700" : "text-blue-700",
+                "flex items-center gap-1 text-xs font-semibold",
+                lote.tracking.variacionEtaDias > 0 ? "text-estado-warning-fg" : "text-blue-700",
               )}
             >
               <AlertTriangle className="h-3 w-3" />
@@ -1458,7 +1475,7 @@ function EmbarqueTrackingPanel({
           )}
         </div>
         <div>
-          <p className="text-[10px] uppercase font-bold text-slate-500">Tracking</p>
+          <p className="text-xs uppercase font-bold text-slate-500">Tracking</p>
           <p className="mt-0.5 text-xs font-semibold text-slate-800">
             {
               {
@@ -1470,7 +1487,7 @@ function EmbarqueTrackingPanel({
             }
           </p>
           {lote.tracking.posicion && (
-            <p className="flex items-center gap-1 text-[10px] text-slate-500">
+            <p className="flex items-center gap-1 text-xs text-slate-500">
               <MapPin className="h-3 w-3 shrink-0" />
               {lote.tracking.posicion.velocidadNudos?.toFixed(1)} kn
               {lote.tracking.posicion.fecha &&
@@ -1481,17 +1498,17 @@ function EmbarqueTrackingPanel({
       </div>
 
       <div>
-        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Contenedores</p>
+        <p className="text-xs uppercase font-bold text-slate-500 mb-1">Contenedores</p>
         <div className="flex flex-wrap items-center gap-1.5">
           {lote.contenedores.map((c: ContenedorLote) => (
             <Badge
               key={c.id}
               variant="outline"
-              className="border-slate-300 bg-slate-50 text-slate-700 gap-1 pr-1 text-[10px]"
+              className="border-slate-300 bg-slate-50 text-slate-700 gap-1 pr-1 text-xs"
             >
               {c.numero}
               {c.ultimoEvento && (
-                <span className="text-slate-400">
+                <span className="text-slate-500">
                   · {ETIQUETA_EVENTO_CONTENEDOR[c.ultimoEvento]}
                 </span>
               )}
@@ -1508,7 +1525,7 @@ function EmbarqueTrackingPanel({
             </Badge>
           ))}
           {lote.contenedores.length === 0 && (
-            <p className="text-[11px] text-slate-500">Sin contenedores registrados.</p>
+            <p className="text-xs text-slate-500">Sin contenedores registrados.</p>
           )}
         </div>
         {canManage && (
@@ -1518,7 +1535,7 @@ function EmbarqueTrackingPanel({
               onChange={(e) => setNuevoContenedor(e.target.value)}
               placeholder='Ej: "MSCU1234567"'
               disabled={agregandoContenedor}
-              className="h-8 max-w-[180px] text-[11px] border-slate-300"
+              className="h-8 max-w-[180px] text-xs border-slate-300"
             />
             <Button
               type="button"
@@ -1526,7 +1543,7 @@ function EmbarqueTrackingPanel({
               variant="outline"
               onClick={handleAgregarContenedor}
               disabled={agregandoContenedor || !nuevoContenedor.trim()}
-              className="h-8 text-[11px] font-bold gap-1"
+              className="h-8 text-xs font-bold gap-1"
             >
               <Plus className="h-3 w-3" /> Agregar
             </Button>
@@ -1536,7 +1553,7 @@ function EmbarqueTrackingPanel({
 
       {indiceActual >= 0 && (
         <div>
-          <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">
+          <p className="text-xs uppercase font-bold text-slate-500 mb-1">
             Línea de tiempo del embarque
           </p>
           <ul className="space-y-0.5">
@@ -1544,12 +1561,12 @@ function EmbarqueTrackingPanel({
               <li
                 key={evento}
                 className={cn(
-                  "flex items-center gap-1.5 text-[11px]",
+                  "flex items-center gap-1.5 text-xs",
                   idx < indiceActual
                     ? "text-slate-500"
                     : idx === indiceActual
                       ? "font-bold text-slate-900"
-                      : "text-slate-400",
+                      : "text-slate-500",
                 )}
               >
                 <span className="w-3 shrink-0 text-center">
@@ -1613,7 +1630,7 @@ function EmbarqueTrackingPanel({
                 />
               </div>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               IMO/MMSI identifican el buque ante el proveedor de tracking marítimo — sin al menos
               uno de los dos, el embarque no puede sincronizarse automáticamente.
             </p>
@@ -1692,7 +1709,7 @@ function ExpedienteAduaneroPanel({
   return (
     <div className="rounded-md border border-slate-200 p-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-600">
           Expediente aduanero
         </h4>
         <div className="flex items-center gap-2">
@@ -1702,7 +1719,7 @@ function ExpedienteAduaneroPanel({
               type="button"
               size="xs"
               variant="outline"
-              className="h-6 px-2 text-[10px]"
+              className="h-6 px-2 text-xs"
               onClick={handleEditar}
             >
               Editar
@@ -1715,58 +1732,58 @@ function ExpedienteAduaneroPanel({
         <form onSubmit={handleGuardar} className="mt-2 space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label className="text-[10px] font-semibold text-slate-700">Número DIM</Label>
+              <Label className="text-xs font-semibold text-slate-700">Número DIM</Label>
               <Input
                 value={form.numeroDIM ?? ""}
                 onChange={(e) => setForm({ ...form, numeroDIM: e.target.value })}
-                className="h-8 text-[11px] border-slate-300"
+                className="h-8 text-xs border-slate-300"
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[10px] font-semibold text-slate-700">Fecha DIM</Label>
+              <Label className="text-xs font-semibold text-slate-700">Fecha DIM</Label>
               <Input
                 type="date"
                 value={form.fechaDIM ?? ""}
                 onChange={(e) => setForm({ ...form, fechaDIM: e.target.value })}
-                className="h-8 text-[11px] border-slate-300"
+                className="h-8 text-xs border-slate-300"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label className="text-[10px] font-semibold text-slate-700">
+              <Label className="text-xs font-semibold text-slate-700">
                 Certificado de origen (TLC)
               </Label>
               <Input
                 value={form.certificadoOrigenTlc ?? ""}
                 onChange={(e) => setForm({ ...form, certificadoOrigenTlc: e.target.value })}
-                className="h-8 text-[11px] border-slate-300"
+                className="h-8 text-xs border-slate-300"
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[10px] font-semibold text-slate-700">Fecha de levante</Label>
+              <Label className="text-xs font-semibold text-slate-700">Fecha de levante</Label>
               <Input
                 type="date"
                 value={form.fechaLevante ?? ""}
                 onChange={(e) => setForm({ ...form, fechaLevante: e.target.value })}
-                className="h-8 text-[11px] border-slate-300"
+                className="h-8 text-xs border-slate-300"
               />
             </div>
           </div>
           <div className="space-y-1">
-            <Label className="text-[10px] font-semibold text-slate-700">Estado</Label>
+            <Label className="text-xs font-semibold text-slate-700">Estado</Label>
             <Select
               value={form.estado ?? "En trámite"}
               onValueChange={(val) => setForm({ ...form, estado: val })}
             >
-              <SelectTrigger className="h-8 text-[11px]">
+              <SelectTrigger className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="En trámite" className="text-[11px]">
+                <SelectItem value="En trámite" className="text-xs">
                   En trámite
                 </SelectItem>
-                <SelectItem value="Levantado" className="text-[11px]">
+                <SelectItem value="Levantado" className="text-xs">
                   Levantado
                 </SelectItem>
               </SelectContent>
@@ -1777,19 +1794,19 @@ function ExpedienteAduaneroPanel({
               type="button"
               size="xs"
               variant="outline"
-              className="h-7 text-[11px]"
+              className="h-7 text-xs"
               onClick={() => setEditando(false)}
               disabled={guardando}
             >
               Cancelar
             </Button>
-            <Button type="submit" size="xs" className="h-7 text-[11px]" disabled={guardando}>
+            <Button type="submit" size="xs" className="h-7 text-xs" disabled={guardando}>
               {guardando ? "Guardando..." : "Guardar"}
             </Button>
           </div>
         </form>
       ) : (
-        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           <div>
             <dt className="text-slate-500">Número DIM</dt>
             <dd className="font-medium text-slate-800">{expediente?.numeroDIM || "—"}</dd>

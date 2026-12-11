@@ -79,7 +79,7 @@ export function DialogoMotivo({
             maxLength={minimo > 0 ? 255 : 500}
             className="text-xs"
           />
-          {minimo > 0 && <p className="text-[10px] text-slate-400">Mínimo {minimo} caracteres.</p>}
+          {minimo > 0 && <p className="text-xs text-slate-500">Mínimo {minimo} caracteres.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onCancelar} disabled={enviando}>

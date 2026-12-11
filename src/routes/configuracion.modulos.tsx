@@ -129,7 +129,7 @@ function ModulosConfigPage() {
                       <button
                         disabled={!puedeGestionar || index === 0}
                         onClick={() => handleMover(index, -1)}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors"
+                        className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors"
                         title="Subir"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
@@ -137,7 +137,7 @@ function ModulosConfigPage() {
                       <button
                         disabled={!puedeGestionar || index === modulos.length - 1}
                         onClick={() => handleMover(index, 1)}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors"
+                        className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors"
                         title="Bajar"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
@@ -150,20 +150,20 @@ function ModulosConfigPage() {
                       {m.alcance === "GENERAL" ? (
                         <Badge
                           variant="outline"
-                          className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]"
+                          className="border-estado-success-border bg-estado-success-bg text-estado-success-fg text-xs"
                         >
                           General
                         </Badge>
                       ) : (
                         <Badge
                           variant="outline"
-                          className="border-slate-200 bg-slate-50 text-slate-600 text-[10px]"
+                          className="border-slate-200 bg-slate-50 text-slate-600 text-xs"
                         >
                           Esta empresa
                         </Badge>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400">{m.ruta}</div>
+                    <div className="text-xs text-slate-500">{m.ruta}</div>
                   </TableCell>
                   <TableCell>
                     {puedeGestionar ? (
@@ -177,7 +177,7 @@ function ModulosConfigPage() {
                     ) : m.permisoClave ? (
                       <span className="font-mono text-xs text-slate-600">{m.permisoClave}</span>
                     ) : (
-                      <span className="text-xs text-slate-400">Sin restricción</span>
+                      <span className="text-xs text-slate-500">Sin restricción</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -206,7 +206,7 @@ function ModulosConfigPage() {
                         <Building2 className="h-3 w-3" /> {m.departamento.nombre}
                       </Badge>
                     ) : (
-                      <span className="text-xs text-slate-400">Sin departamento</span>
+                      <span className="text-xs text-slate-500">Sin departamento</span>
                     )}
                   </TableCell>
                   <TableCell>

@@ -97,7 +97,7 @@ export function VistaSeguimientoPedido({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-800">{e.etiqueta}</span>
                 {e.origen === "siesa" && (
-                  <span className="rounded border border-slate-300 px-1 text-[10px] font-semibold uppercase text-slate-500">
+                  <span className="rounded border border-slate-300 px-1 text-xs font-semibold uppercase text-slate-500">
                     Siesa
                   </span>
                 )}
@@ -109,7 +109,7 @@ export function VistaSeguimientoPedido({
                 )}
               </div>
               <p className="mt-0.5 text-slate-600">{e.detalle}</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="mt-0.5 text-xs text-slate-500">
                 {e.actor} · {new Date(e.fecha).toLocaleString("es-CO")}
               </p>
             </li>

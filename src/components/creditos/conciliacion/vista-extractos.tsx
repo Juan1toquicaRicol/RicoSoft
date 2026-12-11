@@ -183,7 +183,10 @@ export function VistaExtractos({
   return (
     <div>
       {errorLista && (
-        <p role="alert" className="border-b border-slate-200 px-4 py-2 text-xs text-red-700">
+        <p
+          role="alert"
+          className="border-b border-slate-200 px-4 py-2 text-xs text-estado-danger-fg"
+        >
           {errorLista}
         </p>
       )}
@@ -217,7 +220,7 @@ export function VistaExtractos({
                       <span className="ml-1 font-mono font-normal text-slate-500">{e.cuenta}</span>
                     )}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {e.archivoNombre} · {e.paginas} pág. · {formatTamano(e.archivoTamano)}
                   </p>
                 </TableCell>
@@ -226,7 +229,7 @@ export function VistaExtractos({
                 </TableCell>
                 <TableCell className="num px-4 py-3 text-right text-xs">
                   <span className="font-bold text-slate-900">{money(e.cuadre.abonos.valor)}</span>
-                  <span className="block text-[10px] text-slate-400">
+                  <span className="block text-xs text-slate-500">
                     {e.cuadre.abonos.cantidad} mov.
                   </span>
                 </TableCell>
@@ -240,10 +243,10 @@ export function VistaExtractos({
                       tono="warning"
                     />
                   ) : (
-                    <span className="text-slate-400">—</span>
+                    <span className="text-slate-500">—</span>
                   )}
                 </TableCell>
-                <TableCell className="px-4 py-3 text-[11px] text-slate-500">
+                <TableCell className="px-4 py-3 text-xs text-slate-500">
                   {formatFechaHora(e.createdAt)}
                   {e.cargadoPorNombre && <span className="block">{e.cargadoPorNombre}</span>}
                 </TableCell>
@@ -251,7 +254,7 @@ export function VistaExtractos({
                   <Button
                     size="xs"
                     variant="ghost"
-                    className="h-7 gap-1 text-[11px]"
+                    className="h-7 gap-1 text-xs"
                     onClick={(ev) => {
                       ev.stopPropagation();
                       conciliacionApi
@@ -269,7 +272,7 @@ export function VistaExtractos({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="h-7 gap-1 text-[11px] text-red-700 hover:text-red-800"
+                      className="h-7 gap-1 text-xs text-estado-danger-fg hover:text-red-800"
                       onClick={(ev) => {
                         ev.stopPropagation();
                         setEliminando(e);
@@ -302,7 +305,7 @@ export function VistaExtractos({
             {(extracto.cuadre.noClasificables.cantidad > 0 ||
               extracto.lineasNoInterpretadas > 0) && (
               <p
-                className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-800"
+                className="flex items-start gap-1.5 rounded-md border border-estado-warning-border bg-estado-warning-bg px-3 py-2 text-estado-warning-fg"
                 role="status"
               >
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -316,7 +319,7 @@ export function VistaExtractos({
                 </span>
               </p>
             )}
-            <p className="text-[10px] text-slate-400">
+            <p className="text-xs text-slate-500">
               El cuadre no se compara con los totales impresos por el banco: contrasta con el PDF.
             </p>
           </div>
@@ -389,7 +392,7 @@ export function VistaExtractos({
           </div>
 
           {movs.error && (
-            <p role="alert" className="px-4 py-2 text-xs text-red-700">
+            <p role="alert" className="px-4 py-2 text-xs text-estado-danger-fg">
               {movs.error}
             </p>
           )}
@@ -426,12 +429,12 @@ export function VistaExtractos({
                     <TableRow key={m.id} className={cn(sinClasificar && "bg-amber-50/40")}>
                       <TableCell className="px-4 py-3 font-mono text-xs text-slate-500">
                         {formatFecha(m.fecha)}
-                        <span className="block text-[10px] text-slate-400">pág. {m.paginaPdf}</span>
+                        <span className="block text-xs text-slate-500">pág. {m.paginaPdf}</span>
                       </TableCell>
                       <TableCell className="max-w-sm px-4 py-3 text-xs">
                         <p className="break-words">{m.descripcion || "(sin descripción)"}</p>
                         {m.posibleDuplicado && (
-                          <span className="mt-0.5 inline-block rounded border border-amber-300 bg-amber-50 px-1 text-[10px] text-amber-800">
+                          <span className="mt-0.5 inline-block rounded border border-estado-warning-border bg-estado-warning-bg px-1 text-xs text-estado-warning-fg">
                             Posible duplicado de otro extracto
                           </span>
                         )}
@@ -439,7 +442,7 @@ export function VistaExtractos({
                       <TableCell className="num px-4 py-3 text-right text-xs font-bold text-slate-900">
                         {money(m.valorAbs)}
                         {esAbono && m.valorAplicado > 0 && (
-                          <span className="block text-[10px] font-normal text-slate-500">
+                          <span className="block text-xs font-normal text-slate-500">
                             pendiente {money(m.valorPendiente)}
                           </span>
                         )}
@@ -450,7 +453,7 @@ export function VistaExtractos({
                       >
                         <EstadoBadge estado={info.etiqueta} tono={info.tono} />
                         {m.verificadoPorNombre && (
-                          <span className="mt-0.5 block text-[10px] text-slate-400">
+                          <span className="mt-0.5 block text-xs text-slate-500">
                             Verificado por {m.verificadoPorNombre}
                           </span>
                         )}
@@ -462,17 +465,17 @@ export function VistaExtractos({
                             tono={INFO_REVISION[m.revision as RevisionAbono].tono}
                           />
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-500">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-[11px] text-slate-600">
+                      <TableCell className="px-4 py-3 text-xs text-slate-600">
                         {textoCruce(m.cruce)}
                       </TableCell>
                       <TableCell className="px-4 py-3 text-right">
                         {puedeConciliar && esAbono && m.valorPendiente > 0 && (
                           <Button
                             size="xs"
-                            className="h-7 gap-1 text-[11px] font-bold"
+                            className="h-7 gap-1 text-xs font-bold"
                             onClick={() => setRelacionando(m)}
                           >
                             <Link2 className="h-3 w-3" aria-hidden="true" /> Relacionar
@@ -482,7 +485,7 @@ export function VistaExtractos({
                           <Button
                             size="xs"
                             variant="outline"
-                            className="h-7 gap-1 text-[11px] font-bold"
+                            className="h-7 gap-1 text-xs font-bold"
                             disabled={procesando}
                             onClick={() => void relacionarSinClasificar(m)}
                           >
@@ -499,7 +502,7 @@ export function VistaExtractos({
 
           {movs.total > 0 && (
             <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-              <p className="text-[11px] font-semibold text-slate-500">
+              <p className="text-xs font-semibold text-slate-500">
                 {movs.items.length} de {movs.total} movimientos — página {movs.page} de{" "}
                 {movs.totalPages}
                 {movs.truncado && " (se muestran los primeros 3000 del extracto)"}
@@ -510,7 +513,7 @@ export function VistaExtractos({
                   variant="outline"
                   disabled={movs.page <= 1 || movs.loading}
                   onClick={() => refrescarMovs(filtros({ page: movs.page - 1 }))}
-                  className="h-7 gap-1 text-[11px] font-bold"
+                  className="h-7 gap-1 text-xs font-bold"
                 >
                   <ChevronLeft className="h-3 w-3" /> Anterior
                 </Button>
@@ -519,7 +522,7 @@ export function VistaExtractos({
                   variant="outline"
                   disabled={movs.page >= movs.totalPages || movs.loading}
                   onClick={() => refrescarMovs(filtros({ page: movs.page + 1 }))}
-                  className="h-7 gap-1 text-[11px] font-bold"
+                  className="h-7 gap-1 text-xs font-bold"
                 >
                   Siguiente <ChevronRight className="h-3 w-3" />
                 </Button>

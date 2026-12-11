@@ -3,11 +3,15 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const TONOS = {
-  error: { caja: "border-red-200 bg-red-50", titulo: "text-red-700", item: "text-red-700" },
+  error: {
+    caja: "border-estado-danger-border bg-estado-danger-bg",
+    titulo: "text-estado-danger-fg",
+    item: "text-estado-danger-fg",
+  },
   advertencia: {
-    caja: "border-amber-200 bg-amber-50",
-    titulo: "text-amber-800",
-    item: "text-amber-800",
+    caja: "border-estado-warning-border bg-estado-warning-bg",
+    titulo: "text-estado-warning-fg",
+    item: "text-estado-warning-fg",
   },
   recomendacion: { caja: "border-slate-200", titulo: "text-slate-500", item: "text-slate-500" },
 } as const;

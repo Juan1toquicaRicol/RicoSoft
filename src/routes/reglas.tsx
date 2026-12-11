@@ -32,6 +32,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/reglas")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.REGLAS_VER),
@@ -112,7 +113,7 @@ function Reglas() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 sm:flex sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="num shrink-0 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  <span className="num shrink-0 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
                     {r.id.slice(0, 8)}
                   </span>
                   <h2 className="truncate text-sm font-bold text-slate-900">{r.nombre}</h2>
@@ -138,7 +139,7 @@ function Reglas() {
                     size="xs"
                     variant="ghost"
                     onClick={() => setReglaAEliminar({ id: r.id, nombre: r.nombre })}
-                    className="h-7 text-[11px] text-slate-500 hover:text-slate-900"
+                    className="h-7 text-xs text-slate-500 hover:text-slate-900"
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
@@ -148,9 +149,7 @@ function Reglas() {
 
             <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
-                  Si
-                </p>
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Si</p>
                 <ul className="mt-2 space-y-1.5">
                   {r.condiciones.map((c) => (
                     <li key={c} className="text-sm text-slate-800">
@@ -160,10 +159,10 @@ function Reglas() {
                 </ul>
               </div>
               <div className="hidden justify-center lg:flex">
-                <ArrowRight className="h-4 w-4 text-slate-400" />
+                <ArrowRight className="h-4 w-4 text-slate-500" />
               </div>
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-blue-800">
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-blue-800">
                   Entonces
                 </p>
                 <ul className="mt-2 space-y-1.5">
@@ -180,7 +179,7 @@ function Reglas() {
         {reglas.length === 0 && (
           <div className="panel bg-white border-slate-200">
             {loading ? (
-              <p className="p-12 text-center text-xs text-slate-500">Cargando reglas...</p>
+              <BloqueCargando className="p-12" etiqueta="Cargando reglas..." />
             ) : error ? (
               <p className="p-12 text-center text-xs text-slate-500">{error}</p>
             ) : (

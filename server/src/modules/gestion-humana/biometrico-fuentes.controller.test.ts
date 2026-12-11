@@ -30,8 +30,8 @@ vi.mock("@prisma/client", () => ({
   Prisma: { PrismaClientKnownRequestError: PrismaClientKnownRequestErrorFake },
 }));
 
-vi.mock("../../config/prisma", () => ({
-  prisma: {
+vi.mock("../../config/prisma", () => {
+  const modelos = {
     fuenteBiometrica: {
       findMany: (...args: unknown[]) => findManyMock(...args),
       findFirst: (...args: unknown[]) => findFirstMock(...args),
@@ -41,8 +41,12 @@ vi.mock("../../config/prisma", () => ({
     },
     auditoria: { create: (...args: unknown[]) => auditoriaCreateMock(...args) },
     sincronizacionBiometricoLog: { count: (...args: unknown[]) => logCountMock(...args) },
-  },
-}));
+  };
+  // El cambio y su auditoría van en la misma transacción.
+  return {
+    prisma: { ...modelos, $transaction: (fn: (tx: typeof modelos) => unknown) => fn(modelos) },
+  };
+});
 
 function fakeRes() {
   const res: Partial<Response> = {};

@@ -152,7 +152,7 @@ export function ErrorPage({
           />
           <div className="text-left leading-none">
             <p className="text-sm font-bold text-black">RicoSoft</p>
-            <p className="text-[10px] text-slate-500">Enterprise V1.0</p>
+            <p className="text-xs text-slate-500">Enterprise V1.0</p>
           </div>
         </div>
 
@@ -181,14 +181,14 @@ export function ErrorPage({
           <button
             type="button"
             onClick={onIgnore}
-            className="mt-4 text-xs text-slate-400 underline hover:text-slate-600"
+            className="mt-4 text-xs text-slate-500 underline hover:text-slate-600"
           >
             {ignoreLabel ?? "Continuar de todas formas"}
           </button>
         )}
 
         {esDev && detalleTecnico && (
-          <pre className="mt-6 max-h-40 overflow-auto rounded-md bg-slate-950 p-3 text-left text-[10px] text-slate-100">
+          <pre className="mt-6 max-h-40 overflow-auto rounded-md bg-slate-950 p-3 text-left text-xs text-slate-100">
             {detalleTecnico}
           </pre>
         )}

@@ -61,6 +61,7 @@ import {
   eliminarAsociacionBiometrica,
 } from "./biometrico-asociaciones.controller";
 import { listarMarcacionesBiometricas } from "./biometrico-marcaciones.controller";
+import { descargarReporteAsistencia } from "./biometrico-reporte.controller";
 import { listarUsuariosBiometrico } from "./biometrico-usuarios.controller";
 import {
   listarSincronizacionesBiometricas,
@@ -268,6 +269,11 @@ router.get(
   "/biometrico/marcaciones",
   requirePermission(PERMISOS_SISTEMA.BIOMETRICO_VER),
   listarMarcacionesBiometricas,
+);
+router.get(
+  "/biometrico/reporte-asistencia",
+  requirePermission(PERMISOS_SISTEMA.BIOMETRICO_VER),
+  descargarReporteAsistencia,
 );
 
 export default router;

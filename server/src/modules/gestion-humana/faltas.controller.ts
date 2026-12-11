@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { MENSAJE_COLABORADOR_LIQUIDADO } from "./empleados.controller";
+import { textoObligatorio, textoOpcional } from "./validacion";
 
 const GRAVEDADES_VALIDAS = ["Leve", "Grave", "Muy Grave"];
 
@@ -42,6 +43,11 @@ export const crearFalta = async (req: AuthenticatedRequest, res: Response) => {
     if (!GRAVEDADES_VALIDAS.includes(gravedad)) {
       return res.status(400).json({ message: "Gravedad no válida." });
     }
+    const motivoLimpio = textoObligatorio(motivo, 4000);
+    const descargosLimpio = textoOpcional(descargos, 4000);
+    if (!motivoLimpio || descargosLimpio === undefined) {
+      return res.status(400).json({ message: "El motivo o los descargos no son válidos." });
+    }
 
     // Un colaborador eliminado no existe para esta operación (404) y uno liquidado
     // conserva su historial pero no recibe faltas nuevos (409).
@@ -53,25 +59,29 @@ export const crearFalta = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(409).json({ message: MENSAJE_COLABORADOR_LIQUIDADO });
     }
 
-    const falta = await prisma.faltaStrike.create({
-      data: {
-        tenantId,
-        empresaId: empleado.empresaId,
-        empleadoId,
-        gravedad,
-        motivo,
-        descargos: descargos || null,
-        registradoPor: req.user!.nombre,
-      },
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "FALTA_REGISTRADA",
-        detalle: `${req.user!.nombre} registró una falta (${gravedad}) a "${empleado.nombres} ${empleado.apellidos}"`,
-      },
+    const falta = await prisma.$transaction(async (tx) => {
+      const creada = await tx.faltaStrike.create({
+        data: {
+          tenantId,
+          empresaId: empleado.empresaId,
+          empleadoId,
+          gravedad,
+          motivo: motivoLimpio,
+          descargos: descargosLimpio,
+          registradoPor: req.user!.nombre,
+        },
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "FALTA_REGISTRADA",
+          detalle: `${req.user!.nombre} registró una falta (${gravedad}) a "${empleado.nombres} ${empleado.apellidos}"`,
+          entidadTipo: "FaltaStrike",
+          entidadId: creada.id,
+        },
+      });
+      return creada;
     });
 
     return res.status(201).json({

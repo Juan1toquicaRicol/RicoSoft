@@ -39,9 +39,9 @@ export function FilaGrupo({
     <tr className="bg-slate-50/80">
       <td
         colSpan={colSpan}
-        className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-y border-slate-200"
+        className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-500 border-y border-slate-200"
       >
-        {clave} <span className="font-normal text-slate-400">({cantidad})</span>
+        {clave} <span className="font-normal text-slate-500">({cantidad})</span>
       </td>
     </tr>
   );
@@ -60,7 +60,7 @@ export function SelectorAgrupacion({
 }) {
   return (
     <div className={`flex items-center gap-1.5 ${className ?? ""}`}>
-      <Layers className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+      <Layers className="h-3.5 w-3.5 text-slate-500 shrink-0" />
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger className="h-9 w-[170px] text-xs border-slate-300 bg-white">
           <SelectValue />

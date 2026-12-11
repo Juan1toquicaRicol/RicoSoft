@@ -48,8 +48,8 @@ const categorias = [
 ];
 
 const estiloPrioridad: Record<ItemBandejaApi["prioridad"], string> = {
-  CRITICA: "bg-red-50 border-red-200 text-red-800",
-  ALTA: "bg-amber-50 border-amber-200 text-amber-800",
+  CRITICA: "bg-estado-danger-bg border-estado-danger-border text-estado-danger-fg",
+  ALTA: "bg-estado-warning-bg border-estado-warning-border text-estado-warning-fg",
   MEDIA: "bg-blue-50 border-blue-200 text-blue-800",
   BAJA: "bg-slate-50 border-slate-200 text-slate-600",
 };
@@ -73,7 +73,7 @@ function Accion({
       title={titulo}
       aria-label={titulo}
       onClick={onClick}
-      className="rounded p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+      className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
     >
       {children}
     </button>
@@ -126,7 +126,7 @@ function Bandeja() {
               <c.icon className="h-4 w-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate text-left">{c.label}</span>
               {contadorDe(c.key) > 0 && (
-                <span className="rounded-full bg-blue-700 px-1.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-blue-700 px-1.5 text-xs font-bold text-white">
                   {contadorDe(c.key)}
                 </span>
               )}
@@ -141,7 +141,7 @@ function Bandeja() {
                 key={c.key}
                 onClick={() => setCategoria(c.key)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
+                  "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
                   categoria === c.key
                     ? "border-blue-200 bg-blue-50 text-blue-800"
                     : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50",
@@ -175,7 +175,7 @@ function Bandeja() {
                     </p>
                     <span
                       className={cn(
-                        "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold",
+                        "shrink-0 rounded border px-1.5 py-0.5 text-xs font-bold",
                         estiloPrioridad[item.prioridad],
                       )}
                     >
@@ -185,7 +185,7 @@ function Bandeja() {
                   {item.descripcion && (
                     <p className="mt-1 truncate text-xs text-slate-500">{item.descripcion}</p>
                   )}
-                  <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
+                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
                     <Clock className="h-3 w-3" />
                     {fechaCorta(item.createdAt)}
                     {item.dueAt && ` · vence ${fechaCorta(item.dueAt)}`}

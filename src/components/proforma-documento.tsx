@@ -39,6 +39,8 @@ import {
   valorONulo,
   type SeccionMedida,
 } from "@/routes/comercial.proformas.$id.logic";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 // Ancho de las 11 columnas (A-K) de la plantilla Excel original
 // (Reportes/referencias/Factura Proforma 3889...xlsx), en las mismas unidades de ancho de
@@ -173,9 +175,12 @@ export function ProformaDocumento({
   const eliminarProformaDefinitivamente = async () => {
     if (!proforma) return;
     if (
-      !window.confirm(
-        `Esto elimina PERMANENTEMENTE la proforma ${proforma.numero}. No se puede deshacer. ¿Continuar?`,
-      )
+      !(await confirmar({
+        titulo: `¿Eliminar la proforma ${proforma.numero}?`,
+        descripcion: "Se borra para siempre. No se puede deshacer.",
+        accion: "Eliminar proforma",
+        destructiva: true,
+      }))
     ) {
       return;
     }
@@ -195,7 +200,7 @@ export function ProformaDocumento({
   if (loading) {
     return (
       <Marco embebido={embebido} title="Proforma" description="Cargando...">
-        <p className="text-xs text-slate-500">Cargando proforma...</p>
+        <BloqueCargando etiqueta="Cargando proforma..." />
       </Marco>
     );
   }

@@ -239,14 +239,14 @@ export function CotizacionDialog({
                   className="grid grid-cols-12 items-end gap-2 rounded-md border border-slate-200 p-2"
                 >
                   <div className="col-span-4 space-y-1">
-                    <Label className="text-[10px] text-slate-500">Descripción</Label>
+                    <Label className="text-xs text-slate-500">Descripción</Label>
                     <Input
                       value={it.descripcion}
                       onChange={(e) => actualizarItem(idx, { descripcion: e.target.value })}
                     />
                   </div>
                   <div className="col-span-2 space-y-1">
-                    <Label className="text-[10px] text-slate-500">Cantidad</Label>
+                    <Label className="text-xs text-slate-500">Cantidad</Label>
                     <Input
                       type="number"
                       value={it.cantidad}
@@ -254,7 +254,7 @@ export function CotizacionDialog({
                     />
                   </div>
                   <div className="col-span-2 space-y-1">
-                    <Label className="text-[10px] text-slate-500">Precio</Label>
+                    <Label className="text-xs text-slate-500">Precio</Label>
                     <Input
                       type="number"
                       value={it.precioUnitario}
@@ -264,7 +264,7 @@ export function CotizacionDialog({
                     />
                   </div>
                   <div className="col-span-1 space-y-1">
-                    <Label className="text-[10px] text-slate-500">Dcto%</Label>
+                    <Label className="text-xs text-slate-500">Dcto%</Label>
                     <Input
                       type="number"
                       value={it.descuentoPct}
@@ -274,7 +274,7 @@ export function CotizacionDialog({
                     />
                   </div>
                   <div className="col-span-1 space-y-1">
-                    <Label className="text-[10px] text-slate-500">IVA%</Label>
+                    <Label className="text-xs text-slate-500">IVA%</Label>
                     <Input
                       type="number"
                       value={it.ivaPct}
@@ -289,7 +289,7 @@ export function CotizacionDialog({
                       disabled={items.length === 1}
                       onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                      <Trash2 className="h-3.5 w-3.5 text-estado-danger-fg" />
                     </Button>
                   </div>
                 </div>
@@ -311,7 +311,7 @@ export function CotizacionDialog({
               <span>Total (preview)</span>
               <span>{totales.total.toLocaleString("es-CO")}</span>
             </div>
-            <p className="mt-1 text-[10px] text-slate-400">
+            <p className="mt-1 text-xs text-slate-500">
               Los totales reales los calcula el backend al guardar.
             </p>
           </div>

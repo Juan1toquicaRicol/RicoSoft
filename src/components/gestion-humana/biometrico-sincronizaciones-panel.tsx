@@ -61,16 +61,19 @@ const REFRESCO_MS = 30_000;
 // La sincronización manual espera el resultado completo: el límite por defecto (20 s) es muy corto.
 const ESPERA_SINCRONIZACION_MS = 5 * 60_000;
 
-const TH = "text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
+const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5";
 
 const ESTADO: Record<SincronizacionBiometrica["estado"], { etiqueta: string; className: string }> =
   {
     COMPLETADO: {
       etiqueta: "Completada",
-      className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      className: "border-estado-success-border bg-estado-success-bg text-estado-success-fg",
     },
     EN_CURSO: { etiqueta: "En curso", className: "border-blue-200 bg-blue-50 text-blue-800" },
-    FALLIDO: { etiqueta: "Fallida", className: "border-red-200 bg-red-50 text-red-700" },
+    FALLIDO: {
+      etiqueta: "Fallida",
+      className: "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg",
+    },
   };
 
 function formatoDuracion(ms: number | null): string {
@@ -91,9 +94,9 @@ function haceCuanto(iso: string): string {
 function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{titulo}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{titulo}</p>
       <p className="mt-1 text-lg font-bold text-slate-900">{valor}</p>
-      {detalle && <p className="text-[11px] text-slate-500">{detalle}</p>}
+      {detalle && <p className="text-xs text-slate-500">{detalle}</p>}
     </div>
   );
 }
@@ -228,7 +231,7 @@ export function BiometricoSincronizacionesPanel({
         )}
 
         {!cargando && !fuenteActiva && (
-          <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+          <Alert className="border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg">
             <AlertDescription className="text-xs">
               No hay una fuente biométrica activa: el proceso automático no sincroniza nada hasta
               que actives una en “Fuentes y asociaciones”.
@@ -318,7 +321,7 @@ export function BiometricoSincronizacionesPanel({
                         </Badge>
                         {s.estado === "FALLIDO" && s.mensajeError && (
                           <p
-                            className="mt-1 max-w-64 truncate text-[11px] text-red-700"
+                            className="mt-1 max-w-64 truncate text-xs text-estado-danger-fg"
                             title={s.mensajeError}
                           >
                             {s.mensajeError}

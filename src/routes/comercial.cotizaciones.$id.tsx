@@ -21,6 +21,8 @@ import { requirePermisoGuard } from "@/lib/route-guards";
 import { hasPermission } from "@/lib/session";
 import { useSession } from "@/lib/session-context";
 import { useCotizacion, useAccionesCotizacion } from "@/hooks/use-comercial";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/comercial/cotizaciones/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.COTIZACIONES_VER),
@@ -66,9 +68,12 @@ function DetalleCotizacion() {
   const eliminarDefinitivamente = async () => {
     if (!cotizacion) return;
     if (
-      !window.confirm(
-        `Esto elimina PERMANENTEMENTE la cotización ${cotizacion.numeroFormateado}. No se puede deshacer. ¿Continuar?`,
-      )
+      !(await confirmar({
+        titulo: `¿Eliminar la cotización ${cotizacion.numeroFormateado}?`,
+        descripcion: "Se borra para siempre. No se puede deshacer.",
+        accion: "Eliminar cotización",
+        destructiva: true,
+      }))
     ) {
       return;
     }
@@ -97,7 +102,7 @@ function DetalleCotizacion() {
   if (loading) {
     return (
       <AppShell title="Cotización" description="Cargando...">
-        <p className="text-xs text-slate-500">Cargando cotización...</p>
+        <BloqueCargando etiqueta="Cargando cotización..." />
       </AppShell>
     );
   }
@@ -167,7 +172,7 @@ function DetalleCotizacion() {
               size="sm"
               variant="outline"
               disabled={procesando}
-              className="gap-1.5 text-red-600"
+              className="gap-1.5 text-estado-danger-fg"
               onClick={() => ejecutar(() => acciones.anular(cotizacion.id), "Cotización anulada.")}
             >
               <Ban className="h-3.5 w-3.5" /> Anular
@@ -236,7 +241,7 @@ function DetalleCotizacion() {
                   ))}
                 </div>
               ) : (
-                <span className="text-slate-400">Sin proforma</span>
+                <span className="text-slate-500">Sin proforma</span>
               )}
             </div>
             <div className="flex items-center justify-between">
@@ -250,26 +255,26 @@ function DetalleCotizacion() {
                   ))}
                 </div>
               ) : (
-                <span className="text-slate-400">Sin pedido</span>
+                <span className="text-slate-500">Sin pedido</span>
               )}
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">ERP</span>
               {cotizacion.erpNumero ? (
-                <span className="text-slate-400">{cotizacion.erpNumero}</span>
+                <span className="text-slate-500">{cotizacion.erpNumero}</span>
               ) : puedeManipular ? (
                 <div className="flex items-center gap-1.5">
                   <Input
                     value={erpRowIdInput}
                     onChange={(e) => setErpRowIdInput(e.target.value)}
                     placeholder="rowid CDV"
-                    className="h-6 w-20 text-[11px]"
+                    className="h-6 w-20 text-xs"
                   />
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-6 text-[11px]"
+                    className="h-6 text-xs"
                     disabled={asignandoErp}
                     onClick={() => void asignarErp()}
                   >
@@ -277,7 +282,7 @@ function DetalleCotizacion() {
                   </Button>
                 </div>
               ) : (
-                <span className="text-slate-400">Sin vincular</span>
+                <span className="text-slate-500">Sin vincular</span>
               )}
             </div>
           </div>
@@ -290,7 +295,7 @@ function DetalleCotizacion() {
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 gap-1.5 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+            className="h-7 gap-1.5 text-xs text-estado-danger-fg hover:bg-red-50 hover:text-red-700"
             disabled={procesando}
             onClick={() => void eliminarDefinitivamente()}
           >

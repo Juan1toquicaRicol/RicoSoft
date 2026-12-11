@@ -56,6 +56,33 @@ export function contarFiltrosActivos(f: FiltrosBandeja): number {
   return Object.values(f).filter((v) => v.trim() !== "").length;
 }
 
+const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
+
+/** Filtros con valor, en el orden del formulario, con su etiqueta visible (para quitarlos uno a uno). */
+export function filtrosActivosVisibles(
+  f: FiltrosBandeja,
+  formatoValor: (n: number) => string,
+): { campo: keyof FiltrosBandeja; etiqueta: string }[] {
+  const lista: { campo: keyof FiltrosBandeja; etiqueta: string }[] = [];
+  const agregar = (campo: keyof FiltrosBandeja, etiqueta: (v: string) => string) => {
+    const v = f[campo].trim();
+    if (v) lista.push({ campo, etiqueta: etiqueta(v) });
+  };
+  const valor = (v: string) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? formatoValor(n) : v;
+  };
+  agregar("cliente", (v) => `Cliente: ${v}`);
+  agregar("vendedor", (v) => `Vendedor: ${v}`);
+  agregar("estado", (v) => `Estado: ${v}`);
+  agregar("proforma", (v) => `Proforma: ${v}`);
+  agregar("desde", (v) => `Desde ${fechaCorta(v)}`);
+  agregar("hasta", (v) => `Hasta ${fechaCorta(v)}`);
+  agregar("valorMin", (v) => `Valor ≥ ${valor(v)}`);
+  agregar("valorMax", (v) => `Valor ≤ ${valor(v)}`);
+  return lista;
+}
+
 export interface ParametrosFiltroBandeja {
   cliente?: string;
   vendedorNombre?: string;

@@ -44,7 +44,7 @@ export function PanelColapsable({
           {actions}
           <ChevronDown
             className={cn(
-              "h-4 w-4 text-slate-400 transition-transform",
+              "h-4 w-4 text-slate-500 transition-transform",
               abierto ? "rotate-180" : "rotate-0",
             )}
           />

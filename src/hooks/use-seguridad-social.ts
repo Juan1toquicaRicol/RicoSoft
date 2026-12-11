@@ -19,9 +19,20 @@ export interface OpcionesSeguridadSocial {
 
 const VACIO: OpcionesSeguridadSocial = { eps: [], arl: [], fondosPensiones: [], tiposContrato: [] };
 
+/** Se emite al cambiar el catálogo para que los selectores abiertos se actualicen. */
+const EVENTO_ACTUALIZADO = "seguridad-social:actualizada";
+
 /** EPS/ARL/fondos ACTIVOS del tenant para los selectores del colaborador. */
 export function useOpcionesSeguridadSocial(habilitado: boolean) {
   const [opciones, setOpciones] = useState<OpcionesSeguridadSocial>(VACIO);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (!habilitado) return;
+    const recargar = () => setVersion((v) => v + 1);
+    window.addEventListener(EVENTO_ACTUALIZADO, recargar);
+    return () => window.removeEventListener(EVENTO_ACTUALIZADO, recargar);
+  }, [habilitado]);
 
   useEffect(() => {
     if (!habilitado) {
@@ -40,7 +51,7 @@ export function useOpcionesSeguridadSocial(habilitado: boolean) {
     return () => {
       cancelado = true;
     };
-  }, [habilitado]);
+  }, [habilitado, version]);
 
   return opciones;
 }
@@ -74,6 +85,7 @@ export function useCatalogoSeguridadSocial(tipo: TipoSeguridadSocial) {
         body: JSON.stringify({ tipo, nombre }),
       });
       await refresh();
+      window.dispatchEvent(new Event(EVENTO_ACTUALIZADO));
     },
     [refresh, tipo],
   );
@@ -85,6 +97,7 @@ export function useCatalogoSeguridadSocial(tipo: TipoSeguridadSocial) {
         body: JSON.stringify(data),
       });
       await refresh();
+      window.dispatchEvent(new Event(EVENTO_ACTUALIZADO));
     },
     [refresh],
   );

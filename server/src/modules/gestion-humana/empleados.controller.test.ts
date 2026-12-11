@@ -7,6 +7,9 @@ const catalogoFindFirstMock = vi.fn();
 const empleadoCreateMock = vi.fn();
 const empleadoFindFirstMock = vi.fn();
 const empleadoUpdateMock = vi.fn();
+const empleadoUpdateManyMock = vi.fn();
+const empleadoFindFirstOrThrowMock = vi.fn();
+const historialCreateMock = vi.fn();
 const auditoriaCreateMock = vi.fn();
 const tenantFindUniqueMock = vi.fn();
 const vinculoUpdateManyMock = vi.fn();
@@ -22,7 +25,10 @@ vi.mock("../../config/prisma", () => {
       create: (...a: unknown[]) => empleadoCreateMock(...a),
       findFirst: (...a: unknown[]) => empleadoFindFirstMock(...a),
       update: (...a: unknown[]) => empleadoUpdateMock(...a),
+      updateMany: (...a: unknown[]) => empleadoUpdateManyMock(...a),
+      findFirstOrThrow: (...a: unknown[]) => empleadoFindFirstOrThrowMock(...a),
     },
+    historialSalario: { create: (...a: unknown[]) => historialCreateMock(...a) },
     auditoria: { create: (...a: unknown[]) => auditoriaCreateMock(...a) },
     tenant: { findUnique: (...a: unknown[]) => tenantFindUniqueMock(...a) },
     empleadoBiometrico: { updateMany: (...a: unknown[]) => vinculoUpdateManyMock(...a) },
@@ -811,5 +817,129 @@ describe("liquidar y eliminar desactivan los vínculos biométricos (D-04)", () 
     const { liquidarEmpleado } = await import("./empleados.controller");
     await liquidarEmpleado(fakeReq({ params: { id: "emp-1" }, body: {} }), fakeRes());
     expect(auditoriaCreateMock.mock.calls[0][0].data.detalle).not.toMatch(/permiso/);
+  });
+});
+
+describe("liquidar y crear: validaciones", () => {
+  beforeEach(() => {
+    empleadoUpdateMock.mockReset();
+    empleadoCreateMock.mockReset();
+    empleadoFindFirstMock.mockReset();
+    auditoriaCreateMock.mockReset();
+  });
+
+  it("liquidar a quien ya está liquidado → 409 sin escribir ni auditar", async () => {
+    const { liquidarEmpleado } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({ ...empleadoCreado(), estado: "Liquidado" });
+    const res = fakeRes();
+    await liquidarEmpleado(fakeReq({ params: { id: "emp-1" }, body: {} }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(empleadoUpdateMock).not.toHaveBeenCalled();
+    expect(auditoriaCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("liquidar con una fecha inválida → 400 sin escribir", async () => {
+    const { liquidarEmpleado } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({ ...empleadoCreado(), estado: "Activo" });
+    const res = fakeRes();
+    await liquidarEmpleado(
+      fakeReq({ params: { id: "emp-1" }, body: { fechaLiquidacion: "abc" } }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(empleadoUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("liquidar sin fecha guarda el día (medianoche UTC), no la hora actual", async () => {
+    const { liquidarEmpleado } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({ ...empleadoCreado(), estado: "Activo" });
+    empleadoUpdateMock.mockResolvedValue(empleadoCreado({ estado: "Liquidado" }));
+    await liquidarEmpleado(fakeReq({ params: { id: "emp-1" }, body: {} }), fakeRes());
+    const fecha: Date = empleadoUpdateMock.mock.calls[0][0].data.fechaLiquidacion;
+    expect(fecha.getUTCHours()).toBe(0);
+    expect(fecha.getUTCMinutes()).toBe(0);
+  });
+
+  it("crear con fecha de contratación inválida o documento demasiado largo → 400 sin crear", async () => {
+    const { crearEmpleado } = await import("./empleados.controller");
+    const fecha = fakeRes();
+    await crearEmpleado(
+      fakeReq({ body: { ...BODY_BASE, correo: "a@ricol.com.co", fechaContratacion: "abc" } }),
+      fecha,
+    );
+    expect(fecha.status).toHaveBeenCalledWith(400);
+    const documento = fakeRes();
+    await crearEmpleado(
+      fakeReq({ body: { ...BODY_BASE, correo: "a@ricol.com.co", documento: "9".repeat(51) } }),
+      documento,
+    );
+    expect(documento.status).toHaveBeenCalledWith(400);
+    expect(empleadoCreateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("actualizarSalario", () => {
+  beforeEach(() => {
+    empleadoUpdateManyMock.mockReset();
+    empleadoFindFirstOrThrowMock.mockReset();
+    historialCreateMock.mockReset();
+    empleadoFindFirstMock.mockReset();
+    auditoriaCreateMock.mockReset();
+  });
+
+  it("guarda salario, historial y auditoría dentro de la transacción, condicionado al salario leído", async () => {
+    const { actualizarSalario } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({
+      ...empleadoCreado(),
+      estado: "Activo",
+      nombres: "Juan",
+      apellidos: "Pérez",
+    });
+    empleadoUpdateManyMock.mockResolvedValue({ count: 1 });
+    empleadoFindFirstOrThrowMock.mockResolvedValue(empleadoCreado({ salarioActual: 1200000 }));
+    const res = fakeRes();
+    await actualizarSalario(
+      fakeReq({ params: { id: "emp-1" }, body: { nuevoSalario: 1200000, motivo: "Ascenso" } }),
+      res,
+    );
+    expect(empleadoUpdateManyMock.mock.calls[0][0].where).toEqual({
+      id: "emp-1",
+      tenantId: "tenant-A",
+      salarioActual: 1000000,
+    });
+    expect(historialCreateMock.mock.calls[0][0].data).toMatchObject({
+      empleadoId: "emp-1",
+      salarioAnterior: 1000000,
+      nuevoSalario: 1200000,
+      motivo: "Ascenso",
+    });
+    expect(auditoriaCreateMock).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it("si el salario cambió entre la lectura y la escritura → 409 sin historial ni auditoría", async () => {
+    const { actualizarSalario } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({ ...empleadoCreado(), estado: "Activo" });
+    empleadoUpdateManyMock.mockResolvedValue({ count: 0 });
+    const res = fakeRes();
+    await actualizarSalario(
+      fakeReq({ params: { id: "emp-1" }, body: { nuevoSalario: 1200000 } }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(historialCreateMock).not.toHaveBeenCalled();
+    expect(auditoriaCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("colaborador liquidado → 409 sin escribir", async () => {
+    const { actualizarSalario } = await import("./empleados.controller");
+    empleadoFindFirstMock.mockResolvedValue({ ...empleadoCreado(), estado: "Liquidado" });
+    const res = fakeRes();
+    await actualizarSalario(
+      fakeReq({ params: { id: "emp-1" }, body: { nuevoSalario: 1200000 } }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(empleadoUpdateManyMock).not.toHaveBeenCalled();
   });
 });

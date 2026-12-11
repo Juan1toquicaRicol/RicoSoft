@@ -31,7 +31,7 @@ function Chip({ className, children }: { className: string; children: ReactNode 
   return (
     <span
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold",
+        "inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-semibold",
         className,
       )}
     >
@@ -43,7 +43,7 @@ function Chip({ className, children }: { className: string; children: ReactNode 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <div className="min-w-0 space-y-1">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{titulo}</p>
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{titulo}</p>
       {children}
     </div>
   );
@@ -68,7 +68,7 @@ function FilaDocumento({
   return (
     <li className="px-3 py-2.5">
       <div className="flex items-start gap-3">
-        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden />
         <div className="min-w-0 flex-1">
           <button
             type="button"
@@ -78,13 +78,15 @@ function FilaDocumento({
           >
             {v.nombre}
           </button>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             {v.etiqueta} · correo del {fecha}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {v.escaneado && (
-            <Chip className="border-amber-300 bg-amber-50 text-amber-800">Escaneado</Chip>
+            <Chip className="border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg">
+              Escaneado
+            </Chip>
           )}
           {ia && (
             <Chip className={CLASES_TONO[ia.tono]}>
@@ -93,7 +95,9 @@ function FilaDocumento({
             </Chip>
           )}
           {v.archivado ? (
-            <Chip className="border-emerald-200 bg-emerald-50 text-emerald-700">Archivado</Chip>
+            <Chip className="border-estado-success-border bg-estado-success-bg text-estado-success-fg">
+              Archivado
+            </Chip>
           ) : (
             <Chip className="border-slate-300 bg-slate-100 text-slate-600">Sin archivar</Chip>
           )}
@@ -123,7 +127,7 @@ function FilaDocumento({
           {canManage && (
             <button
               type="button"
-              className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
               onClick={() => onEliminar(v.id, v.nombre)}
               title="Eliminar"
               aria-label="Eliminar documento"
@@ -147,7 +151,7 @@ function FilaDocumento({
         <div className="ml-7 mt-2.5 grid gap-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs md:grid-cols-3">
           <Seccion titulo="Datos leídos">
             {v.datos.length === 0 ? (
-              <p className="text-slate-400">No se leyeron datos con las reglas.</p>
+              <p className="text-slate-500">No se leyeron datos con las reglas.</p>
             ) : (
               <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
                 {v.datos.map((d) => (
@@ -162,9 +166,9 @@ function FilaDocumento({
 
           <Seccion titulo="Dónde quedó">
             {v.archivadoEn.length === 0 ? (
-              <p className="text-slate-400">No se archivó en ningún lugar.</p>
+              <p className="text-slate-500">No se archivó en ningún lugar.</p>
             ) : (
-              <ul className="list-disc space-y-0.5 pl-4 font-medium text-emerald-700">
+              <ul className="list-disc space-y-0.5 pl-4 font-medium text-estado-success-fg">
                 {v.archivadoEn.map((d) => (
                   <li key={d}>{d}</li>
                 ))}
@@ -181,7 +185,7 @@ function FilaDocumento({
             {ia ? (
               <LecturaIa extraccion={v.extraccionIa} />
             ) : (
-              <p className="text-slate-400">Sin lectura de IA.</p>
+              <p className="text-slate-500">Sin lectura de IA.</p>
             )}
             {puedeAsociarEmbarque && v.extraccionIa?.estado === "ok" && (
               <AsociarEmbarqueIa
@@ -220,7 +224,7 @@ export function DocumentosCorreoPanel({ documentos, ...resto }: Props) {
           Recibidos por correo
         </h4>
         <Chip className="border-slate-200 bg-white text-slate-600">{resumen.total} en total</Chip>
-        <Chip className="border-emerald-200 bg-emerald-50 text-emerald-700">
+        <Chip className="border-estado-success-border bg-estado-success-bg text-estado-success-fg">
           {resumen.archivados} archivados
         </Chip>
         {resumen.sinArchivar > 0 && (
@@ -233,10 +237,10 @@ export function DocumentosCorreoPanel({ documentos, ...resto }: Props) {
       {grupos.map((g) => (
         <div key={g.id} className="overflow-hidden rounded-md border border-slate-200 bg-white">
           <div className="flex flex-wrap items-baseline gap-x-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
               {g.titulo} ({g.documentos.length})
             </p>
-            <p className="text-[11px] text-slate-500">{g.descripcion}</p>
+            <p className="text-xs text-slate-500">{g.descripcion}</p>
           </div>
           <ul className="divide-y divide-slate-100">
             {g.documentos.map((v) => (

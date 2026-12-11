@@ -267,7 +267,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
 
         {/* Sugerencias */}
         <section aria-label="Sugerencias">
-          <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Sugerencias por coincidencia exacta
           </h3>
           {cargandoSug ? (
@@ -313,14 +313,14 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                         {s.senales.map((x) => (
                           <li
                             key={x.detalle}
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600"
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600"
                           >
                             {x.detalle}
                           </li>
                         ))}
                       </ul>
                       {!s.conIdentidad && (
-                        <p className="mt-1 text-[10px] text-amber-700">
+                        <p className="mt-1 text-xs text-estado-warning-fg">
                           Solo coincide el valor: confirma que el cliente es el correcto.
                         </p>
                       )}
@@ -328,7 +328,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                     <Button
                       size="xs"
                       variant="outline"
-                      className="h-7 text-[11px] font-bold"
+                      className="h-7 text-xs font-bold"
                       onClick={() => usarSugerencia(s)}
                     >
                       Usar esta
@@ -341,14 +341,14 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
           {tercero && validacion.sobrante > 0 && (
             <div className="mt-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Sugerencias para el sobrante ({money(validacion.sobrante)}) ·{" "}
                   {tercero.nombre ?? "Sin nombre"}
                 </h3>
                 <Button
                   size="xs"
                   variant="ghost"
-                  className="h-6 text-[11px]"
+                  className="h-6 text-xs"
                   onClick={() => {
                     setTercero(null);
                     setLineas([]);
@@ -385,11 +385,11 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                           >
                             <span className="min-w-0">
                               <span className="font-mono text-slate-700">{etiquetaFactura(f)}</span>
-                              <span className="ml-2 text-slate-400">
+                              <span className="ml-2 text-slate-500">
                                 vence {formatFecha(f.fechaVencimiento)}
                               </span>
                               {exacta && (
-                                <span className="ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600">
+                                <span className="ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600">
                                   Valor exacto del sobrante
                                 </span>
                               )}
@@ -401,7 +401,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                               <Button
                                 size="xs"
                                 variant="outline"
-                                className="h-6 gap-1 text-[11px]"
+                                className="h-6 gap-1 text-xs"
                                 disabled={!puedeAgregar}
                                 onClick={() => agregar(f)}
                               >
@@ -422,12 +422,12 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
 
         {/* Búsqueda manual */}
         <section aria-label="Buscar facturas">
-          <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Buscar facturas abiertas
           </h3>
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400"
+              className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500"
               aria-hidden="true"
             />
             <Input
@@ -439,7 +439,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
             />
           </div>
           {!puedeAgregar && (
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-xs text-slate-500">
               Solo puedes relacionar otra factura si el valor del pago supera el de las ya
               relacionadas.
             </p>
@@ -464,11 +464,11 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                           {f.terceroNombre ?? "Sin nombre"}
                         </span>{" "}
                         <span className="font-mono text-slate-500">{etiquetaFactura(f)}</span>
-                        <span className="ml-2 text-slate-400">
+                        <span className="ml-2 text-slate-500">
                           vence {formatFecha(f.fechaVencimiento)}
                         </span>
                         {esMonedaExtranjera(f.monedaDocumento) && (
-                          <span className="ml-1 rounded border border-slate-300 px-1 text-[10px] text-slate-600">
+                          <span className="ml-1 rounded border border-slate-300 px-1 text-xs text-slate-600">
                             {f.monedaDocumento}
                           </span>
                         )}
@@ -480,7 +480,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                         <Button
                           size="xs"
                           variant="outline"
-                          className="h-6 gap-1 text-[11px]"
+                          className="h-6 gap-1 text-xs"
                           disabled={yaEsta || sinSaldo || !puedeAgregar}
                           onClick={() => agregar(f)}
                           title={
@@ -505,7 +505,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
 
         {/* Reparto */}
         <section aria-label="Reparto">
-          <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Reparto del abono ({origen === "SUGERIDA" ? "sugerencia aceptada" : "manual"})
           </h3>
           {lineas.length === 0 ? (
@@ -528,7 +528,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                         {l.factura.terceroNombre ?? "Sin nombre"}
                       </span>{" "}
                       <span className="font-mono text-slate-500">{etiquetaFactura(l.factura)}</span>
-                      <span className="ml-2 text-slate-400">
+                      <span className="ml-2 text-slate-500">
                         por conciliar{" "}
                         <span className="num">{money(l.factura.saldoPorConciliar)}</span>
                       </span>
@@ -545,7 +545,10 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                         min="0"
                         value={l.valor}
                         onChange={(e) => cambiarValor(l.factura.id, e.target.value)}
-                        className={cn("h-7 w-36 text-right text-xs", excede && "border-red-400")}
+                        className={cn(
+                          "h-7 w-36 text-right text-xs",
+                          excede && "border-estado-danger-border",
+                        )}
                       />
                       <Button
                         size="icon"
@@ -574,14 +577,14 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
                   <span className="num font-bold text-slate-900">{money(validacion.sobrante)}</span>
                 </>
               ) : (
-                <span className="font-semibold text-red-600">
+                <span className="font-semibold text-estado-danger-fg">
                   te pasas del abono por {money(-validacion.sobrante)}
                 </span>
               )}
             </p>
           </div>
           {lineas.length > 0 && !validacion.ok && (
-            <ul className="mt-2 space-y-0.5 text-[11px] text-red-600" role="alert">
+            <ul className="mt-2 space-y-0.5 text-xs text-estado-danger-fg" role="alert">
               {validacion.errores.map((e) => (
                 <li key={e}>{e}</li>
               ))}
@@ -592,7 +595,7 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
         {error && (
           <p
             role="alert"
-            className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            className="flex items-start gap-1.5 rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {error}

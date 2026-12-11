@@ -3,6 +3,7 @@ import { Prisma, EmpleadoBiometrico } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { usuariosDelBiometrico, type UsuarioBiometrico } from "./biometrico-usuarios.service";
+import { leerPaginacion } from "./validacion";
 
 /**
  * API administrativa de EmpleadoBiometrico (Fase 6): el vínculo explícito
@@ -53,12 +54,6 @@ function serializarAsociacion(
 const INCLUDE_EMPLEADO = {
   empleado: { select: { id: true, nombres: true, apellidos: true, documento: true } },
 };
-
-function leerPaginacion(query: AuthenticatedRequest["query"]) {
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
-  return { page, limit };
-}
 
 /** Lista asociaciones del tenant actual. `fuenteId` es el filtro principal
  * esperado; también admite filtrar directo por empleadoId/externalUserId/
@@ -152,26 +147,28 @@ export async function crearAsociacionBiometrica(req: AuthenticatedRequest, res: 
       return res.status(409).json({ message: MENSAJE_ASOCIACION_COLABORADOR_NO_VIGENTE });
     }
 
-    const asociacion = await prisma.empleadoBiometrico.create({
-      data: {
-        tenantId,
-        empleadoId,
-        fuenteId: fuente.id,
-        proveedor: fuente.proveedor,
-        externalUserId: externalUserId.trim(),
-      },
-      include: INCLUDE_EMPLEADO,
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "BIOMETRICO_ASOCIACION_CREADA",
-        detalle: `${req.user!.nombre} asoció el usuario biométrico "${asociacion.externalUserId}" (${fuente.nombre}) con "${empleado.nombres} ${empleado.apellidos}".`,
-        entidadTipo: "EmpleadoBiometrico",
-        entidadId: asociacion.id,
-      },
+    const asociacion = await prisma.$transaction(async (tx) => {
+      const creada = await tx.empleadoBiometrico.create({
+        data: {
+          tenantId,
+          empleadoId,
+          fuenteId: fuente.id,
+          proveedor: fuente.proveedor,
+          externalUserId: externalUserId.trim(),
+        },
+        include: INCLUDE_EMPLEADO,
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "BIOMETRICO_ASOCIACION_CREADA",
+          detalle: `${req.user!.nombre} asoció el usuario biométrico "${creada.externalUserId}" (${fuente.nombre}) con "${empleado.nombres} ${empleado.apellidos}".`,
+          entidadTipo: "EmpleadoBiometrico",
+          entidadId: creada.id,
+        },
+      });
+      return creada;
     });
 
     return res.status(201).json(serializarAsociacion(asociacion));
@@ -241,21 +238,23 @@ export async function actualizarAsociacionBiometrica(req: AuthenticatedRequest, 
       }
     }
 
-    const actualizada = await prisma.empleadoBiometrico.update({
-      where: { id },
-      data: { activo },
-      include: INCLUDE_EMPLEADO,
-    });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: activo ? "BIOMETRICO_ASOCIACION_ACTIVADA" : "BIOMETRICO_ASOCIACION_DESACTIVADA",
-        detalle: `${req.user!.nombre} ${activo ? "activó" : "desactivó"} la asociación biométrica "${asociacion.externalUserId}".`,
-        entidadTipo: "EmpleadoBiometrico",
-        entidadId: asociacion.id,
-      },
+    const actualizada = await prisma.$transaction(async (tx) => {
+      const a = await tx.empleadoBiometrico.update({
+        where: { id },
+        data: { activo },
+        include: INCLUDE_EMPLEADO,
+      });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: activo ? "BIOMETRICO_ASOCIACION_ACTIVADA" : "BIOMETRICO_ASOCIACION_DESACTIVADA",
+          detalle: `${req.user!.nombre} ${activo ? "activó" : "desactivó"} la asociación biométrica "${asociacion.externalUserId}".`,
+          entidadTipo: "EmpleadoBiometrico",
+          entidadId: asociacion.id,
+        },
+      });
+      return a;
     });
 
     return res.json(serializarAsociacion(actualizada));
@@ -278,17 +277,18 @@ export async function eliminarAsociacionBiometrica(req: AuthenticatedRequest, re
 
     if (!asociacion.activo) return res.status(204).send();
 
-    await prisma.empleadoBiometrico.update({ where: { id }, data: { activo: false } });
-
-    await prisma.auditoria.create({
-      data: {
-        tenantId,
-        usuarioId: req.user!.id,
-        accion: "BIOMETRICO_ASOCIACION_DESACTIVADA",
-        detalle: `${req.user!.nombre} eliminó (desactivó) la asociación biométrica "${asociacion.externalUserId}".`,
-        entidadTipo: "EmpleadoBiometrico",
-        entidadId: asociacion.id,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.empleadoBiometrico.update({ where: { id }, data: { activo: false } });
+      await tx.auditoria.create({
+        data: {
+          tenantId,
+          usuarioId: req.user!.id,
+          accion: "BIOMETRICO_ASOCIACION_DESACTIVADA",
+          detalle: `${req.user!.nombre} eliminó (desactivó) la asociación biométrica "${asociacion.externalUserId}".`,
+          entidadTipo: "EmpleadoBiometrico",
+          entidadId: asociacion.id,
+        },
+      });
     });
 
     return res.status(204).send();

@@ -36,6 +36,7 @@ import { useSession } from "@/lib/session-context";
 import { hasPermission } from "@/lib/session";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { money } from "@/lib/data";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/despachos/")({
   head: () => ({
@@ -122,7 +123,7 @@ function DialogoNuevoDespacho({
         </DialogHeader>
         <div className="flex items-end gap-2">
           <div className="flex-1 space-y-1">
-            <Label className="text-[11px] font-semibold text-slate-500 uppercase">
+            <Label className="text-xs font-semibold text-slate-500 uppercase">
               Cliente, NIT o referencia
             </Label>
             <Input
@@ -231,7 +232,7 @@ function DespachosPage() {
                   : "border-slate-200 bg-white hover:bg-slate-50"
               }`}
             >
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {label}
               </p>
               <p className="num mt-1 text-lg font-bold text-slate-900">{cantidad}</p>
@@ -246,12 +247,12 @@ function DespachosPage() {
           }}
           className={`panel rounded-lg border p-3 text-left transition ${
             soloAtrasados
-              ? "border-red-400 bg-red-50"
+              ? "border-estado-danger-border bg-estado-danger-bg"
               : "border-slate-200 bg-white hover:bg-slate-50"
           }`}
           title="Fecha de entrega estimada vencida y aún sin entregar"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-red-600">
+          <p className="text-xs font-semibold uppercase tracking-wider text-estado-danger-fg">
             Atrasados
           </p>
           <p className="num mt-1 text-lg font-bold text-slate-900">{atrasados}</p>
@@ -291,7 +292,7 @@ function DespachosPage() {
       </form>
 
       <div className="panel p-5 bg-white border-slate-200 shadow-2xs">
-        {loading && <p className="text-xs text-slate-500">Cargando...</p>}
+        {loading && <BloqueCargando etiqueta="Cargando..." />}
         {!loading && items.length === 0 && (
           <p className="text-xs text-slate-500">No hay despachos que coincidan con el filtro.</p>
         )}
@@ -300,25 +301,25 @@ function DespachosPage() {
             <Table>
               <TableHeader className="bg-slate-100/80">
                 <TableRow className="hover:bg-slate-100/80">
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Documento
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Cliente
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Estado
                   </TableHead>
-                  <TableHead className="text-right text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-right text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Valor
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Vehículo
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Conductor
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+                  <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold">
                     Creado
                   </TableHead>
                   <TableHead />
@@ -329,7 +330,7 @@ function DespachosPage() {
                   <TableRow key={d.id} className="hover:bg-slate-50/80">
                     <TableCell className="text-xs text-slate-600">
                       {d.siesaDocReferencia ?? d.siesaDocRowId}
-                      <span className="ml-1 text-[10px] uppercase text-slate-400">
+                      <span className="ml-1 text-xs uppercase text-slate-500">
                         {d.origenTipo === "REMISION" ? "Remisión" : "Factura"}
                       </span>
                     </TableCell>
@@ -339,7 +340,7 @@ function DespachosPage() {
                     <TableCell>
                       <EstadoBadge estado={d.estado} />
                       {estaAtrasado(d) && (
-                        <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                        <span className="ml-1 rounded bg-estado-danger-bg px-1.5 py-0.5 text-xs font-semibold text-estado-danger-fg">
                           Atrasado
                         </span>
                       )}
@@ -399,7 +400,7 @@ function DespachosPage() {
         )}
       </div>
 
-      <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500">
+      <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
         <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Cada despacho se origina desde una remisión o una factura reales de Siesa — RicoSoft nunca

@@ -1,0 +1,114 @@
+import type { Campo, Layout, TipoCampo } from "./motor";
+
+/**
+ * Columnas tomadas de las plantillas oficiales de Siesa:
+ * Imp-UnoEE-Inicial.xls, Imp-UnoEE-Final.xls e Imp-UnoEE-RC-CH-Posfechado-Prov.xls.
+ */
+
+const campo = (
+  nombre: string,
+  inicio: number,
+  tamano: number,
+  tipo: TipoCampo,
+  obligatorio = true,
+  fijo?: string | number,
+): Campo => ({ nombre, inicio, tamano, tipo, obligatorio, fijo });
+
+/** Los cinco primeros campos son iguales en todos los registros. */
+const cabecera = (tipoRegistro: number, subtipo: number): Campo[] => [
+  campo("F_NUMERO_REG", 1, 7, "numerico"),
+  campo("F_TIPO_REG", 8, 4, "numerico", true, tipoRegistro),
+  campo("F_SUBTIPO_REG", 12, 2, "numerico", true, subtipo),
+  campo("F_VERSION_REG", 14, 2, "numerico", true, 1),
+  campo("F_CIA", 16, 3, "numerico"),
+];
+
+export const REGISTRO_INICIAL: Layout = {
+  descripcion: "Inicio del archivo",
+  longitud: 18,
+  campos: cabecera(0, 0),
+};
+
+export const REGISTRO_FINAL: Layout = {
+  descripcion: "Cierre del archivo",
+  longitud: 18,
+  campos: cabecera(9999, 0),
+};
+
+export const CHEQUE_ENCABEZADO: Layout = {
+  descripcion: "Encabezado del recibo (357-10)",
+  longitud: 449,
+  campos: [
+    ...cabecera(357, 10),
+    // 0 = respeta el consecutivo del plano; 1 = lo asigna Siesa.
+    campo("F_CONSEC_AUTO_REG", 19, 1, "numerico", true, 1),
+    campo("F350_ID_CO", 20, 3, "alfa"),
+    campo("F350_ID_TIPO_DOCTO", 23, 3, "alfa"),
+    campo("F350_CONSEC_DOCTO", 26, 8, "numerico"),
+    campo("F350_FECHA", 34, 8, "fecha"),
+    campo("F357_ID_CAJA", 42, 3, "alfa"),
+    campo("F357_FECHA_RECAUDO", 45, 8, "fecha"),
+    campo("F350_ID_TERCERO", 53, 15, "alfa"),
+    campo("F357_ID_MONEDA_INGRESO", 68, 3, "alfa"),
+    campo("F357_VALOR_INGRESO", 71, 21, "moneda"),
+    campo("F357_ID_MONEDA_APLICAR", 92, 3, "alfa"),
+    campo("F357_VALOR_APLICAR_REAL", 95, 21, "moneda"),
+    campo("F357_ID_COBRADOR", 116, 4, "alfa"),
+    campo("F357_ID_UN", 120, 20, "alfa", false),
+    campo("F357_ID_CCOSTO", 140, 15, "alfa", false),
+    campo("F357_ID_FE", 155, 13, "alfa", false),
+    // 150 = Cheque posfechado provisional.
+    campo("F350_ID_CLASE_DOCTO", 168, 5, "numerico", true, 150),
+    // 0 = En elaboración: Contabilidad lo revisa y aprueba en Siesa.
+    campo("F350_IND_ESTADO", 173, 1, "numerico", true, 0),
+    campo("F350_IND_IMPRESION", 174, 1, "numerico", true, 0),
+    campo("F357_REFERENCIA", 175, 20, "alfa", false),
+    campo("F350_NOTAS", 195, 255, "alfa", false),
+  ],
+};
+
+export const CHEQUE_MEDIO_PAGO: Layout = {
+  descripcion: "Cheque (357-11)",
+  longitud: 466,
+  campos: [
+    ...cabecera(357, 11),
+    campo("F350_ID_CO", 19, 3, "alfa"),
+    campo("F350_ID_TIPO_DOCTO", 22, 3, "alfa"),
+    campo("F350_CONSEC_DOCTO", 25, 8, "numerico"),
+    campo("f358_IDENTIFICADOR_CHEQUE", 33, 8, "numerico"),
+    campo("F358_ID_MEDIOS_PAGO", 41, 3, "alfa"),
+    campo("F358_VALOR", 44, 21, "moneda"),
+    campo("F358_ID_BANCO", 65, 10, "alfa"),
+    campo("F358_NRO_CHEQUE", 75, 8, "numerico"),
+    campo("F358_NRO_CUENTA", 83, 25, "alfa"),
+    campo("F358_NRO_AUTORIZACION", 108, 10, "alfa", false),
+    campo("F358_FECHA_CONSIGNACION", 118, 8, "fecha"),
+    campo("F358_NOTAS", 126, 255, "alfa", false),
+    // Consignación automática: no se usa.
+    campo("F358_FECHA_CONSIGNACION_CG", 381, 8, "fecha", false),
+    campo("F358_ID_CTA_BANCARIA_CG", 389, 3, "alfa", false),
+    campo("F358_ID_CCOSTO_CG", 392, 15, "alfa", false),
+    campo("F358_REFERENCIA_CG", 407, 30, "alfa", false),
+    campo("F358_NRO_ALT_DOCTO_BANCO_CG", 437, 30, "alfa", false),
+  ],
+};
+
+export const CHEQUE_APLICACION_CXC: Layout = {
+  descripcion: "Factura que paga (357-12)",
+  longitud: 121,
+  campos: [
+    ...cabecera(357, 12),
+    campo("F350_ID_CO", 19, 3, "alfa"),
+    campo("F350_ID_TIPO_DOCTO", 22, 3, "alfa"),
+    campo("F350_CONSEC_DOCTO", 25, 8, "numerico"),
+    campo("F353_IDENTIFICADOR_CHEQUE", 33, 8, "numerico"),
+    campo("F353_ID_AUXILIAR_DOCTO_CRUCE", 41, 20, "alfa"),
+    campo("F353_ID_CO_DOCTO_CRUCE", 61, 3, "alfa"),
+    campo("F353_ID_UN_DOCTO_CRUCE", 64, 20, "alfa"),
+    campo("F353_ID_SUCURSAL_DOCTO_CRUCE", 84, 3, "alfa"),
+    campo("F353_ID_TIPO_DOCTO_CRUCE", 87, 3, "alfa"),
+    campo("F353_CONSEC_DOCTO_CRUCE", 90, 8, "numerico"),
+    campo("F353_NRO_CUOTA_CRUCE", 98, 3, "numerico"),
+    campo("F354_VALOR_CR", 101, 21, "moneda"),
+  ],
+};

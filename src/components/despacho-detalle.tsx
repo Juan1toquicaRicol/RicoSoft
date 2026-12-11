@@ -44,7 +44,7 @@ export function DatosDespacho({ filas }: { filas: { etiqueta: string; valor: Rea
           <dt className="text-slate-500">{f.etiqueta}</dt>
           <dd className="min-w-0 break-words font-medium text-slate-800">
             {f.valor === null || f.valor === undefined || f.valor === "" ? (
-              <span className="font-normal text-slate-400">—</span>
+              <span className="font-normal text-slate-500">—</span>
             ) : (
               f.valor
             )}
@@ -76,9 +76,7 @@ export function IndicadorDespacho({
         alerta ? "border-slate-900" : "border-slate-200",
       )}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-        {etiqueta}
-      </p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{etiqueta}</p>
       <p className="num mt-1 text-lg font-bold text-slate-900">{valor}</p>
       {progreso !== undefined && (
         <div
@@ -92,7 +90,7 @@ export function IndicadorDespacho({
           <div className="h-full rounded-full bg-blue-600" style={{ width: `${progreso}%` }} />
         </div>
       )}
-      {detalle && <p className="mt-1.5 text-[11px] text-slate-500">{detalle}</p>}
+      {detalle && <p className="mt-1.5 text-xs text-slate-500">{detalle}</p>}
     </div>
   );
 }
@@ -136,7 +134,7 @@ export function RecorridoDespacho({
               />
               <span
                 className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
                   cumplida && "border-blue-600 bg-blue-600 text-white",
                   enCurso && "border-blue-600 bg-white text-blue-700 ring-4 ring-blue-100",
                   !cumplida && !enCurso && "border-slate-200 bg-white text-slate-300",
@@ -154,13 +152,13 @@ export function RecorridoDespacho({
             </div>
             <p
               className={cn(
-                "mt-1.5 text-[11px] font-semibold",
-                cumplida || enCurso ? "text-slate-800" : "text-slate-400",
+                "mt-1.5 text-xs font-semibold",
+                cumplida || enCurso ? "text-slate-800" : "text-slate-500",
               )}
             >
               {label}
             </p>
-            <p className="text-[10px] text-slate-400">{fecha ? fechaCorta(fecha) : "\u00a0"}</p>
+            <p className="text-xs text-slate-500">{fecha ? fechaCorta(fecha) : "\u00a0"}</p>
           </li>
         );
       })}
@@ -182,8 +180,8 @@ export function HistorialDespacho({ eventos }: { eventos: EventoDespacho[] }) {
         <li key={e.id} className="relative">
           <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-600 ring-1 ring-slate-200" />
           <p className="text-xs font-semibold text-slate-800">{etiquetaEventoDespacho(e.accion)}</p>
-          {e.detalle && <p className="mt-0.5 text-[11px] text-slate-600">{e.detalle}</p>}
-          <p className="mt-0.5 text-[10px] text-slate-400">
+          {e.detalle && <p className="mt-0.5 text-xs text-slate-600">{e.detalle}</p>}
+          <p className="mt-0.5 text-xs text-slate-500">
             {new Date(e.createdAt).toLocaleString("es-CO")}
             {e.usuario?.nombre && <> · {e.usuario.nombre}</>}
           </p>

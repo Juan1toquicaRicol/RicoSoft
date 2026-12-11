@@ -48,11 +48,14 @@ export function OrdenCreadaAviso({
   return (
     <section
       aria-labelledby="orden-creada-titulo"
-      className="mb-4 rounded-lg border border-emerald-200 bg-white shadow-2xs"
+      className="mb-4 rounded-lg border border-estado-success-border bg-white shadow-2xs"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b border-estado-success-border bg-estado-success-bg px-4 py-3">
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+          <CheckCircle2
+            className="mt-0.5 h-5 w-5 shrink-0 text-estado-success-fg"
+            aria-hidden="true"
+          />
           <div>
             <h2 id="orden-creada-titulo" className="text-sm font-bold text-slate-900">
               Orden creada
@@ -74,7 +77,7 @@ export function OrdenCreadaAviso({
 
       <div className="flex flex-wrap items-center gap-4 px-4 py-3">
         <div>
-          <p className="text-[11px] text-slate-500">Número de orden (definitivo)</p>
+          <p className="text-xs text-slate-500">Número de orden (definitivo)</p>
           <p data-testid="numero-definitivo" className="text-3xl font-extrabold text-slate-900">
             {codigo}
           </p>
@@ -82,7 +85,7 @@ export function OrdenCreadaAviso({
         <Button type="button" size="sm" onClick={handleCopiar} className="gap-2">
           <Copy className="h-4 w-4" aria-hidden="true" /> Copiar número
         </Button>
-        <p role="status" aria-live="polite" className="text-xs font-medium text-emerald-700">
+        <p role="status" aria-live="polite" className="text-xs font-medium text-estado-success-fg">
           {mensajeCopia}
         </p>
       </div>
@@ -102,7 +105,7 @@ export function OrdenCreadaAviso({
             </Button>
           )}
           {onVerDocumentos && onCrearLotes && (
-            <span aria-hidden="true" className="text-slate-400">
+            <span aria-hidden="true" className="text-slate-500">
               ›
             </span>
           )}

@@ -1043,3 +1043,21 @@ fechas; la causa, solo de frases literales de los correos. Sin evidencia se dice
 - Los soportes de pagos hechos por la agencia de aduanas se identifican pero no se registran como
   pagos de la orden (riesgo de doble conteo).
 - Cuando las reglas aprenden un formato, el sistema corrige solo los documentos ya guardados.
+
+## Archivos planos para Siesa UnoEE (2026-12-10)
+
+- RicoSoft genera `.txt` de longitud fija que **Contabilidad importa a mano**; nunca escribe en Siesa. Módulo `server/src/modules/siesa-planos/`, pestaña "Cheques posfechados" en Créditos, permiso `creditos.conciliar`.
+- Primer formato: cheque posfechado provisional (357-10/11/12, clase 150, documento RC, medio CHP). Columnas tomadas de las plantillas oficiales `Imp-UnoEE-*.xls`.
+- Decisiones: consecutivo automático de Siesa, estado "en elaboración", cobrador = vendedor de la sucursal del cliente, caja por defecto CO 001 / 005.
+- Pendiente: validar la primera importación en el ambiente de pruebas. CxC/CxP (`0350`/`0351`) quedan para después.
+
+## Gestión Humana: reorganización de la pantalla y endurecimiento (2026-12-10)
+
+- Decisión del responsable: se QUITAN de la interfaz "Actualizar salario" y "Liquidar" (los endpoints del backend siguen existiendo y endurecidos: 409 si ya está liquidado, salario con escritura condicional). También se quitó la pestaña "Comunicados" (era una maqueta sin envío real).
+- La página `/gestion-humana` es un contenedor delgado: pestañas Colaboradores, Permisos, Faltas, Marcaciones y Gestión de información, cada una con su permiso de LECTURA (D-12 aplicado en la UI; el hook ya no consulta permisos/faltas sin permiso). Aprobar/Rechazar permisos exige `permisos_laborales.aprobar`. El alta vive en `components/gestion-humana/alta-colaborador.tsx` y el salario vacío ya no se guarda como 0.
+- Backend: validaciones de entrada (400 en vez de 500) y auditoría atómica en empleados, permisos, faltas y biométrico; helpers compartidos en `server/src/modules/gestion-humana/validacion.ts`. Sin migraciones.
+- Pendiente de decisión: fuente biométrica activa única (requiere índice/migración), transiciones de estado de permisos (hoy Aprobado→Pendiente es posible), si el salario debe verse solo con `empleados.ver`, y si la cédula debe ser única por tenant.
+
+## Importaciones: lector de correos con contexto y segunda lectura (2026-12-10)
+
+Aprobado por el responsable. El lector envía a Gemini, junto al correo, proveedor, pedido, BL y contenedores de la orden; extrae además contenedor/BL, buque y valor (solo si están en el texto); los correos difíciles se releen con un modelo más capaz del mismo proveedor. Sigue usando `generateContent` (no la API Interactions, que guarda las conversaciones). Al cambiar el prompt, medir con `server/scripts/evaluar-lector-correo.ts`. Pendiente: medir con correos reales revisados por una persona (hoy solo casos sintéticos). Detalle en `server/docs/bandeja-importaciones.md`.

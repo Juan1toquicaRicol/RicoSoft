@@ -38,6 +38,7 @@ vi.mock("./analitica.controller", () => {
     obtenerCuentasPorPagar: handler,
     obtenerResumenGerencial: handler,
     obtenerVentasGerencial: handler,
+    obtenerVentasAnualesGerencial: handler,
     obtenerVentasPorVendedorGerencial: handler,
     obtenerHistoricoVentasGerencial: handler,
     obtenerClientesVentaGerencial: handler,
@@ -104,5 +105,21 @@ describe("todas las rutas de Analítica exigen un permiso explícito", () => {
       .get("/api/analitica/resumen")
       .set("x-test-user", usuario(["facturas.ver"]));
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /api/analitica/ventas/anual — exige analitica.ver", () => {
+  it("sin analitica.ver -> 403", async () => {
+    const res = await request(app)
+      .get("/api/analitica/ventas/anual?anio=2026")
+      .set("x-test-user", usuario(["creditos.ver"]));
+    expect(res.status).toBe(403);
+  });
+
+  it("con analitica.ver -> 200", async () => {
+    const res = await request(app)
+      .get("/api/analitica/ventas/anual?anio=2026")
+      .set("x-test-user", usuario(["analitica.ver"]));
+    expect(res.status).toBe(200);
   });
 });

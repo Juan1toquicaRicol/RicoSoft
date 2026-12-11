@@ -19,6 +19,8 @@ import {
   calcularResumenVentas,
   calcularVentasPorVendedor,
   calcularParetoClientes,
+  construirSerieAnual,
+  resolverAnioSerie,
 } from "../../lib/ventas-siesa";
 import { calcularResumenFinancieroSiesa } from "../../lib/financiero-siesa";
 import { getOrSetCache } from "../../lib/memo-cache";
@@ -902,6 +904,48 @@ export const obtenerVentasGerencial = async (req: AuthenticatedRequest, res: Res
     });
   } catch (error) {
     console.error("Error al leer ventas desde Siesa:", error);
+    return res.json({
+      disponible: false,
+      motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",
+    });
+  }
+};
+
+/**
+ * Ventas netas de enero a diciembre de un año (`?anio=2026`, por defecto el
+ * actual; solo los últimos ANIOS_SERIE_ANUAL años). Solo lectura de Siesa,
+ * compañía tomada del tenant autenticado — mismo contrato que /ventas:
+ * nunca 500 por Siesa caído, responde disponible:false con el motivo.
+ */
+export const obtenerVentasAnualesGerencial = async (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { siesaCiaId: true },
+  });
+
+  const ahora = new Date();
+  const { anio, aniosDisponibles } = resolverAnioSerie(req.query.anio, ahora);
+
+  if (!tenant?.siesaCiaId) {
+    return res.json({
+      disponible: false,
+      motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
+    });
+  }
+
+  const desde = new Date(Date.UTC(anio, 0, 1));
+  const hasta = new Date(Date.UTC(anio + 1, 0, 1));
+  const claveCache = `ventas-anual:${tenant.siesaCiaId}:${anio}`;
+  try {
+    const serie = await getOrSetCache(claveCache, CACHE_TTL_VENTAS_MS, () =>
+      leerVentasMensualesSiesa(tenant.siesaCiaId!, desde, hasta),
+    );
+    const meses = construirSerieAnual(serie, anio, ahora);
+    const totalNeto = meses.reduce((s, m) => s + (m.neto ?? 0), 0);
+    return res.json({ disponible: true, anio, aniosDisponibles, meses, totalNeto });
+  } catch (error) {
+    console.error("Error al leer la serie anual de ventas desde Siesa:", error);
     return res.json({
       disponible: false,
       motivo: "No fue posible conectar con Siesa en este momento. Intenta de nuevo más tarde.",

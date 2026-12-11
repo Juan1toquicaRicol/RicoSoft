@@ -12,12 +12,16 @@ import type { ExtractorIa } from "./extractor-ia-schema";
  */
 export const MODELO_EXTRACTOR_POR_DEFECTO = "gemini-3.5-flash-lite";
 export const MODELO_RESPALDO_POR_DEFECTO = "gemini-3.5-flash";
+/** Segunda lectura de los correos difíciles. */
+export const MODELO_REVISION_CORREO_POR_DEFECTO = "gemini-4-hydrogen";
 
 export interface ConfigExtractorIa {
   habilitado: boolean;
   modelo: string;
   /** Alternativa cuando el principal está saturado; vacío si coincide con él. */
   modeloRespaldo: string;
+  /** Relee los correos difíciles; vacío si coincide con el principal. */
+  modeloRevisionCorreo: string;
   timeoutMs: number;
   maxIntentos: number;
   maxDocumentosPorCiclo: number;
@@ -35,10 +39,13 @@ export function leerConfigExtractorIa(env: NodeJS.ProcessEnv = process.env): Con
   const modelo = (env.GEMINI_EXTRACTOR_MODEL ?? "").trim() || MODELO_EXTRACTOR_POR_DEFECTO;
   const respaldo =
     (env.GEMINI_EXTRACTOR_MODEL_RESPALDO ?? "").trim() || MODELO_RESPALDO_POR_DEFECTO;
+  const revision =
+    (env.GEMINI_LECTOR_CORREO_MODELO_REVISION ?? "").trim() || MODELO_REVISION_CORREO_POR_DEFECTO;
   return {
     habilitado: env.IMPORTACIONES_IA_EXTRACTOR_ENABLED === "true" && apiKey.length > 0,
     modelo,
     modeloRespaldo: respaldo === modelo ? "" : respaldo,
+    modeloRevisionCorreo: revision === modelo ? "" : revision,
     timeoutMs: entero(env.GEMINI_EXTRACTOR_TIMEOUT_MS, 30_000),
     maxIntentos: entero(env.IMPORTACIONES_IA_MAX_INTENTOS, 3),
     maxDocumentosPorCiclo: entero(env.IMPORTACIONES_IA_MAX_DOCUMENTOS_POR_CICLO, 10),
@@ -73,6 +80,7 @@ export function crearLectorCorreoIa(
   return new GeminiLectorCorreo(fabricarCliente(config.apiKey), {
     modelo: config.modelo,
     modeloRespaldo: config.modeloRespaldo || undefined,
+    modeloRevision: config.modeloRevisionCorreo || undefined,
     timeoutMs: config.timeoutMs,
   });
 }

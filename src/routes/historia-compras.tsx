@@ -37,6 +37,7 @@ import type { SolicitudCompra } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/historia-compras")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.SOLICITUDES_VER),
@@ -159,7 +160,7 @@ function HistoriaComprasPage() {
         <div className="border-b border-slate-200 bg-slate-50/80 p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2 justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <History className="h-4 w-4 text-slate-400 shrink-0" />
+              <History className="h-4 w-4 text-slate-500 shrink-0" />
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">
                 Estado
               </span>
@@ -196,9 +197,7 @@ function HistoriaComprasPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                Departamento
-              </Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Departamento</Label>
               <Select
                 value={area}
                 onValueChange={(val) => {
@@ -222,9 +221,7 @@ function HistoriaComprasPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">
-                Solicitante
-              </Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Solicitante</Label>
               <Input
                 value={solicitante}
                 onChange={(e) => {
@@ -236,7 +233,7 @@ function HistoriaComprasPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Desde</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Desde</Label>
               <Input
                 type="date"
                 value={desde}
@@ -248,7 +245,7 @@ function HistoriaComprasPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-500 uppercase">Hasta</Label>
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Hasta</Label>
               <div className="flex gap-2">
                 <Input
                   type="date"
@@ -278,34 +275,34 @@ function HistoriaComprasPage() {
         <Table>
           <TableHeader className="bg-slate-100/80">
             <TableRow className="hover:bg-slate-100/80">
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Fecha Resolución
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Empresa
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Solicitante / Departamento
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Ítem Solicitado
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Proveedor
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                 Valor Estimado
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Estado
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Factura
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5">
                 Resuelto Por
               </TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
+              <TableHead className="text-xs uppercase tracking-wider text-slate-600 font-bold px-4 py-3.5 text-right">
                 Detalle
               </TableHead>
             </TableRow>
@@ -333,7 +330,7 @@ function HistoriaComprasPage() {
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <p className="font-semibold text-slate-900">{sol.solicitante}</p>
-                      <p className="text-[11px] text-slate-500">{sol.area}</p>
+                      <p className="text-xs text-slate-500">{sol.area}</p>
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <Link
@@ -343,7 +340,7 @@ function HistoriaComprasPage() {
                       >
                         {sol.item}
                       </Link>
-                      <p className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                      <p className="text-xs text-slate-500 truncate max-w-[200px]">
                         Cant. {sol.cantidad}
                       </p>
                     </TableCell>
@@ -366,7 +363,7 @@ function HistoriaComprasPage() {
                           {sol.factura.numero}
                         </Link>
                       ) : sol.estado === "Comprado" ? (
-                        <span className="text-slate-400">Sin factura aún</span>
+                        <span className="text-slate-500">Sin factura aún</span>
                       ) : (
                         <span className="text-slate-300">—</span>
                       )}
@@ -376,7 +373,7 @@ function HistoriaComprasPage() {
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right">
                       <Link to="/solicitudes-compra/$id" params={{ id: sol.id }}>
-                        <Button size="xs" variant="outline" className="h-7 text-[11px] gap-1">
+                        <Button size="xs" variant="outline" className="h-7 text-xs gap-1">
                           <Eye className="h-3 w-3" /> Ver
                         </Button>
                       </Link>
@@ -389,9 +386,7 @@ function HistoriaComprasPage() {
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={10} className="p-0">
                   {loading ? (
-                    <div className="py-12 text-center text-xs text-slate-500">
-                      Cargando historia de compras...
-                    </div>
+                    <BloqueCargando className="py-12" etiqueta="Cargando historia de compras..." />
                   ) : error ? (
                     <div className="py-12 text-center text-xs text-slate-500">{error}</div>
                   ) : (
@@ -410,7 +405,7 @@ function HistoriaComprasPage() {
         {/* ── Paginación ── */}
         {total > 0 && (
           <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-            <p className="text-[11px] font-semibold text-slate-500">
+            <p className="text-xs font-semibold text-slate-500">
               Mostrando {(pageClamped - 1) * PAGE_SIZE + 1}–
               {Math.min(pageClamped * PAGE_SIZE, total)} de {total} registros
             </p>
@@ -420,11 +415,11 @@ function HistoriaComprasPage() {
                 variant="outline"
                 disabled={pageClamped <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="h-7 gap-1 text-[11px] font-bold"
+                className="h-7 gap-1 text-xs font-bold"
               >
                 <ChevronLeft className="h-3 w-3" /> Anterior
               </Button>
-              <span className="text-[11px] font-bold text-slate-600 px-1">
+              <span className="text-xs font-bold text-slate-600 px-1">
                 {pageClamped} / {totalPages}
               </span>
               <Button
@@ -432,7 +427,7 @@ function HistoriaComprasPage() {
                 variant="outline"
                 disabled={pageClamped >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="h-7 gap-1 text-[11px] font-bold"
+                className="h-7 gap-1 text-xs font-bold"
               >
                 Siguiente <ChevronRight className="h-3 w-3" />
               </Button>

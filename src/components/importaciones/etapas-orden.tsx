@@ -53,14 +53,14 @@ export function EtapasOrdenNav({
                       ? conErrores
                         ? "border-destructive text-destructive hover:border-destructive"
                         : "border-slate-200 text-slate-700 hover:border-slate-400"
-                      : "cursor-not-allowed border-slate-200 text-slate-400",
+                      : "cursor-not-allowed border-slate-200 text-slate-500",
                 )}
               >
                 <span className="flex items-center gap-2">
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px]",
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs",
                       actual
                         ? "bg-blue-600 text-white"
                         : conErrores
@@ -84,7 +84,7 @@ export function EtapasOrdenNav({
                   </span>
                 </span>
                 {conErrores && (
-                  <span className="pl-8 text-[10px] font-medium">Con campos pendientes</span>
+                  <span className="pl-8 text-xs font-medium">Con campos pendientes</span>
                 )}
               </button>
             </li>

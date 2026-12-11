@@ -38,6 +38,8 @@ import {
 } from "@/components/creditos/detalle-factura-dialog";
 import { ProformaDocumento } from "@/components/proforma-documento";
 import { EditarProformaPedidoDialog } from "@/components/editar-proforma-pedido-dialog";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/comercial/pedidos/$id")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PEDIDOS_COMERCIALES_VER),
@@ -92,9 +94,12 @@ function DetallePedido() {
   const eliminarProformaDelPedido = async () => {
     if (!pedido?.proforma) return;
     if (
-      !window.confirm(
-        `Esto elimina la proforma ${pedido.proforma.numero}. El pedido se conserva. ¿Continuar?`,
-      )
+      !(await confirmar({
+        titulo: `¿Eliminar la proforma ${pedido.proforma.numero}?`,
+        descripcion: "El pedido se conserva.",
+        accion: "Eliminar proforma",
+        destructiva: true,
+      }))
     ) {
       return;
     }
@@ -104,9 +109,12 @@ function DetallePedido() {
   const eliminarDefinitivamente = async () => {
     if (!pedido) return;
     if (
-      !window.confirm(
-        `Esto elimina PERMANENTEMENTE el pedido ${pedido.numeroFormateado}. No se puede deshacer. ¿Continuar?`,
-      )
+      !(await confirmar({
+        titulo: `¿Eliminar el pedido ${pedido.numeroFormateado}?`,
+        descripcion: "Se borra para siempre. No se puede deshacer.",
+        accion: "Eliminar pedido",
+        destructiva: true,
+      }))
     ) {
       return;
     }
@@ -135,7 +143,7 @@ function DetallePedido() {
   if (loading) {
     return (
       <AppShell title="Pedido" description="Cargando...">
-        <p className="text-xs text-slate-500">Cargando pedido...</p>
+        <BloqueCargando etiqueta="Cargando pedido..." />
       </AppShell>
     );
   }
@@ -327,7 +335,7 @@ function DetallePedido() {
                         <Button
                           size="xs"
                           variant="ghost"
-                          className="h-6 text-[11px]"
+                          className="h-6 text-xs"
                           disabled={procesando}
                           onClick={() => setEditandoProforma(true)}
                         >
@@ -338,7 +346,7 @@ function DetallePedido() {
                         <Button
                           size="xs"
                           variant="ghost"
-                          className="h-6 text-[11px] text-estado-danger-fg hover:bg-estado-danger-bg"
+                          className="h-6 text-xs text-estado-danger-fg hover:bg-estado-danger-bg"
                           disabled={procesando}
                           onClick={() => void eliminarProformaDelPedido()}
                         >

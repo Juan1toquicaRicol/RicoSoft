@@ -92,7 +92,7 @@ function PanelHome({
             ))}
           </div>
         ) : vacio ? (
-          <p className="py-6 text-center text-sm text-slate-400">{mensajeVacio}</p>
+          <p className="py-6 text-center text-sm text-slate-500">{mensajeVacio}</p>
         ) : (
           children
         )}
@@ -124,14 +124,12 @@ function PanelNovedades() {
                 <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800">
                   {p.tipo}
                 </Badge>
-                <span className="text-[11px] text-slate-400">
-                  {tiempoRelativo(p.fechaPublicacion)}
-                </span>
+                <span className="text-xs text-slate-500">{tiempoRelativo(p.fechaPublicacion)}</span>
                 <ChipAdjuntos archivos={p.archivos} />
               </div>
               <h3 className="mt-1.5 text-sm font-bold text-slate-900">{p.titulo}</h3>
               <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{p.contenido}</p>
-              {p.autorNombre && <p className="mt-1 text-[11px] text-slate-400">{p.autorNombre}</p>}
+              {p.autorNombre && <p className="mt-1 text-xs text-slate-500">{p.autorNombre}</p>}
             </button>
           </li>
         ))}
@@ -168,7 +166,7 @@ function PanelAvisos() {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
                     {p.tipo}
                   </span>
                   <ChipAdjuntos archivos={p.archivos} />
@@ -209,7 +207,7 @@ function FilaEvento({ evento, onAbrir }: { evento: Publicacion; onAbrir: () => v
       >
         <div className="flex w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 py-1.5">
           <span className="text-base font-bold leading-none text-slate-900">{dia}</span>
-          <span className="text-[10px] font-bold uppercase text-slate-500">{mes}</span>
+          <span className="text-xs font-bold uppercase text-slate-500">{mes}</span>
         </div>
         <div className="min-w-0">
           <h3 className="truncate text-sm font-bold text-slate-900">{evento.titulo}</h3>
@@ -301,7 +299,7 @@ function PanelEventos() {
               ))}
             </div>
           ) : lista.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-400">{mensajeVacio}</p>
+            <p className="py-6 text-center text-sm text-slate-500">{mensajeVacio}</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100">
               {lista.map((e) => (
@@ -351,7 +349,7 @@ function PanelMiActividad() {
             />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-800">{n.titulo}</p>
-              <p className="text-[11px] text-slate-400">{tiempoRelativo(n.createdAt)}</p>
+              <p className="text-xs text-slate-500">{tiempoRelativo(n.createdAt)}</p>
             </div>
           </li>
         ))}
@@ -364,7 +362,7 @@ function PanelMisAccesos() {
   return (
     <section className="panel flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-sm font-bold text-slate-700">Mis accesos</h2>
-      <p className="mt-1 text-xs text-slate-400">Accede rápidamente a lo que necesitas.</p>
+      <p className="mt-1 text-xs text-slate-500">Accede rápidamente a lo que necesitas.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Link to="/perfil" className="block">
           <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 transition-colors hover:border-blue-400 hover:bg-white">

@@ -15,8 +15,8 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
 
 const ESTILO_NIVEL: Record<string, string> = {
-  problema: "border-red-200 bg-red-50 text-red-800",
-  alerta: "border-amber-200 bg-amber-50 text-amber-800",
+  problema: "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg",
+  alerta: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
 };
 
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
@@ -81,7 +81,7 @@ export function ResumenEjecutivoImportacion({
                 <div className="mt-3 space-y-4 border-t border-slate-100 pt-3">
                   {datosEmbarque(l, orden, ahora).map((g) => (
                     <div key={g.titulo}>
-                      <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
                         {g.titulo}
                       </p>
                       <dl className="divide-y divide-slate-100">
@@ -132,7 +132,7 @@ export function ResumenEjecutivoImportacion({
                     <span className="text-slate-700">
                       {l.concepto}
                       {l.detalle && (
-                        <span className="ml-1 text-xs text-slate-400">· {l.detalle}</span>
+                        <span className="ml-1 text-xs text-slate-500">· {l.detalle}</span>
                       )}
                     </span>
                     <span className="font-semibold tabular-nums text-slate-900">
@@ -142,7 +142,7 @@ export function ResumenEjecutivoImportacion({
                 ))}
               </ul>
               {costo.notas.map((n) => (
-                <p key={n} className="mt-2 text-xs text-amber-700">
+                <p key={n} className="mt-2 text-xs text-estado-warning-fg">
                   {n}
                 </p>
               ))}
@@ -174,7 +174,7 @@ export function ResumenEjecutivoImportacion({
       <div className="grid gap-4 lg:grid-cols-2">
         <Seccion titulo={`Lo detectado (${problemas.length})`}>
           {problemas.length === 0 ? (
-            <p className="text-sm text-emerald-700">
+            <p className="text-sm text-estado-success-fg">
               Sin retrasos, faltantes ni pagos vencidos registrados.
             </p>
           ) : (
@@ -202,7 +202,7 @@ export function ResumenEjecutivoImportacion({
 
         <Seccion titulo="Últimos movimientos">
           {movimientos.length === 0 ? (
-            <p className="text-sm text-slate-400">Aún no hay movimientos registrados.</p>
+            <p className="text-sm text-slate-500">Aún no hay movimientos registrados.</p>
           ) : (
             <ul className="space-y-2">
               {movimientos.map((m, i) => (

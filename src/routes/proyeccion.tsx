@@ -20,7 +20,8 @@ import {
 
 import { AppShell } from "@/components/app-shell";
 import { useAnalitica, useResumenGerencial } from "@/hooks/use-analitica";
-import { money } from "@/lib/data";
+import { compact, money } from "@/lib/data";
+import { ESTILO_TOOLTIP, PROPS_EJE, resumenSerie } from "@/lib/graficas";
 import { cn } from "@/lib/utils";
 import { PERMISOS_SISTEMA } from "@/lib/auth-permissions";
 import { requirePermisoGuard } from "@/lib/route-guards";
@@ -37,16 +38,8 @@ const BUCKET_LABELS: {
 ];
 
 const SEVERIDAD_ESTILO: Record<"alta" | "media", string> = {
-  alta: "border-red-200 bg-red-50 text-red-700",
-  media: "border-amber-200 bg-amber-50 text-amber-800",
-};
-
-const tooltipStyle = {
-  background: "var(--popover)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "var(--popover-foreground)",
+  alta: "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg",
+  media: "border-estado-warning-border bg-estado-warning-bg text-estado-warning-fg",
 };
 
 export const Route = createFileRoute("/proyeccion")({
@@ -124,7 +117,7 @@ function Proyeccion() {
           <p className="num mt-2 text-xl font-bold text-slate-900">
             {cargandoGerencial ? "…" : money(gerencial.cartera.total)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             {cargandoGerencial ? "" : `Vencido: ${money(gerencial.cartera.buckets.vencido)}`}
           </p>
         </div>
@@ -133,7 +126,7 @@ function Proyeccion() {
           <p className="num mt-2 text-xl font-bold text-slate-900">
             {cargandoGerencial ? "…" : money(gerencial.cuentasPorPagar.total)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             {cargandoGerencial
               ? ""
               : `Vencido: ${money(gerencial.cuentasPorPagar.buckets.vencido)}`}
@@ -144,7 +137,7 @@ function Proyeccion() {
           <p
             className={cn(
               "num mt-2 flex items-center gap-1.5 text-xl font-bold",
-              flujo30 && flujo30.neto < 0 ? "text-red-600" : "text-slate-900",
+              flujo30 && flujo30.neto < 0 ? "text-estado-danger-fg" : "text-slate-900",
             )}
           >
             {!cargandoGerencial &&
@@ -156,7 +149,7 @@ function Proyeccion() {
               ))}
             {cargandoGerencial || !flujo30 ? "…" : money(flujo30.neto)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             {cargandoGerencial || !flujo30
               ? ""
               : `Cobros ${money(flujo30.ingresosEsperados)} · Pagos ${money(flujo30.egresosEsperados)}`}
@@ -164,7 +157,7 @@ function Proyeccion() {
         </div>
       </div>
 
-      {errorGerencial && <p className="mt-2 text-xs text-red-600">{errorGerencial}</p>}
+      {errorGerencial && <p className="mt-2 text-xs text-estado-danger-fg">{errorGerencial}</p>}
 
       {!cargandoGerencial && gerencial.alertas.length > 0 && (
         <div className="mt-4 space-y-2">
@@ -193,7 +186,7 @@ function Proyeccion() {
               const max = Math.max(1, gerencial.cartera.total);
               return (
                 <div key={key}>
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500">{label}</span>
                     <span className="num font-semibold text-slate-800">{money(valor)}</span>
                   </div>
@@ -237,7 +230,7 @@ function Proyeccion() {
               const max = Math.max(1, gerencial.cuentasPorPagar.total);
               return (
                 <div key={key}>
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500">{label}</span>
                     <span className="num font-semibold text-slate-800">{money(valor)}</span>
                   </div>
@@ -290,7 +283,7 @@ function Proyeccion() {
                 const max = Math.max(1, gerencial.financieroSiesa.cartera!.total);
                 return (
                   <div key={key}>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">{label}</span>
                       <span className="num font-semibold text-slate-800">{money(valor)}</span>
                     </div>
@@ -342,7 +335,7 @@ function Proyeccion() {
                 const max = Math.max(1, gerencial.financieroSiesa.cuentasPorPagar!.total);
                 return (
                   <div key={key}>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">{label}</span>
                       <span className="num font-semibold text-slate-800">{money(valor)}</span>
                     </div>
@@ -383,20 +376,18 @@ function Proyeccion() {
       )}
 
       {/* ── Proyección de gasto (registrada manualmente por Finanzas) ── */}
-      <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+      <div className="mt-6 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
         <Info className="h-3.5 w-3.5" /> Proyección de gasto (Finanzas)
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {indicadores.map((i) => (
           <div key={i.label} className="panel p-5 bg-white border-slate-200 shadow-2xs">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              {i.label}
-            </p>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{i.label}</p>
             <p className="num mt-1 text-2xl font-bold text-slate-900">{money(i.value)}</p>
             {i.delta && (
               <p
-                className={`mt-1 inline-flex items-center gap-1 text-[11px] ${i.up ? "text-success" : "text-destructive"}`}
+                className={`mt-1 inline-flex items-center gap-1 text-xs ${i.up ? "text-success" : "text-destructive"}`}
               >
                 {i.up ? (
                   <TrendingUp className="h-3.5 w-3.5" />
@@ -418,50 +409,54 @@ function Proyeccion() {
             : error ||
               "Línea sólida = facturas reales · línea punteada = proyección registrada por Finanzas"}
         </p>
-        <div className="mt-4 h-[320px]">
+        <div
+          className="mt-4 h-[320px]"
+          role="img"
+          aria-label={resumenSerie(
+            "Gasto real por mes",
+            serieGasto
+              .filter((p) => p.real !== null && p.real !== undefined)
+              .map((p) => ({ etiqueta: String(p.mes), valor: Number(p.real) })),
+            money,
+          )}
+        >
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={serieGasto}>
               <defs>
                 <linearGradient id="pReal" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.32} />
+                  <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.18} />
                   <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="pProy" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--chart-4)" stopOpacity={0.3} />
-                  <stop offset="100%" stopColor="var(--chart-4)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--border)" />
-              <XAxis
-                dataKey="mes"
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-                stroke="var(--muted-foreground)"
+              <XAxis dataKey="mes" {...PROPS_EJE} />
+              <YAxis {...PROPS_EJE} width={56} tickFormatter={(v) => compact(v)} />
+              <Tooltip
+                contentStyle={ESTILO_TOOLTIP}
+                formatter={(v: number, nombre: string) => [money(v), nombre]}
               />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-                stroke="var(--muted-foreground)"
-              />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 12 }} iconType="plainline" />
               <Area
                 type="monotone"
                 dataKey="real"
+                name="Real (facturas)"
                 stroke="var(--chart-1)"
                 fill="url(#pReal)"
-                strokeWidth={2.5}
+                strokeWidth={2}
+                dot={{ r: 3, strokeWidth: 0, fill: "var(--chart-1)" }}
+                activeDot={{ r: 5 }}
                 connectNulls
               />
               <Area
                 type="monotone"
                 dataKey="proyectado"
-                stroke="var(--chart-4)"
-                fill="url(#pProy)"
-                strokeWidth={2.5}
-                strokeDasharray="6 5"
+                name="Proyectado (Finanzas)"
+                stroke="var(--muted-foreground)"
+                fill="none"
+                strokeWidth={2}
+                strokeDasharray="6 4"
+                dot={{ r: 3, strokeWidth: 0, fill: "var(--muted-foreground)" }}
+                activeDot={{ r: 5 }}
                 connectNulls
               />
             </AreaChart>

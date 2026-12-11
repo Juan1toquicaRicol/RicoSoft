@@ -2,6 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Paperclip, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import {
@@ -22,6 +32,7 @@ import { DETALLE_PERSONAL_VACIO, type DetallePersonalForm } from "@/lib/detalle-
 import { crearGuardaSolicitudes } from "@/lib/solicitud-vigente";
 import type { OpcionesSeguridadSocial } from "@/hooks/use-seguridad-social";
 import { fetchAuth, fetchAuthBlob, fetchAuthUpload } from "@/lib/session";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 interface DocumentoApi {
   id: string;
@@ -135,6 +146,7 @@ export function EmpleadoDetallesDialog({
     setFamParentesco("");
     setEstTitulo("");
     setEstInstitucion("");
+    setBorrado(null);
     setCargoId(empleado?.cargoId ?? "");
     setCorreo(empleado?.correo ?? "");
     setTipoContrato(empleado?.tipoContrato ?? "");
@@ -192,7 +204,10 @@ export function EmpleadoDetallesDialog({
     }
   };
 
+  // Mientras una acción está en curso se bloquean las demás (evita dobles clics).
+  const [ocupado, setOcupado] = useState(false);
   const ejecutar = async (accion: () => Promise<unknown>, errorPorDefecto: string) => {
+    setOcupado(true);
     try {
       await accion();
       await cargar();
@@ -200,10 +215,27 @@ export function EmpleadoDetallesDialog({
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : errorPorDefecto);
       return false;
+    } finally {
+      setOcupado(false);
     }
   };
 
   const base = `/gestion-humana/empleados/${empleadoId}`;
+
+  // Todo borrado pasa por una confirmación: no se puede deshacer.
+  const [borrado, setBorrado] = useState<{
+    titulo: string;
+    ruta: string;
+    error: string;
+  } | null>(null);
+  const confirmarBorrado = async () => {
+    if (!borrado) return;
+    const ok = await ejecutar(
+      () => fetchAuth(`${base}${borrado.ruta}`, { method: "DELETE" }),
+      borrado.error,
+    );
+    if (ok) setBorrado(null);
+  };
 
   const agregarFamiliar = async () => {
     if (!famNombre.trim() || !famParentesco.trim()) return;
@@ -275,10 +307,11 @@ export function EmpleadoDetallesDialog({
   };
 
   const eliminarDocumento = (doc: DocumentoApi) =>
-    ejecutar(
-      () => fetchAuth(`${base}/documentos/${doc.id}`, { method: "DELETE" }),
-      "Error al eliminar el documento.",
-    );
+    setBorrado({
+      titulo: `¿Eliminar el archivo «${doc.nombre}»?`,
+      ruta: `/documentos/${doc.id}`,
+      error: "Error al eliminar el documento.",
+    });
 
   const certificado = datos?.documentos.find((d) => d.tipo === "CERTIFICADO_BANCARIO");
   const puedeVerDocs = datos?.puedeVerDocumentos ?? false;
@@ -362,7 +395,7 @@ export function EmpleadoDetallesDialog({
 
           {permisos.verDetalles && (
             <>
-              {cargando && !datos && <p className="text-xs text-slate-500">Cargando detalles...</p>}
+              {cargando && !datos && <BloqueCargando etiqueta="Cargando detalles..." />}
               {errorCarga && <p className="text-xs font-semibold text-slate-900">{errorCarga}</p>}
 
               {datos && (
@@ -403,12 +436,13 @@ export function EmpleadoDetallesDialog({
                               size="xs"
                               variant="ghost"
                               aria-label={`Eliminar familiar ${f.nombre}`}
+                              disabled={ocupado}
                               onClick={() =>
-                                ejecutar(
-                                  () =>
-                                    fetchAuth(`${base}/familiares/${f.id}`, { method: "DELETE" }),
-                                  "Error al eliminar el familiar.",
-                                )
+                                setBorrado({
+                                  titulo: `¿Eliminar a ${f.nombre} del núcleo familiar?`,
+                                  ruta: `/familiares/${f.id}`,
+                                  error: "Error al eliminar el familiar.",
+                                })
                               }
                             >
                               <Trash2 className="h-3 w-3" />
@@ -456,7 +490,7 @@ export function EmpleadoDetallesDialog({
                           size="sm"
                           variant="outline"
                           onClick={agregarFamiliar}
-                          disabled={!famNombre.trim() || !famParentesco.trim()}
+                          disabled={ocupado || !famNombre.trim() || !famParentesco.trim()}
                         >
                           <Plus className="h-3 w-3 mr-1" /> Agregar
                         </Button>
@@ -498,15 +532,19 @@ export function EmpleadoDetallesDialog({
                                         ? `Eliminar estudio ${e.titulo}: ${AVISO_ESTUDIO_CON_SOPORTES}`
                                         : `Eliminar estudio ${e.titulo}`
                                     }
-                                    disabled={soportes.length > 0 && !permisos.gestionarDocumentos}
+                                    disabled={
+                                      ocupado ||
+                                      (soportes.length > 0 && !permisos.gestionarDocumentos)
+                                    }
                                     onClick={() =>
-                                      ejecutar(
-                                        () =>
-                                          fetchAuth(`${base}/estudios/${e.id}`, {
-                                            method: "DELETE",
-                                          }),
-                                        "Error al eliminar el estudio.",
-                                      )
+                                      setBorrado({
+                                        titulo:
+                                          soportes.length > 0
+                                            ? `¿Eliminar el estudio «${e.titulo}» y sus soportes?`
+                                            : `¿Eliminar el estudio «${e.titulo}»?`,
+                                        ruta: `/estudios/${e.id}`,
+                                        error: "Error al eliminar el estudio.",
+                                      })
                                     }
                                   >
                                     <Trash2 className="h-3 w-3" />
@@ -517,7 +555,7 @@ export function EmpleadoDetallesDialog({
                             <div className="flex flex-wrap items-center gap-2 pl-2">
                               {soportes.map((d) => (
                                 <span key={d.id} className="inline-flex items-center gap-1">
-                                  <Paperclip className="h-3 w-3 text-slate-400" />
+                                  <Paperclip className="h-3 w-3 text-slate-500" />
                                   {puedeVerDocs ? (
                                     <button
                                       type="button"
@@ -534,6 +572,7 @@ export function EmpleadoDetallesDialog({
                                       size="xs"
                                       variant="ghost"
                                       aria-label={`Eliminar soporte ${d.nombre}`}
+                                      disabled={ocupado}
                                       onClick={() => eliminarDocumento(d)}
                                     >
                                       <Trash2 className="h-3 w-3" />
@@ -592,7 +631,7 @@ export function EmpleadoDetallesDialog({
                           size="sm"
                           variant="outline"
                           onClick={agregarEstudio}
-                          disabled={!estTitulo.trim()}
+                          disabled={ocupado || !estTitulo.trim()}
                         >
                           <Plus className="h-3 w-3 mr-1" /> Agregar
                         </Button>
@@ -607,7 +646,7 @@ export function EmpleadoDetallesDialog({
                       </h4>
                       {certificado ? (
                         <div className="flex items-center gap-2 text-xs text-slate-800">
-                          <Paperclip className="h-3 w-3 text-slate-400" />
+                          <Paperclip className="h-3 w-3 text-slate-500" />
                           <span>{certificado.nombre}</span>
                           {puedeVerDocs && (
                             <Button
@@ -623,6 +662,7 @@ export function EmpleadoDetallesDialog({
                               size="xs"
                               variant="ghost"
                               aria-label="Eliminar certificado bancario"
+                              disabled={ocupado}
                               onClick={() => eliminarDocumento(certificado)}
                             >
                               <Trash2 className="h-3 w-3" />
@@ -639,7 +679,7 @@ export function EmpleadoDetallesDialog({
                           onArchivo={(f) => subir(f, "CERTIFICADO_BANCARIO")}
                         />
                       )}
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-slate-500">
                         PDF, PNG, JPG o WEBP de hasta 10 MB. Los archivos son privados.
                       </p>
                     </section>
@@ -650,6 +690,31 @@ export function EmpleadoDetallesDialog({
           )}
         </div>
       </DialogContent>
+
+      <AlertDialog
+        open={!!borrado}
+        onOpenChange={(abierto) => !abierto && !ocupado && setBorrado(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{borrado?.titulo}</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={ocupado}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={ocupado}
+              onClick={(e) => {
+                // Se cierra solo si el borrado sale bien.
+                e.preventDefault();
+                void confirmarBorrado();
+              }}
+            >
+              {ocupado ? "Eliminando..." : "Eliminar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

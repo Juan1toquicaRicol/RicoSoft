@@ -21,6 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { confirmar } from "@/components/ui/confirmar";
+import { BloqueCargando } from "@/components/ui/bloque-cargando";
 
 export const Route = createFileRoute("/configuracion/perfiles-funcionales")({
   beforeLoad: requirePermisoGuard(PERMISOS_SISTEMA.PERFILES_FUNCIONALES_VER),
@@ -111,7 +113,14 @@ function PerfilesFuncionalesConfigPage() {
   };
 
   const handleEliminar = async (perfil: PerfilFuncional) => {
-    if (!confirm(`¿Eliminar el perfil "${perfil.nombre}"?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar el perfil "${perfil.nombre}"?`,
+        accion: "Eliminar perfil",
+        destructiva: true,
+      }))
+    )
+      return;
     try {
       await eliminarPerfil(perfil.id);
       toast.success("Perfil funcional eliminado.");
@@ -189,7 +198,7 @@ function PerfilesFuncionalesConfigPage() {
       {error && <p className="text-sm text-slate-900 font-semibold">{error}</p>}
 
       {loading ? (
-        <p className="text-xs text-slate-500">Cargando perfiles funcionales...</p>
+        <BloqueCargando etiqueta="Cargando perfiles funcionales..." />
       ) : gruposPorArea.length === 0 ? (
         <div className="bg-white p-8 rounded-lg border border-slate-200 shadow-2xs text-center text-sm text-slate-500">
           No hay perfiles funcionales registrados todavía.
@@ -266,9 +275,9 @@ function FilaPerfil({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           {expandido ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           )}
           <span className="truncate text-sm font-semibold text-slate-800">{perfil.nombre}</span>
           {perfil.esJefeDeArea && (
@@ -305,7 +314,7 @@ function FilaPerfil({
           {puedeEliminar && perfil.usuariosCount === 0 && (
             <button
               onClick={onEliminar}
-              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-900 transition-colors"
+              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors"
               title="Eliminar perfil"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -362,7 +371,13 @@ function GestionUsuariosPerfil({
   };
 
   const handleQuitar = async (userId: string, nombre: string) => {
-    if (!confirm(`¿Quitar a "${nombre}" de este perfil?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Quitar a "${nombre}" de este perfil?`,
+        accion: "Quitar del perfil",
+      }))
+    )
+      return;
     try {
       await onQuitarUsuario(perfil.id, userId);
     } catch (err: unknown) {
@@ -383,13 +398,13 @@ function GestionUsuariosPerfil({
             >
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-slate-800">{u.nombre}</p>
-                <p className="truncate text-[11px] text-slate-500">{u.email}</p>
+                <p className="truncate text-xs text-slate-500">{u.email}</p>
               </div>
               {puedeAsignar && (
                 <button
                   type="button"
                   onClick={() => handleQuitar(u.id, u.nombre)}
-                  className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                  className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                   title="Quitar del perfil"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

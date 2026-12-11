@@ -47,7 +47,7 @@ export function PanelDespachoPedido({
 function Tarjeta({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
   return (
     <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
-      <dt className="text-[11px] font-medium text-slate-500">{etiqueta}</dt>
+      <dt className="text-xs font-medium text-slate-500">{etiqueta}</dt>
       <dd className="mt-0.5 text-sm font-medium tabular-nums text-slate-800">{children}</dd>
     </div>
   );
@@ -73,7 +73,7 @@ export function VistaDespachoPedido({
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-800">Despacho del pedido</h3>
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-slate-500">Lectura en vivo de Siesa</span>
+          <span className="text-xs text-slate-500">Lectura en vivo de Siesa</span>
           <Button size="sm" variant="ghost" disabled={loading} onClick={onActualizar}>
             Actualizar
           </Button>

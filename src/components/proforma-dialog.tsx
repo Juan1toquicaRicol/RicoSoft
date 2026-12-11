@@ -90,7 +90,7 @@ function AutocompletadoCliente({
       />
       {abierto && (loading || sugerencias.length > 0) && (
         <div className="absolute z-10 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg">
-          {loading && <p className="p-3 text-sm text-slate-400">Buscando...</p>}
+          {loading && <p className="p-3 text-sm text-slate-500">Buscando...</p>}
           {!loading &&
             sugerencias.map((c) => (
               <button
@@ -107,7 +107,7 @@ function AutocompletadoCliente({
                 <span className="font-semibold text-slate-800">
                   {c.nombre ?? "Cliente sin nombre"}
                 </span>
-                {c.nit && <span className="text-slate-400"> · NIT {c.nit}</span>}
+                {c.nit && <span className="text-slate-500"> · NIT {c.nit}</span>}
               </button>
             ))}
         </div>
@@ -158,7 +158,7 @@ function AutocompletadoItemProducto({
       />
       {abierto && (loading || sugerencias.length > 0) && (
         <div className="absolute z-10 mt-1 w-80 rounded-md border border-slate-200 bg-white shadow-lg">
-          {loading && <p className="p-3 text-sm text-slate-400">Buscando...</p>}
+          {loading && <p className="p-3 text-sm text-slate-500">Buscando...</p>}
           {!loading &&
             sugerencias.map((item) => (
               <button
@@ -174,7 +174,7 @@ function AutocompletadoItemProducto({
                 }}
               >
                 <span className="font-semibold text-slate-800">{item.descripcion}</span>
-                {item.referencia && <span className="text-slate-400"> · {item.referencia}</span>}
+                {item.referencia && <span className="text-slate-500"> · {item.referencia}</span>}
               </button>
             ))}
         </div>
@@ -219,7 +219,7 @@ function BuscadorCotizacion({
 
   if (seleccionada) {
     return (
-      <div className="flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
+      <div className="flex items-center justify-between rounded-md border border-estado-success-border bg-estado-success-bg px-3 py-2 text-sm">
         <span>
           Cotización <span className="font-semibold">{seleccionada.cotizacionNumero}</span>
           {seleccionada.erpDocumentoNumero && (
@@ -251,7 +251,7 @@ function BuscadorCotizacion({
       />
       {abierto && (loading || sugerencias.length > 0) && (
         <div className="absolute z-10 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg">
-          {loading && <p className="p-3 text-sm text-slate-400">Buscando...</p>}
+          {loading && <p className="p-3 text-sm text-slate-500">Buscando...</p>}
           {!loading &&
             sugerencias.map((c) => (
               <button
@@ -266,7 +266,7 @@ function BuscadorCotizacion({
                 }}
               >
                 <span className="font-semibold text-slate-800">{c.cotizacionNumero}</span>
-                {c.clienteNombre && <span className="text-slate-400"> · {c.clienteNombre}</span>}
+                {c.clienteNombre && <span className="text-slate-500"> · {c.clienteNombre}</span>}
               </button>
             ))}
         </div>
@@ -570,7 +570,7 @@ export function ProformaDialog({
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-500">
                   {editandoNumero
                     ? "Editando a mano — verifica que no choque con un número ya existente."
                     : "Consecutivo automático — pulsa el lápiz para editarlo."}
@@ -646,7 +646,7 @@ export function ProformaDialog({
                       className="grid grid-cols-[repeat(16,minmax(0,1fr))] items-end gap-3"
                     >
                       <div className="col-span-7">
-                        <Label className="text-[10px] font-semibold text-slate-400 uppercase">
+                        <Label className="text-xs font-semibold text-slate-500 uppercase">
                           Producto
                         </Label>
                         <AutocompletadoItemProducto
@@ -690,7 +690,7 @@ export function ProformaDialog({
                         <button
                           type="button"
                           onClick={() => quitarItem(idx)}
-                          className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          className="rounded p-2 text-slate-500 hover:bg-red-50 hover:text-red-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -849,7 +849,7 @@ function NumeroCorto({
 }) {
   return (
     <div className="col-span-2">
-      <Label className="text-xs font-semibold text-slate-400 uppercase">{label}</Label>
+      <Label className="text-xs font-semibold text-slate-500 uppercase">{label}</Label>
       <Input
         type="number"
         value={value}
