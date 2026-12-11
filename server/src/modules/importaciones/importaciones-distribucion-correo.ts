@@ -655,46 +655,48 @@ async function aplicarEstados(p: {
     for (const x of lote.hitos) existentes[x.tipo as TipoHitoLote] = x.fecha;
     if (validarHito(h.tipo, h.fecha, existentes, new Date())) continue;
     try {
-      await prisma.$transaction([
-        prisma.loteImportacionHito.create({
+      // Hito y estado del embarque van juntos: un hito guardado ya no se vuelve a procesar,
+      // así que un estado que fallara por separado quedaría desactualizado.
+      const nuevoEstado = await prisma.$transaction(async (tx) => {
+        await tx.loteImportacionHito.create({
           data: {
             tenantId,
             loteId: lote.id,
             tipo: h.tipo,
-            fecha: h.fecha,
+            fecha: h.fecha!,
             origen: ORIGEN_HITO_DOCUMENTO,
             nota: `Leído de «${nombreCorto(nombre).slice(0, 120)}»`.slice(0, 500),
             registradoPorId: actorId,
             registradoPorNombre: actorNombre,
           },
-        }),
-        prisma.importacionHistorial.create({
+        });
+        await tx.importacionHistorial.create({
           data: {
             ordenCompraId: ordenId,
             actor: actorNombre,
             accion: `Hito registrado desde documento de correo: ${ETIQUETA_HITO[h.tipo]}`,
-            detalle: `Lote ${lote.blAwb}: ${fechaCorta(h.fecha)} (${nombreCorto(nombre)})`,
+            detalle: `Lote ${lote.blAwb}: ${fechaCorta(h.fecha!)} (${nombreCorto(nombre)})`,
             etapa: ETAPA_HITO[h.tipo],
           },
-        }),
-        prisma.auditoria.create({
+        });
+        await tx.auditoria.create({
           data: {
             tenantId,
             usuarioId: actorId,
             accion: "IMPORTACION_HITO_DESDE_CORREO",
             entidadTipo: "LoteImportacion",
             entidadId: lote.id,
-            detalle: `${ETIQUETA_HITO[h.tipo]} ${fechaCorta(h.fecha)} leído de ${nombreCorto(nombre)}.`,
+            detalle: `${ETIQUETA_HITO[h.tipo]} ${fechaCorta(h.fecha!)} leído de ${nombreCorto(nombre)}.`,
           },
-        }),
-      ]);
-      lote.hitos.push({ tipo: h.tipo, fecha: h.fecha });
-      const nuevoEstado = await sincronizarEstadoTransito(prisma, {
-        tenantId,
-        loteId: lote.id,
-        ordenCompraId: ordenId,
-        blAwb: lote.blAwb,
+        });
+        return sincronizarEstadoTransito(tx, {
+          tenantId,
+          loteId: lote.id,
+          ordenCompraId: ordenId,
+          blAwb: lote.blAwb,
+        });
       });
+      lote.hitos.push({ tipo: h.tipo, fecha: h.fecha });
       if (nuevoEstado) cambios.push(`Estado del embarque: ${nuevoEstado} (BL ${lote.blAwb})`);
       cambios.push(`${ETIQUETA_HITO[h.tipo]}: ${fechaCorta(h.fecha)} (BL ${lote.blAwb})`);
     } catch (error) {

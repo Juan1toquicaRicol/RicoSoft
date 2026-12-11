@@ -10,6 +10,7 @@ import path from "path";
 import { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import {
   UPLOADS_DIR_EXPEDIENTES,
@@ -735,14 +736,6 @@ const INCLUDE_ORDEN_DETALLE = {
   pagos: { orderBy: { fechaVencimiento: "asc" as const } },
   documentos: { orderBy: { createdAt: "desc" as const } },
 };
-
-async function resolverCiaSiesa(tenantId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
 
 /**
  * Autocompletado de ítem para la tabla de "Ítems de la Orden" del modal de

@@ -2,6 +2,7 @@ import { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import {
   buscarClientesSiesa,
   leerClienteSiesa,
@@ -49,14 +50,6 @@ export const RETENCIONES_DEFECTO = {
 /** Exportada para que otros módulos (ej. comercial/cotizaciones.controller.ts,
  * para vincular a mano el documento ERP de una Cotización interna) resuelvan
  * la compañía Siesa de un tenant sin duplicar esta consulta. */
-export async function resolverCiaSiesa(tenantId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
-
 type ProformaConItems = NonNullable<Awaited<ReturnType<typeof obtenerProformaConItems>>>;
 /** Acepta tanto el resultado completo de obtenerProformaConItems (con
  * cotizacion/pedidosComerciales incluidos, usado por GET) como el resultado

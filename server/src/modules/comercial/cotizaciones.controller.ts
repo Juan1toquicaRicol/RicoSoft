@@ -11,10 +11,8 @@ import {
   accionConObservacionSchema,
   asignarErpCotizacionSchema,
 } from "./comercial.schemas";
-import {
-  crearProforma as crearProformaHandler,
-  resolverCiaSiesa,
-} from "../proformas/proformas.controller";
+import { crearProforma as crearProformaHandler } from "../proformas/proformas.controller";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import { leerCotizacionSiesa } from "../integraciones-siesa/siesa-pedidos.service";
 
 /** Numeración propia de Cotizacion — formato visible COT-XXXXX, pero el

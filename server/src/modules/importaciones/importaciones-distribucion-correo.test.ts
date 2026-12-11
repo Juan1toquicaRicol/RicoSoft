@@ -6,6 +6,7 @@ import type { AdjuntoCandidato } from "./importaciones-documentacion-gmail";
 const m = vi.hoisted(() => ({
   base: "",
   fn: {} as Record<string, ReturnType<typeof import("vitest").vi.fn>>,
+  enTransaccion: false,
 }));
 
 vi.mock("../../middleware/upload.middleware", async () => {
@@ -51,10 +52,16 @@ vi.mock("../../config/prisma", () => {
     auditoria: { create: f("auditoria") },
     importacionNovedad: { findFirst: f("novedadFind"), create: f("novedadCreate") },
   };
-  prisma.$transaction = async (arg: unknown) =>
-    typeof arg === "function"
-      ? (arg as (t: unknown) => unknown)(prisma)
-      : Promise.all(arg as unknown[]);
+  prisma.$transaction = async (arg: unknown) => {
+    m.enTransaccion = true;
+    try {
+      return await (typeof arg === "function"
+        ? (arg as (t: unknown) => unknown)(prisma)
+        : Promise.all(arg as unknown[]));
+    } finally {
+      m.enTransaccion = false;
+    }
+  };
   return { prisma };
 });
 
@@ -453,6 +460,17 @@ describe("datos del embarque leídos del documento", () => {
 });
 
 describe("estado de tránsito automático", () => {
+  it("el hito y el estado del embarque se guardan en la misma transacción", async () => {
+    m.fn.hitoFindMany.mockResolvedValue([{ tipo: "LLEGADA_PUERTO" }]);
+    const cambiosDeEstado: boolean[] = [];
+    m.fn.loteUpdate.mockImplementation(async (args: { data: { estado?: string } }) => {
+      if (args.data.estado) cambiosDeEstado.push(m.enTransaccion);
+      return { count: 1 };
+    });
+    await correr(cand("Certificado de fletes", { BL: "100GX21391", "Arribo real": "2026-12-06" }));
+    expect(cambiosDeEstado).toEqual([true]);
+  });
+
   it("al registrar la llegada a puerto desde un documento, el embarque pasa a En puerto", async () => {
     m.fn.hitoFindMany.mockResolvedValue([{ tipo: "LLEGADA_PUERTO" }]);
     const r = await correr(

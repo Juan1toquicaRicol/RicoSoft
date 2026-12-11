@@ -2,6 +2,7 @@ import { consultarIngresosImportacion } from "../importaciones/importaciones-dis
 import { Response } from "express";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { prisma } from "../../config/prisma";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 import {
   leerExistenciasSiesa,
   leerExistenciaItemPorBodegasSiesa,
@@ -57,14 +58,6 @@ import {
   trazabilidadPedidoSchema,
   detalleRemisionSchema,
 } from "./ventas.schemas";
-
-async function resolverCiaSiesa(tenantId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  return tenant?.siesaCiaId ?? null;
-}
 
 /**
  * Disponibilidad comercial — "¿PUEDO VENDER ESTO?" (Sección 6/26 del
