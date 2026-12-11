@@ -3,19 +3,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   lotesFind: vi.fn(),
   expUpdate: vi.fn(async (a: unknown) => a),
-  hitoDelete: vi.fn(async (a: unknown) => a),
+  hitoDelete: vi.fn(async (_a: unknown) => ({ count: 1 })),
   histCreate: vi.fn(async (a: unknown) => a),
 }));
 
-vi.mock("../../config/prisma", () => ({
-  prisma: {
-    loteImportacion: { findMany: m.lotesFind },
+vi.mock("../../config/prisma", () => {
+  const prisma = {
+    loteImportacion: { findMany: m.lotesFind, findFirst: async () => null },
     expedienteAduanero: { updateMany: m.expUpdate },
     loteImportacionHito: { deleteMany: m.hitoDelete },
     importacionHistorial: { create: m.histCreate },
-    $transaction: async (ops: unknown[]) => Promise.all(ops),
-  },
-}));
+    $transaction: async (arg: unknown) =>
+      typeof arg === "function" ? arg(prisma) : Promise.all(arg as unknown[]),
+  };
+  return { prisma };
+});
 vi.mock("./importaciones-adjuntos-correo", () => ({ ORIGEN_CORREO: "correo" }));
 
 import { conciliarAduana } from "./importaciones-conciliacion-aduana";

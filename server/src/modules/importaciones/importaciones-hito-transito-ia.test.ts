@@ -6,19 +6,19 @@ const m = vi.hoisted(() => ({
   hitoCreate: vi.fn(async (a: unknown) => a),
   histCreate: vi.fn(async (a: unknown) => a),
   audCreate: vi.fn(async (a: unknown) => a),
-  tx: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
 }));
 
-vi.mock("../../config/prisma", () => ({
-  prisma: {
+vi.mock("../../config/prisma", () => {
+  const prisma = {
     ordenCompraIntlDocumento: { findMany: m.docsFind },
-    loteImportacion: { findMany: m.lotesFind },
+    loteImportacion: { findMany: m.lotesFind, findFirst: async () => null },
     loteImportacionHito: { create: m.hitoCreate },
     importacionHistorial: { create: m.histCreate },
     auditoria: { create: m.audCreate },
-    $transaction: m.tx,
-  },
-}));
+    $transaction: async (accion: (tx: unknown) => unknown) => accion(prisma),
+  };
+  return { prisma };
+});
 vi.mock("./importaciones-adjuntos-correo", () => ({ ORIGEN_CORREO: "correo" }));
 
 import {
@@ -164,7 +164,7 @@ describe("registrarHitoTransitoDesdeIa", () => {
 
   it("si otro proceso ya creó el hito (índice único) no es un error", async () => {
     const { Prisma } = await import("@prisma/client");
-    m.tx.mockRejectedValueOnce(
+    m.hitoCreate.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "x" }),
     );
     expect(await correr()).toBe(0);

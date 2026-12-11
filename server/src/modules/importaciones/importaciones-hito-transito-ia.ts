@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { registrarHito } from "./importaciones-hitos";
 import {
   ETIQUETA_HITO,
   validarHito,
@@ -116,40 +117,26 @@ export async function registrarHitoTransitoDesdeIa(
 
       const nombre = doc.nombreOriginal.slice(0, 120);
       const fechaCorta = fecha.toISOString().slice(0, 10);
-      await prisma.$transaction([
-        prisma.loteImportacionHito.create({
-          data: {
-            tenantId,
-            loteId: lote.id,
-            tipo: TIPO,
-            fecha,
-            origen: ORIGEN_HITO_IA,
-            nota: `Leído por IA de «${nombre}» (confianza ${ev.confianza})`.slice(0, 500),
-            registradoPorId: null,
-            registradoPorNombre: "Sistema (IA)",
-          },
-        }),
-        prisma.importacionHistorial.create({
-          data: {
-            ordenCompraId: ordenId,
-            actor: "Sistema (IA)",
+      await prisma.$transaction((tx) =>
+        registrarHito(tx, {
+          tenantId,
+          lote: { id: lote.id, ordenCompraId: ordenId, blAwb: lote.blAwb },
+          tipo: TIPO,
+          fecha,
+          origen: ORIGEN_HITO_IA,
+          nota: `Leído por IA de «${nombre}» (confianza ${ev.confianza})`.slice(0, 500),
+          autor: { id: null, nombre: "Sistema (IA)" },
+          historial: {
             accion: `Hito registrado por lectura de IA: ${ETIQUETA_HITO[TIPO]}`,
             detalle: `Lote ${lote.blAwb}: ${fechaCorta} (${nombre})`,
             origen: "Sistema",
-            etapa: "Tránsito",
           },
-        }),
-        prisma.auditoria.create({
-          data: {
-            tenantId,
-            usuarioId: null,
+          auditoria: {
             accion: ACCION_HITO_TRANSITO_IA,
-            entidadTipo: "LoteImportacion",
-            entidadId: lote.id,
             detalle: `${ETIQUETA_HITO[TIPO]} ${fechaCorta} leído por IA de ${nombre}.`,
           },
         }),
-      ]);
+      );
       lote.hitos.push({ tipo: TIPO, fecha });
       registrados += 1;
     } catch (error) {

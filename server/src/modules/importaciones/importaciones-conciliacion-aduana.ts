@@ -1,6 +1,7 @@
 import { prisma } from "../../config/prisma";
 import { ETIQUETA_HITO } from "../../domain/importaciones/hitos-lote";
 import { ORIGEN_HITO_IA } from "./importaciones-hito-transito-ia";
+import { retirarHito } from "./importaciones-hitos";
 
 /**
  * Mantiene coherente lo que el sistema registró solo, a partir del levante:
@@ -53,16 +54,22 @@ export async function conciliarAduana(tenantId: string, ordenId: string): Promis
       (h) => h.tipo === "TRANSITO_HACIA_PLANTA" && h.origen === ORIGEN_HITO_IA && h.fecha < levante,
     );
     for (const h of imposibles) {
-      await prisma.$transaction([
-        prisma.loteImportacionHito.deleteMany({
-          where: { id: h.id, tenantId, origen: ORIGEN_HITO_IA },
+      const retirado = await prisma.$transaction((tx) =>
+        retirarHito(tx, {
+          tenantId,
+          lote: { id: lote.id, ordenCompraId: ordenId, blAwb: lote.blAwb },
+          hito: { id: h.id, tipo: "TRANSITO_HACIA_PLANTA" },
+          soloOrigen: ORIGEN_HITO_IA,
+          historial: {
+            actor: "Sistema",
+            accion: `Hito retirado: ${ETIQUETA_HITO.TRANSITO_HACIA_PLANTA}`,
+            detalle: `Lote ${lote.blAwb}: tenía fecha ${dia(h.fecha)}, anterior al levante del ${dia(levante)}.`,
+            origen: "Sistema",
+            etapa: "Aduana",
+          },
         }),
-        historial(
-          `Hito retirado: ${ETIQUETA_HITO.TRANSITO_HACIA_PLANTA}`,
-          `tenía fecha ${dia(h.fecha)}, anterior al levante del ${dia(levante)}.`,
-        ),
-      ]);
-      cambios += 1;
+      );
+      if (retirado) cambios += 1;
     }
   }
   return cambios;

@@ -1065,3 +1065,7 @@ Aprobado por el responsable. El lector envía a Gemini, junto al correo, proveed
 ## Importaciones: una sola secuencia tras leer los correos (2026-12-10)
 
 La tarea automática y el botón "Consultar estado" usan `completarOrdenTrasCorreos` (`server/src/modules/importaciones/importaciones-pasos-correo.ts`): IA, avisos del correo, reconocer documentos guardados, conciliar aduana e hito de tránsito. Un paso nuevo se agrega ahí, no en los llamadores. Cada llamador pide solo lo que sus permisos permiten (documentos: `importaciones.crear`; aduana: `importaciones.gestionar_transito`). Desde la pantalla los avisos se leen de máximo 5 correos.
+
+## Importaciones: los hitos se escriben en un solo módulo (2026-12-10)
+
+Todo alta, corrección o retiro de un hito de embarque pasa por `registrarHito` / `retirarHito` (`server/src/modules/importaciones/importaciones-hitos.ts`), dentro de una transacción: guarda hito, historial, auditoría (si aplica) y el estado de tránsito derivado. No escribir `loteImportacionHito` desde otro archivo.
