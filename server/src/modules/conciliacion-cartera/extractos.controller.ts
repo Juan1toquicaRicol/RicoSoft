@@ -17,7 +17,12 @@ import {
   estadoRevisionAbono,
   valorPendienteAbono,
 } from "../../domain/creditos/conciliacion-extracto";
-import { normalizarTexto, sugerirCruces } from "../../domain/creditos/conciliacion-matching";
+import {
+  normalizarTexto,
+  sugerirCruces,
+  type FacturaParaCruce,
+  type SugerenciaCruce,
+} from "../../domain/creditos/conciliacion-matching";
 import { aCentavos } from "../../domain/creditos/conciliacion-saldo";
 import { extractoCamposSchema } from "./conciliacion-cartera.schemas";
 import {
@@ -136,7 +141,9 @@ export const subirExtracto = async (req: AuthenticatedRequest, res: Response) =>
       });
     }
 
-    const lectura = leerExtracto(paginas);
+    const lectura = leerExtracto(paginas, {
+      positivoEsAbono: /bancolombia/i.test(campos.data.banco),
+    });
     if (!lectura.hayTexto) {
       descartarTemporal();
       return res.status(422).json({
@@ -371,6 +378,22 @@ export const descargarArchivoExtracto = async (req: AuthenticatedRequest, res: R
   }
 };
 
+/** Lo que la lista muestra de la mejor sugerencia: cliente, facturas y confianza. */
+function resumenSugerencia(
+  s: SugerenciaCruce | undefined,
+  facturas: Map<string, FacturaParaCruce>,
+) {
+  if (!s) return null;
+  return {
+    cliente: s.terceroNombre,
+    confianza: s.confianza,
+    facturas: s.facturaIds.map((id) => {
+      const f = facturas.get(id);
+      return `${f?.tipoDocto ?? ""} ${f?.consecutivo ?? ""}`.trim();
+    }),
+  };
+}
+
 /**
  * GET /extractos/:id/movimientos — con lo aplicado, el pendiente, el estado de
  * revisión derivado y un resumen del cruce sugerido (solo para abonos ciertos
@@ -422,6 +445,7 @@ export const listarMovimientos = async (req: AuthenticatedRequest, res: Response
     );
     const facturas = (await cargarFacturasAbiertas(db, tenantId)).map((f) => paraCruce(f));
     const terceros = tercerosDeFacturas(facturas);
+    const porId = new Map(facturas.map((f) => [f.id, f]));
 
     const filas = movimientos.map((m) => {
       const valorAbs = aNumero(m.valorAbs);
@@ -449,7 +473,13 @@ export const listarMovimientos = async (req: AuthenticatedRequest, res: Response
         valorAplicado,
         valorPendiente,
         revision: esAbono ? estadoRevisionAbono(valorAbs, valorAplicado) : null,
-        cruce: cruce ? { resultado: cruce.resultado, candidatos: cruce.sugerencias.length } : null,
+        cruce: cruce
+          ? {
+              resultado: cruce.resultado,
+              candidatos: cruce.sugerencias.length,
+              mejor: resumenSugerencia(cruce.sugerencias[0], porId),
+            }
+          : null,
       };
     });
 

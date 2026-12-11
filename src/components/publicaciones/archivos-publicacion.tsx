@@ -120,7 +120,7 @@ function VideoAdjunto({
       type="button"
       onClick={() => setSolicitado(true)}
       disabled={solicitado && !error}
-      className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-900 text-white transition-colors hover:bg-slate-800 disabled:cursor-wait"
+      className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-blue-800 text-white transition-colors hover:bg-blue-900 disabled:cursor-wait"
     >
       {solicitado && !error ? (
         <Loader2 className="h-6 w-6 animate-spin" />

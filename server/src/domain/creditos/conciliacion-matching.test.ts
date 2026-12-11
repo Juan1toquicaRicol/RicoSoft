@@ -263,3 +263,109 @@ describe("normalizarTexto", () => {
     expect(normalizarTexto("Pago—Compañía Ñandú, S.A.")).toBe("PAGO COMPANIA NANDU S A");
   });
 });
+
+describe("sugerirCruces — cliente identificado por NIT", () => {
+  const delCliente = [
+    f("a", { saldoPorConciliar: 700, diasMora: 30, consecutivo: 1 }),
+    f("b", { saldoPorConciliar: 300, diasMora: 20, consecutivo: 2 }),
+    f("c", { saldoPorConciliar: 550, diasMora: 10, consecutivo: 3 }),
+  ];
+  const conNit = (valor: number) => mov(valor, "PAGO DE PROV XYZ OESTE 900111222");
+
+  it("propone la combinación de facturas del cliente que suma exactamente el pago", () => {
+    const r = sugerirCruces(conNit(850), delCliente);
+    expect(r.sugerencias[0]).toMatchObject({
+      tipo: "TOTAL_CLIENTE",
+      facturaIds: ["b", "c"],
+      total: 850,
+      conIdentidad: true,
+    });
+  });
+
+  it("sin suma exacta propone la factura más antigua del cliente", () => {
+    const r = sugerirCruces(conNit(123), delCliente);
+    expect(r.sugerencias[0]).toMatchObject({ tipo: "FACTURA_ANTIGUA", facturaIds: ["a"] });
+    expect(r.sugerencias[0].senales[0].tipo).toBe("NIT_EN_TEXTO");
+  });
+
+  it("sin NIT en la descripción no combina facturas", () => {
+    expect(sugerirCruces(mov(850), delCliente).resultado).toBe("NINGUNO");
+  });
+});
+
+describe("sugerirCruces — evidencia, reparto y confianza", () => {
+  const nit = "900111222";
+  const pago = (valor: number, extra = "") => mov(valor, `PAGO DE PROV XYZ OESTE ${nit} ${extra}`);
+
+  it("las palabras del banco no identifican clientes (PROV no es PROVIPACK)", () => {
+    const provipack = { terceroRowId: 9, terceroNit: "800555666", terceroNombre: "PROVIPACK SAS" };
+    const r = sugerirCruces(
+      mov(123, "PAGO DE PROV LA CASA OESTE"),
+      [f("p", provipack)],
+      [t(9, { nit: provipack.terceroNit, nombre: provipack.terceroNombre })],
+    );
+    expect(r.resultado).toBe("NINGUNO");
+  });
+
+  it("NIT y valor exacto: confianza alta con el reparto listo", () => {
+    const [s] = sugerirCruces(pago(1000), [f("a")]).sugerencias;
+    expect(s).toMatchObject({
+      confianza: "ALTA",
+      reparto: [{ facturaId: "a", valor: 1000 }],
+      sinAsignar: 0,
+    });
+  });
+
+  it("reparte el pago entre las facturas citadas, incluso la abreviada", () => {
+    const facturas = [
+      f("a", { consecutivo: 30642, saldoPorConciliar: 700, diasMora: 9 }),
+      f("b", { consecutivo: 30647, saldoPorConciliar: 900, diasMora: 8 }),
+      f("c", { consecutivo: 30100, saldoPorConciliar: 50, diasMora: 99 }),
+    ];
+    const [s] = sugerirCruces(pago(1000, "FVE30642 647"), facturas).sugerencias;
+    expect(s.reparto).toEqual([
+      { facturaId: "a", valor: 700 },
+      { facturaId: "b", valor: 300 },
+    ]);
+  });
+
+  it("un pago hasta 2 % menor que la factura se propone como retención o descuento", () => {
+    const [s] = sugerirCruces(pago(9900), [f("a", { saldoPorConciliar: 10000 })]).sugerencias;
+    expect(s).toMatchObject({ confianza: "MEDIA", reparto: [{ facturaId: "a", valor: 9900 }] });
+    expect(s.senales[0].tipo).toBe("VALOR_CERCANO");
+  });
+
+  it("tolera un peso de redondeo solo si reconoce al cliente", () => {
+    expect(sugerirCruces(pago(999.5), [f("a")]).sugerencias[0].confianza).toBe("ALTA");
+    expect(sugerirCruces(mov(999.5), [f("a")]).resultado).toBe("NINGUNO");
+  });
+
+  it("con dos combinaciones posibles propone primero la de facturas más antiguas, sin confianza alta", () => {
+    const facturas = [
+      f("a", { saldoPorConciliar: 500, diasMora: 40, consecutivo: 1 }),
+      f("b", { saldoPorConciliar: 300, diasMora: 30, consecutivo: 2 }),
+      f("c", { saldoPorConciliar: 200, diasMora: 20, consecutivo: 3 }),
+      f("d", { saldoPorConciliar: 450, diasMora: 10, consecutivo: 4 }),
+      f("e", { saldoPorConciliar: 550, diasMora: 5, consecutivo: 5 }),
+    ];
+    const r = sugerirCruces(pago(1000), facturas);
+    expect(r.sugerencias[0].facturaIds).toEqual(["a", "b", "c"]);
+    expect(r.sugerencias[0].confianza).toBe("MEDIA");
+    expect(r.sugerencias.length).toBeGreaterThan(1);
+  });
+
+  it("si nada cuadra, abona a lo más antiguo sin pasarse del pago", () => {
+    const facturas = [
+      f("a", { saldoPorConciliar: 700, diasMora: 40 }),
+      f("b", { saldoPorConciliar: 900, diasMora: 10 }),
+    ];
+    const [s] = sugerirCruces(pago(1000), facturas).sugerencias;
+    expect(s).toMatchObject({
+      confianza: "BAJA",
+      reparto: [
+        { facturaId: "a", valor: 700 },
+        { facturaId: "b", valor: 300 },
+      ],
+    });
+  });
+});

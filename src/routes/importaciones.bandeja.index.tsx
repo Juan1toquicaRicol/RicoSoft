@@ -271,7 +271,7 @@ function BandejaCorreosPage() {
                         variant="outline"
                         className={
                           c.estadoProcesamiento === "REQUIERE_REVISION"
-                            ? "border-slate-300 bg-slate-900 text-white"
+                            ? "border-slate-300 bg-blue-800 text-white"
                             : c.estadoProcesamiento === "ERROR"
                               ? "border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
                               : "border-slate-300 bg-slate-50 text-slate-700"

@@ -140,7 +140,7 @@ export function ConsultaIaImportacion({ ordenId }: { ordenId: string }) {
                 className={cn(
                   "max-w-[85%] rounded-lg px-3 py-2 text-xs leading-relaxed",
                   m.rol === "usuario"
-                    ? "bg-slate-900 text-white"
+                    ? "bg-blue-800 text-white"
                     : m.error
                       ? "border border-estado-danger-border bg-estado-danger-bg text-estado-danger-fg"
                       : "border border-slate-200 bg-slate-50 text-slate-800",

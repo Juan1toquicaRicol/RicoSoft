@@ -473,7 +473,7 @@ function ProveedoresConfigPage() {
                         ) : (
                           <Badge
                             variant="outline"
-                            className="border-transparent bg-slate-900 text-white"
+                            className="border-transparent bg-blue-800 text-white"
                           >
                             Inactivo
                           </Badge>
@@ -508,7 +508,7 @@ function ProveedoresConfigPage() {
                           p.solicitudesAsociadas === 0 && (
                             <button
                               onClick={() => handleEliminar(p)}
-                              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors align-middle cursor-pointer"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-blue-800 transition-colors align-middle cursor-pointer"
                               title="Eliminar proveedor"
                             >
                               <Trash2 className="h-3.5 w-3.5 inline" />

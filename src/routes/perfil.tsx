@@ -132,7 +132,7 @@ function PerfilPage() {
         {/* ── Encabezado de cuenta (solo lectura) ── */}
         <div className="panel bg-white border-slate-200 rounded-lg overflow-hidden shadow-2xs">
           <div className="flex items-center gap-4 p-6">
-            <div className="h-16 w-16 rounded-full bg-slate-900 text-white flex items-center justify-center text-2xl font-bold shrink-0">
+            <div className="h-16 w-16 rounded-full bg-blue-800 text-white flex items-center justify-center text-2xl font-bold shrink-0">
               {user.nombre ? user.nombre[0].toUpperCase() : "U"}
             </div>
             <div className="min-w-0">

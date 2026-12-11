@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
+  ArrowDownLeft,
   ExternalLink,
   FileText,
-  Link2,
+  HelpCircle,
+  ListChecks,
+  Search,
   Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { EstadoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -23,31 +23,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   conciliacionApi,
   useExtractos,
   useMovimientosExtracto,
   type ExtractoConciliacion,
   type MovimientoExtracto,
 } from "@/hooks/use-conciliacion-extractos";
-import {
-  INFO_REVISION,
-  infoClasificacion,
-  textoCruce,
-  type RevisionAbono,
-} from "@/lib/conciliacion-cartera";
-import { money } from "@/lib/data";
-import { cn } from "@/lib/utils";
+import { Paginacion } from "../piezas-cartera";
 import { DialogoMotivo } from "./dialogo-motivo";
 import { DialogoRelacionar } from "./dialogo-relacionar";
-import { ENCABEZADO, formatFecha, formatFechaHora, formatTamano } from "./utilidades";
+import { FilaMovimiento, Resumen, TarjetaExtracto } from "./piezas-extracto";
+import { formatFecha, formatFechaHora, formatTamano } from "./utilidades";
 
 interface Props {
   puedeConciliar: boolean;
@@ -191,164 +177,139 @@ export function VistaExtractos({
         </p>
       )}
 
-      <Table>
-        <TableHeader className="bg-slate-100/80">
-          <TableRow className="hover:bg-slate-100/80">
-            <TableHead className={ENCABEZADO}>Extracto</TableHead>
-            <TableHead className={ENCABEZADO}>Periodo</TableHead>
-            <TableHead className={cn(ENCABEZADO, "text-right")}>Abonos</TableHead>
-            <TableHead className={cn(ENCABEZADO, "text-right")}>Débitos</TableHead>
-            <TableHead className={cn(ENCABEZADO, "text-right")}>Sin clasificar</TableHead>
-            <TableHead className={ENCABEZADO}>Cargado</TableHead>
-            <TableHead className={ENCABEZADO} />
-          </TableRow>
-        </TableHeader>
-        <TableBody className="text-slate-800 font-medium">
-          {extractos.map((e) => {
-            const activo = e.id === seleccionado;
-            return (
-              <TableRow
-                key={e.id}
-                className={cn("cursor-pointer", activo && "bg-slate-50")}
-                onClick={() => setSeleccionado(e.id)}
-                aria-selected={activo}
-              >
-                <TableCell className="px-4 py-3">
-                  <p className="text-xs font-bold text-slate-900">
-                    {e.banco}
-                    {e.cuenta && (
-                      <span className="ml-1 font-mono font-normal text-slate-500">{e.cuenta}</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {e.archivoNombre} · {e.paginas} pág. · {formatTamano(e.archivoTamano)}
-                  </p>
-                </TableCell>
-                <TableCell className="px-4 py-3 font-mono text-xs text-slate-600">
-                  {formatFecha(e.periodoDesde)} – {formatFecha(e.periodoHasta)}
-                </TableCell>
-                <TableCell className="num px-4 py-3 text-right text-xs">
-                  <span className="font-bold text-slate-900">{money(e.cuadre.abonos.valor)}</span>
-                  <span className="block text-xs text-slate-500">
-                    {e.cuadre.abonos.cantidad} mov.
-                  </span>
-                </TableCell>
-                <TableCell className="num px-4 py-3 text-right text-xs text-slate-500">
-                  {e.cuadre.debitos.cantidad} mov.
-                </TableCell>
-                <TableCell className="px-4 py-3 text-right text-xs">
-                  {e.cuadre.noClasificables.cantidad > 0 ? (
-                    <EstadoBadge
-                      estado={`${e.cuadre.noClasificables.cantidad} por verificar`}
-                      tono="warning"
-                    />
-                  ) : (
-                    <span className="text-slate-500">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="px-4 py-3 text-xs text-slate-500">
-                  {formatFechaHora(e.createdAt)}
-                  {e.cargadoPorNombre && <span className="block">{e.cargadoPorNombre}</span>}
-                </TableCell>
-                <TableCell className="px-4 py-3 text-right">
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="h-7 gap-1 text-xs"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      conciliacionApi
-                        .abrirPdf(e.id)
-                        .catch((err: unknown) =>
-                          toast.error(
-                            err instanceof Error ? err.message : "No se pudo abrir el PDF.",
-                          ),
-                        );
-                    }}
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" /> PDF
-                  </Button>
-                  {puedeConciliar && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="h-7 gap-1 text-xs text-estado-danger-fg hover:text-red-800"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        setEliminando(e);
-                      }}
-                    >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" /> Eliminar
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <ul className="flex gap-3 overflow-x-auto border-b border-slate-200 bg-slate-50/60 p-4">
+        {extractos.map((e) => (
+          <li key={e.id} className="shrink-0">
+            <TarjetaExtracto
+              extracto={e}
+              activo={e.id === seleccionado}
+              onElegir={() => setSeleccionado(e.id)}
+            />
+          </li>
+        ))}
+        {puedeConciliar && (
+          <li className="shrink-0">
+            <button
+              type="button"
+              onClick={onSubir}
+              className="flex h-full min-h-20 w-40 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-500 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-800"
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" /> Subir extracto
+            </button>
+          </li>
+        )}
+      </ul>
+
+      {!extracto && extractos.length > 0 && (
+        <p className="px-4 py-10 text-center text-xs text-slate-500">
+          Elige un extracto para ver sus movimientos.
+        </p>
+      )}
 
       {extracto && (
-        <div className="border-t border-slate-200">
-          <div className="space-y-1 bg-slate-50/80 px-4 py-3 text-xs">
-            <p className="font-bold text-slate-900">
-              Movimientos de {extracto.banco} — {extracto.archivoNombre}
-            </p>
-            <p className="text-slate-600">
-              {extracto.cuadre.total.cantidad} movimientos leídos: {extracto.cuadre.abonos.cantidad}{" "}
-              abonos ({money(extracto.cuadre.abonos.valor)}), {extracto.cuadre.debitos.cantidad}{" "}
-              débitos ({money(extracto.cuadre.debitos.valor)}) y{" "}
-              {extracto.cuadre.noClasificables.cantidad} sin clasificar (
-              {money(extracto.cuadre.noClasificables.valor)}). Cada movimiento cuenta una sola vez y
-              los importes se comparan en valor absoluto.
-            </p>
-            {(extracto.cuadre.noClasificables.cantidad > 0 ||
-              extracto.lineasNoInterpretadas > 0) && (
-              <p
-                className="flex items-start gap-1.5 rounded-md border border-estado-warning-border bg-estado-warning-bg px-3 py-2 text-estado-warning-fg"
-                role="status"
-              >
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  <strong>Cuadre con pendientes.</strong>{" "}
-                  {extracto.cuadre.noClasificables.cantidad > 0 &&
-                    `${extracto.cuadre.noClasificables.cantidad} movimiento(s) sin clasificar no reciben sugerencias ni se pueden aplicar hasta que los verifiques. `}
-                  {extracto.lineasNoInterpretadas > 0 &&
-                    `${extracto.lineasNoInterpretadas} línea(s) con fecha no se pudieron interpretar: compáralas con el PDF. `}
-                  Los demás abonos se pueden relacionar mientras tanto.
-                </span>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
+            <div>
+              <h3 className="text-base font-bold capitalize text-slate-900">
+                {extracto.banco}
+                {extracto.cuenta && (
+                  <span className="ml-2 font-mono text-xs font-normal text-slate-500">
+                    {extracto.cuenta}
+                  </span>
+                )}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {formatFecha(extracto.periodoDesde)} – {formatFecha(extracto.periodoHasta)} ·{" "}
+                {extracto.archivoNombre} · {extracto.paginas} pág. ·{" "}
+                {formatTamano(extracto.archivoTamano)} · cargado{" "}
+                {formatFechaHora(extracto.createdAt)}
+                {extracto.cargadoPorNombre && ` por ${extracto.cargadoPorNombre}`}
               </p>
-            )}
-            <p className="text-xs text-slate-500">
-              El cuadre no se compara con los totales impresos por el banco: contrasta con el PDF.
-            </p>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5 text-xs"
+                onClick={() => {
+                  conciliacionApi
+                    .abrirPdf(extracto.id)
+                    .catch((err: unknown) =>
+                      toast.error(err instanceof Error ? err.message : "No se pudo abrir el PDF."),
+                    );
+                }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> Ver PDF
+              </Button>
+              {puedeConciliar && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-9 gap-1.5 text-xs text-estado-danger-fg hover:text-red-800"
+                  onClick={() => setEliminando(extracto)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Eliminar
+                </Button>
+              )}
+            </div>
           </div>
 
+          <div className="grid gap-3 p-4 sm:grid-cols-3" role="group" aria-label="Clasificación">
+            <Resumen
+              icono={ListChecks}
+              titulo="Entradas"
+              cantidad={extracto.cuadre.abonos.cantidad + extracto.cuadre.noClasificables.cantidad}
+              valor={extracto.cuadre.abonos.valor + extracto.cuadre.noClasificables.valor}
+              activo={clasificacion === "SIN_DEBITOS"}
+              onClick={() => setClasificacion("SIN_DEBITOS")}
+            />
+            <Resumen
+              icono={ArrowDownLeft}
+              titulo="Pagos recibidos"
+              cantidad={extracto.cuadre.abonos.cantidad}
+              valor={extracto.cuadre.abonos.valor}
+              tono="text-estado-success-fg"
+              activo={clasificacion === "ABONO_CIERTO"}
+              onClick={() => setClasificacion("ABONO_CIERTO")}
+            />
+            <Resumen
+              icono={HelpCircle}
+              titulo="Por confirmar"
+              cantidad={extracto.cuadre.noClasificables.cantidad}
+              valor={extracto.cuadre.noClasificables.valor}
+              tono="text-estado-warning-fg"
+              activo={clasificacion === "NO_CLASIFICABLE"}
+              onClick={() => setClasificacion("NO_CLASIFICABLE")}
+            />
+          </div>
+
+          {extracto.lineasNoInterpretadas > 0 && (
+            <p
+              className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-estado-warning-border bg-estado-warning-bg px-3 py-2 text-xs text-estado-warning-fg"
+              role="status"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {extracto.lineasNoInterpretadas} línea(s) con fecha no se pudieron leer: compáralas
+              con el PDF.
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 border-y border-slate-200 bg-slate-50/60 px-4 py-2">
-            <Select value={clasificacion} onValueChange={setClasificacion}>
-              <SelectTrigger className="h-8 w-40 text-xs bg-white" aria-label="Clasificación">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="SIN_DEBITOS" className="text-xs">
-                  Sin egresos
-                </SelectItem>
-                <SelectItem value="TODAS" className="text-xs">
-                  Todos los movimientos
-                </SelectItem>
-                <SelectItem value="ABONO_CIERTO" className="text-xs">
-                  Abonos
-                </SelectItem>
-                <SelectItem value="NO_CLASIFICABLE" className="text-xs">
-                  Sin clasificar
-                </SelectItem>
-                <SelectItem value="DEBITO" className="text-xs">
-                  Débitos
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="relative w-full max-w-xs">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <Input
+                placeholder="Buscar cliente, NIT o referencia"
+                value={search}
+                onChange={(e) => buscar(e.target.value)}
+                className="h-9 border-slate-300 bg-white pl-8 text-xs"
+                aria-label="Buscar en la descripción del movimiento"
+              />
+            </div>
             <Select value={revision} onValueChange={setRevision}>
-              <SelectTrigger className="h-8 w-36 text-xs bg-white" aria-label="Estado de revisión">
+              <SelectTrigger className="h-9 w-40 bg-white text-xs" aria-label="Estado de revisión">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -367,7 +328,7 @@ export function VistaExtractos({
               </SelectContent>
             </Select>
             <Select value={cruce} onValueChange={setCruce}>
-              <SelectTrigger className="h-8 w-40 text-xs bg-white" aria-label="Sugerencia">
+              <SelectTrigger className="h-9 w-40 bg-white text-xs" aria-label="Sugerencia">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -382,13 +343,6 @@ export function VistaExtractos({
                 </SelectItem>
               </SelectContent>
             </Select>
-            <Input
-              placeholder="Buscar en la descripción..."
-              value={search}
-              onChange={(e) => buscar(e.target.value)}
-              className="h-8 w-full max-w-xs bg-white text-xs border-slate-300"
-              aria-label="Buscar en la descripción del movimiento"
-            />
           </div>
 
           {movs.error && (
@@ -397,138 +351,40 @@ export function VistaExtractos({
             </p>
           )}
 
-          <Table>
-            <TableHeader className="bg-slate-100/80">
-              <TableRow className="hover:bg-slate-100/80">
-                <TableHead className={ENCABEZADO}>Fecha</TableHead>
-                <TableHead className={ENCABEZADO}>Descripción</TableHead>
-                <TableHead className={cn(ENCABEZADO, "text-right")}>Valor</TableHead>
-                <TableHead className={ENCABEZADO}>Clasificación</TableHead>
-                <TableHead className={ENCABEZADO}>Revisión</TableHead>
-                <TableHead className={ENCABEZADO}>Sugerencia</TableHead>
-                <TableHead className={ENCABEZADO} />
-              </TableRow>
-            </TableHeader>
-            <TableBody className="text-slate-800 font-medium">
-              {movs.items.length === 0 ? (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={7} className="p-0">
-                    <div className="py-10 text-center text-xs text-slate-500">
-                      {movs.loading
-                        ? "Cargando movimientos..."
-                        : "No hay movimientos con este filtro."}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                movs.items.map((m) => {
-                  const info = infoClasificacion(m.clasificacion);
-                  const esAbono = m.clasificacion === "ABONO_CIERTO";
-                  const sinClasificar = m.clasificacion === "NO_CLASIFICABLE";
-                  return (
-                    <TableRow key={m.id} className={cn(sinClasificar && "bg-amber-50/40")}>
-                      <TableCell className="px-4 py-3 font-mono text-xs text-slate-500">
-                        {formatFecha(m.fecha)}
-                        <span className="block text-xs text-slate-500">pág. {m.paginaPdf}</span>
-                      </TableCell>
-                      <TableCell className="max-w-sm px-4 py-3 text-xs">
-                        <p className="break-words">{m.descripcion || "(sin descripción)"}</p>
-                        {m.posibleDuplicado && (
-                          <span className="mt-0.5 inline-block rounded border border-estado-warning-border bg-estado-warning-bg px-1 text-xs text-estado-warning-fg">
-                            Posible duplicado de otro extracto
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="num px-4 py-3 text-right text-xs font-bold text-slate-900">
-                        {money(m.valorAbs)}
-                        {esAbono && m.valorAplicado > 0 && (
-                          <span className="block text-xs font-normal text-slate-500">
-                            pendiente {money(m.valorPendiente)}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        className="px-4 py-3"
-                        title={`${info.descripcion} (${m.motivoClasificacion})`}
-                      >
-                        <EstadoBadge estado={info.etiqueta} tono={info.tono} />
-                        {m.verificadoPorNombre && (
-                          <span className="mt-0.5 block text-xs text-slate-500">
-                            Verificado por {m.verificadoPorNombre}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        {m.revision ? (
-                          <EstadoBadge
-                            estado={INFO_REVISION[m.revision as RevisionAbono].etiqueta}
-                            tono={INFO_REVISION[m.revision as RevisionAbono].tono}
-                          />
-                        ) : (
-                          <span className="text-slate-500">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4 py-3 text-xs text-slate-600">
-                        {textoCruce(m.cruce)}
-                      </TableCell>
-                      <TableCell className="px-4 py-3 text-right">
-                        {puedeConciliar && esAbono && m.valorPendiente > 0 && (
-                          <Button
-                            size="xs"
-                            className="h-7 gap-1 text-xs font-bold"
-                            onClick={() => setRelacionando(m)}
-                          >
-                            <Link2 className="h-3 w-3" aria-hidden="true" /> Relacionar
-                          </Button>
-                        )}
-                        {puedeConciliar && sinClasificar && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            className="h-7 gap-1 text-xs font-bold"
-                            disabled={procesando}
-                            onClick={() => void relacionarSinClasificar(m)}
-                          >
-                            <Link2 className="h-3 w-3" aria-hidden="true" /> Relacionar
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+          {movs.items.length === 0 ? (
+            <p className="py-12 text-center text-xs text-slate-500">
+              {movs.loading ? "Cargando movimientos..." : "No hay movimientos con este filtro."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100" aria-busy={movs.loading}>
+              {movs.items.map((m) => (
+                <FilaMovimiento
+                  key={m.id}
+                  movimiento={m}
+                  puedeConciliar={puedeConciliar}
+                  procesando={procesando}
+                  onRelacionar={() =>
+                    m.clasificacion === "NO_CLASIFICABLE"
+                      ? void relacionarSinClasificar(m)
+                      : setRelacionando(m)
+                  }
+                />
+              ))}
+            </ul>
+          )}
 
           {movs.total > 0 && (
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-              <p className="text-xs font-semibold text-slate-500">
-                {movs.items.length} de {movs.total} movimientos — página {movs.page} de{" "}
-                {movs.totalPages}
-                {movs.truncado && " (se muestran los primeros 3000 del extracto)"}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={movs.page <= 1 || movs.loading}
-                  onClick={() => refrescarMovs(filtros({ page: movs.page - 1 }))}
-                  className="h-7 gap-1 text-xs font-bold"
-                >
-                  <ChevronLeft className="h-3 w-3" /> Anterior
-                </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={movs.page >= movs.totalPages || movs.loading}
-                  onClick={() => refrescarMovs(filtros({ page: movs.page + 1 }))}
-                  className="h-7 gap-1 text-xs font-bold"
-                >
-                  Siguiente <ChevronRight className="h-3 w-3" />
-                </Button>
-              </div>
-            </div>
+            <Paginacion
+              texto={`${movs.items.length} de ${movs.total} movimientos${movs.truncado ? " (se muestran los primeros 3000 del extracto)" : ""}`}
+              page={movs.page}
+              totalPages={movs.totalPages}
+              loading={movs.loading}
+              onPagina={(p) => void refrescarMovs(filtros({ page: p }))}
+            />
           )}
+          <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
+            Los totales no se comparan con los impresos por el banco: contrástalos con el PDF.
+          </p>
         </div>
       )}
 

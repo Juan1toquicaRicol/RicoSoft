@@ -684,7 +684,7 @@ export const cambiarEstadoSolicitud = async (req: AuthenticatedRequest, res: Res
         tipo: "SOLICITUD_COMPRA_RESUELTA",
         titulo,
         mensaje,
-        enlace: "/historia-compras",
+        enlace: `/historia-compras?estado=${nuevoEstado}`,
       });
     }
 

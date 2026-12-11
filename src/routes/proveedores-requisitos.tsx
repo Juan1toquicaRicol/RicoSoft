@@ -520,7 +520,7 @@ function ProveedoresRequisitosPage() {
                         {r.obligatorio && (
                           <Badge
                             variant="outline"
-                            className="border-slate-300 bg-slate-900 text-white text-xs shrink-0"
+                            className="border-slate-300 bg-blue-800 text-white text-xs shrink-0"
                           >
                             Obligatorio
                           </Badge>
@@ -729,7 +729,7 @@ function ProveedoresRequisitosPage() {
                       {r.obligatorio && (
                         <Badge
                           variant="outline"
-                          className="border-slate-300 bg-slate-900 text-white text-xs shrink-0"
+                          className="border-slate-300 bg-blue-800 text-white text-xs shrink-0"
                         >
                           Obligatorio
                         </Badge>

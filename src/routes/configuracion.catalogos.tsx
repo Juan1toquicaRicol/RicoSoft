@@ -517,7 +517,7 @@ function CatalogosConfigPage() {
                     ) : (
                       <Badge
                         variant="outline"
-                        className="border-transparent bg-slate-900 text-white"
+                        className="border-transparent bg-blue-800 text-white"
                       >
                         Inactivo
                       </Badge>

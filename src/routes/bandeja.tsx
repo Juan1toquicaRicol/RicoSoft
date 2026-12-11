@@ -16,6 +16,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useBandeja, type CarpetaBandeja, type ItemBandejaApi } from "@/hooks/use-bandeja";
 import { cn } from "@/lib/utils";
+import { destinoDeEnlace } from "@/lib/enlaces";
 
 export const Route = createFileRoute("/bandeja")({
   head: () => ({
@@ -99,7 +100,7 @@ function Bandeja() {
 
   const abrir = (item: ItemBandejaApi) => {
     if (!item.leido) marcarLeido(item.id);
-    if (item.enlace) navigate({ to: item.enlace });
+    if (item.enlace) navigate(destinoDeEnlace(item.enlace));
   };
 
   const contadorDe = (k: CarpetaBandeja) =>

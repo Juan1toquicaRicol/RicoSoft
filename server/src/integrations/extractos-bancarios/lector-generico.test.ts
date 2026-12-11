@@ -362,3 +362,29 @@ describe("leerExtracto — fechas", () => {
     expect(r.lineasNoInterpretadas).toBe(1);
   });
 });
+
+describe("leerExtracto — banco que marca los egresos en negativo", () => {
+  const fila = (y: number, desc: string, importe: string): ItemTexto[] => [
+    izq(40, y, "01/12/2026"),
+    izq(120, y, desc),
+    der(490, y, importe),
+  ];
+
+  it("un importe positivo es abono y uno negativo o «PAGO A» sigue siendo egreso", () => {
+    const r = leerExtracto(
+      [
+        pagina(1, [
+          izq(40, 700, "Fecha"),
+          izq(120, 700, "Descripción"),
+          der(490, 700, "Valor"),
+          der(560, 700, "Saldo"),
+          ...fila(680, "PAGO DE PROV CLIENTE", "300.000,00"),
+          ...fila(660, "IMPTO GOBIERNO", "-1.200,00"),
+          ...fila(640, "PAGO A PROVEEDOR", "100.000,00"),
+        ]),
+      ],
+      { positivoEsAbono: true },
+    );
+    expect(r.movimientos.map((m) => m.clasificacion)).toEqual(["ABONO_CIERTO", "DEBITO", "DEBITO"]);
+  });
+});

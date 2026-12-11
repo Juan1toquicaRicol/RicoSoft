@@ -9,17 +9,17 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Acción primaria: único uso extendido de azul, según la identidad visual negro/blanco/gris.
-        default: "bg-blue-800 text-white shadow-2xs hover:bg-blue-900 active:bg-blue-950",
-        // Acciones negativas/irreversibles (rechazar, eliminar): negro sólido + ícono, sin rojo.
-        destructive: "bg-slate-900 text-white shadow-2xs hover:bg-black active:bg-black",
-        // Acciones afirmativas secundarias (aprobar): contorno negro marcado, sin verde.
+        // Acción primaria: azul de marca.
+        default: "bg-blue-800 text-white shadow-sm hover:bg-blue-900 active:bg-blue-950",
+        // Acciones negativas/irreversibles (rechazar, eliminar): rojo + ícono.
+        destructive: "bg-red-700 text-white shadow-sm hover:bg-red-800 active:bg-red-900",
+        // Acciones afirmativas secundarias (aprobar): contorno azul marcado.
         success:
-          "border-2 border-slate-900 bg-white text-slate-900 shadow-2xs hover:bg-slate-900 hover:text-white",
+          "border-2 border-blue-800 bg-white text-blue-800 shadow-2xs hover:bg-blue-800 hover:text-white",
         outline:
-          "border border-slate-300 bg-white text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 hover:border-slate-400",
-        secondary: "bg-slate-100 text-slate-900 shadow-2xs hover:bg-slate-200/80",
-        ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+          "border border-blue-200 bg-white text-blue-800 shadow-2xs hover:bg-blue-50 hover:text-blue-900 hover:border-blue-400",
+        secondary: "bg-blue-50 text-blue-800 shadow-2xs hover:bg-blue-100",
+        ghost: "text-slate-600 hover:bg-blue-50 hover:text-blue-800",
         link: "text-blue-700 underline-offset-4 hover:underline",
       },
       size: {

@@ -73,7 +73,7 @@ export function IndicadorDespacho({
     <div
       className={cn(
         "panel rounded-xl border bg-white p-4 shadow-2xs",
-        alerta ? "border-slate-900" : "border-slate-200",
+        alerta ? "border-blue-800" : "border-slate-200",
       )}
     >
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{etiqueta}</p>

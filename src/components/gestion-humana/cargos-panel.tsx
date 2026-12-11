@@ -305,7 +305,7 @@ export function CargosPanel({ puedeGestionar }: { puedeGestionar: boolean }) {
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="h-7 text-xs text-slate-900 hover:bg-slate-100"
+                      className="h-7 text-xs text-blue-800 hover:bg-blue-50"
                       disabled={ocupadoId === c.id}
                       onClick={() => aplicar(c.id, { activo: !c.activo })}
                     >

@@ -64,12 +64,12 @@ export function BarraVencimiento({
 
   const colorRelleno = semaforo
     ? {
-        bien: "bg-slate-300",
+        bien: "bg-blue-300",
         pronto: "bg-orange-500",
         urgente: "bg-red-600",
-        vencido: "bg-slate-900",
+        vencido: "bg-blue-800",
       }[urgenciaSemaforo]
-    : { lejos: "bg-slate-300", cerca: "bg-slate-600", vencido: "bg-slate-900" }[urgencia];
+    : { lejos: "bg-blue-300", cerca: "bg-blue-500", vencido: "bg-blue-800" }[urgencia];
   const Icon = (semaforo ? urgenciaSemaforo === "vencido" : urgencia === "vencido")
     ? AlertTriangle
     : Clock;

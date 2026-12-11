@@ -291,7 +291,11 @@ export function requiereNotaReflejo(observacion: string | null | undefined): boo
 export interface CruceMovimiento {
   resultado: "UNICO" | "AMBIGUO" | "NINGUNO";
   candidatos: number;
+  /** La mejor sugerencia, para verla sin abrir el movimiento. */
+  mejor?: { cliente: string | null; confianza: ConfianzaCruce; facturas: string[] } | null;
 }
+
+export type ConfianzaCruce = "ALTA" | "MEDIA" | "BAJA";
 
 export function textoCruce(cruce: CruceMovimiento | null | undefined): string {
   if (!cruce) return "—";

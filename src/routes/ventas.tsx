@@ -1058,7 +1058,7 @@ function PanelPedidosPendientes() {
                     className={cn(
                       "rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                       activo
-                        ? "border-slate-900 bg-slate-900 text-white"
+                        ? "border-blue-800 bg-blue-800 text-white"
                         : "border-slate-200 bg-white hover:bg-slate-50",
                     )}
                   >
@@ -1107,7 +1107,7 @@ function PanelPedidosPendientes() {
                   className={cn(
                     "rounded px-3 py-1 font-semibold",
                     vista === clave
-                      ? "bg-slate-900 text-white"
+                      ? "bg-blue-800 text-white"
                       : "text-slate-600 hover:bg-slate-100",
                   )}
                 >

@@ -203,7 +203,7 @@ function ComercialObjetivosPage() {
                 type="button"
                 onClick={() => setVista(clave)}
                 className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                  vista === clave ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
+                  vista === clave ? "bg-blue-800 text-white shadow-2xs" : "text-slate-500"
                 }`}
               >
                 {etiqueta}

@@ -47,6 +47,13 @@ export const confirmarAplicacionesSchema = z
   );
 
 /** Motivo obligatorio (anular o eliminar una aplicación). */
+export const marcarEnviadasSchema = z.object({
+  aplicacionIds: z
+    .array(z.string().uuid("Identificador de aplicación no válido."))
+    .min(1, "No hay pagos para marcar.")
+    .max(500, "Son demasiados pagos en un solo archivo."),
+});
+
 export const motivoSchema = z.object({
   motivo: z
     .string({ required_error: "El motivo es obligatorio." })

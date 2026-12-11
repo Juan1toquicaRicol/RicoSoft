@@ -546,7 +546,7 @@ function Login() {
               <Button
                 type="submit"
                 disabled={verificandoMfa}
-                className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+                className="h-14 w-full rounded-md bg-blue-800 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-900 disabled:bg-slate-400"
               >
                 {verificandoMfa ? (
                   <span className="flex items-center gap-2">
@@ -671,7 +671,7 @@ function Login() {
               <Button
                 type="submit"
                 disabled={enviandoRecuperacion}
-                className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+                className="h-14 w-full rounded-md bg-blue-800 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-900 disabled:bg-slate-400"
               >
                 {enviandoRecuperacion ? (
                   <span className="flex items-center gap-2">
@@ -768,7 +768,7 @@ function Login() {
               <Button
                 type="submit"
                 disabled={verificando}
-                className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+                className="h-14 w-full rounded-md bg-blue-800 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-900 disabled:bg-slate-400"
               >
                 {verificando ? (
                   <span className="flex items-center gap-2">
@@ -1086,7 +1086,7 @@ function Login() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="h-14 w-full rounded-md bg-blue-500 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-600 disabled:bg-slate-400"
+              className="h-14 w-full rounded-md bg-blue-800 text-base font-semibold text-white shadow-none transition-colors hover:bg-blue-900 disabled:bg-slate-400"
             >
               {isLoading ? (
                 <span className="flex items-center gap-2">

@@ -216,7 +216,7 @@ function DetalleFactura() {
                       verbo: "rechazar",
                     })
                   }
-                  className="gap-2 text-slate-900 border-slate-400 hover:bg-slate-100"
+                  className="gap-2"
                 >
                   <X className="h-4 w-4" /> Rechazar
                 </Button>
@@ -240,11 +240,7 @@ function DetalleFactura() {
             </>
           )}
           {factura.estado === "Aprobada" && puedePagar && (
-            <Button
-              size="sm"
-              onClick={() => setPagoModalOpen(true)}
-              className="gap-2 bg-blue-600 hover:bg-blue-700 text-white"
-            >
+            <Button size="sm" onClick={() => setPagoModalOpen(true)} className="gap-2">
               <DollarSign className="h-4 w-4" /> Registrar Pago
             </Button>
           )}
@@ -258,7 +254,7 @@ function DetalleFactura() {
               <h2 className="text-sm font-semibold">Datos Generales de la Factura</h2>
               <div className="flex items-center gap-2">
                 {factura.vencida && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-blue-800 px-2 py-0.5 text-xs font-bold text-white">
                     <AlertTriangle className="h-3 w-3" /> Vencida
                   </span>
                 )}

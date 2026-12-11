@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CircleCheck, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
 } from "@/lib/conciliacion-cartera";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { Sugerencias } from "./sugerencias-relacionar";
 import { formatFecha } from "./utilidades";
 
 interface Linea {
@@ -52,10 +53,65 @@ interface TerceroSeleccionado {
 const etiquetaFactura = (f: FacturaConciliacion) =>
   `${f.tipoDocto ?? ""} ${numeroDocumento(f.prefijo, f.consecutivo)}`.trim();
 
+/** Una factura que se puede agregar al reparto (de la búsqueda o del mismo cliente). */
+function FacturaDisponible({
+  factura: f,
+  conCliente,
+  agregada,
+  bloqueada,
+  onAgregar,
+}: {
+  factura: FacturaConciliacion;
+  conCliente?: boolean;
+  agregada?: boolean;
+  bloqueada: boolean;
+  onAgregar: () => void;
+}) {
+  const sinSaldo = f.saldoPorConciliar <= 0;
+  return (
+    <li className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+      <span className="min-w-0">
+        {conCliente && (
+          <span className="block truncate font-semibold text-slate-900">
+            {f.terceroNombre ?? "Sin nombre"}
+          </span>
+        )}
+        <span className="font-mono text-slate-700">{etiquetaFactura(f)}</span>
+        <span className="ml-2 text-slate-500">vence {formatFecha(f.fechaVencimiento)}</span>
+        {esMonedaExtranjera(f.monedaDocumento) && (
+          <span className="ml-1 rounded border border-slate-300 px-1 text-slate-600">
+            {f.monedaDocumento}
+          </span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-3">
+        <span className="num font-semibold text-slate-900">{money(f.saldoPorConciliar)}</span>
+        <Button
+          size="xs"
+          variant="outline"
+          className="h-8 gap-1 text-xs"
+          disabled={agregada || sinSaldo || bloqueada}
+          onClick={onAgregar}
+          title={
+            sinSaldo
+              ? "No tiene saldo por conciliar"
+              : bloqueada
+                ? "El pago no supera el valor de las facturas ya elegidas"
+                : undefined
+          }
+        >
+          <Plus className="h-3 w-3" aria-hidden="true" />
+          {agregada ? "Agregada" : "Agregar"}
+        </Button>
+      </span>
+    </li>
+  );
+}
+
 /**
  * Relacionar un abono con una o varias facturas de la copia. El sistema SOLO
- * sugiere (coincidencia exacta de valor); la relación, el reparto y el valor de
- * cada factura los decide una persona. El sobrante del abono queda pendiente.
+ * sugiere; la relación, el reparto y el valor de cada factura los confirma una
+ * persona. El sobrante del abono queda pendiente.
  */
 export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props) {
   const [sugerencias, setSugerencias] = useState<RespuestaSugerencias | null>(null);
@@ -74,7 +130,19 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
 
   const pendiente = movimiento?.valorPendiente ?? 0;
 
-  // Al abrir: limpia y pide las sugerencias exactas.
+  const usarSugerencia = useCallback((s: SugerenciaCruce, respuesta: RespuestaSugerencias) => {
+    const porId = new Map(respuesta.facturas.map((f) => [f.id, f]));
+    setLineas(
+      s.reparto.flatMap((r) => {
+        const factura = porId.get(r.facturaId);
+        return factura ? [{ factura, valor: String(r.valor) }] : [];
+      }),
+    );
+    setOrigen("SUGERIDA");
+    setTercero({ rowId: s.terceroRowId, nombre: s.terceroNombre, nit: s.terceroNit });
+  }, []);
+
+  // Al abrir: limpia y pide las sugerencias. La muy probable llega ya seleccionada.
   useEffect(() => {
     if (!movimiento) return;
     setLineas([]);
@@ -88,12 +156,16 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
     setCargandoSug(true);
     conciliacionApi
       .sugerencias(movimiento.id)
-      .then(setSugerencias)
+      .then((r) => {
+        setSugerencias(r);
+        const [mejor] = r.sugerencias;
+        if (mejor?.confianza === "ALTA") usarSugerencia(mejor, r);
+      })
       .catch((e: unknown) =>
         setError(e instanceof Error ? e.message : "No se pudieron calcular las sugerencias."),
       )
       .finally(() => setCargandoSug(false));
-  }, [movimiento]);
+  }, [movimiento, usarSugerencia]);
 
   // Al elegir una sugerencia se fija el tercero y se cargan sus facturas abiertas,
   // para ofrecer dónde aplicar el sobrante del abono.
@@ -174,25 +246,6 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
     ]);
   };
 
-  const usarSugerencia = (s: SugerenciaCruce) => {
-    const porId = new Map((sugerencias?.facturas ?? []).map((f) => [f.id, f]));
-    const nuevas: Linea[] = [];
-    for (const id of s.facturaIds) {
-      const f = porId.get(id);
-      if (!f) continue;
-      // La factura más antigua de un cliente reconocido por nombre no tiene por qué
-      // igualar el abono: se propone lo que alcance a cubrir, y la persona lo ajusta.
-      const valor =
-        s.tipo === "FACTURA_ANTIGUA" && sugerencias
-          ? Math.min(f.saldoPorConciliar, sugerencias.valorPendiente)
-          : f.saldoPorConciliar;
-      nuevas.push({ factura: f, valor: String(valor) });
-    }
-    setLineas(nuevas);
-    setOrigen("SUGERIDA");
-    setTercero({ rowId: s.terceroRowId, nombre: s.terceroNombre, nit: s.terceroNit });
-  };
-
   const cambiarValor = (id: string, valor: string) => {
     setOrigen("MANUAL");
     setLineas((prev) => prev.map((l) => (l.factura.id === id ? { ...l, valor } : l)));
@@ -234,388 +287,255 @@ export function DialogoRelacionar({ movimiento, onCerrar, onConfirmado }: Props)
   };
 
   const idsSeleccionados = new Set(lineas.map((l) => l.factura.id));
+  const delCliente = facturasTercero
+    .filter((f) => !idsSeleccionados.has(f.id) && f.saldoPorConciliar > 0)
+    .sort((a, b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento));
+  const completo = validacion.ok && validacion.sobrante === 0;
+  const avance = pendiente > 0 ? Math.min(100, (validacion.total / pendiente) * 100) : 0;
 
   return (
     <Dialog open={!!movimiento} onOpenChange={(o) => !o && !enviando && onCerrar()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto bg-white border-slate-200 sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="text-slate-900 font-bold">
-            Relacionar abono con facturas
+      <DialogContent
+        className="flex max-h-[92vh] flex-col gap-0 overflow-hidden border-slate-200 bg-white p-0 sm:max-w-2xl"
+        // El foco queda en el diálogo, no en el buscador: primero se mira la sugerencia.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <DialogHeader className="space-y-0 border-b border-slate-200 bg-slate-50 px-5 py-4 text-left">
+          <DialogTitle className="text-xs font-semibold text-slate-500">
+            Relacionar pago recibido
+            {movimiento && ` · ${formatFecha(movimiento.fecha)}`}
           </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500">
-            El sistema solo sugiere por coincidencia exacta de valor. Tú decides a qué facturas se
-            aplica, cuánto a cada una, y el sobrante del abono queda pendiente.
+          <p className="num pt-1 text-2xl font-bold text-slate-900">{money(pendiente)}</p>
+          <DialogDescription className="break-words pt-0.5 text-xs text-slate-600">
+            {movimiento?.descripcion || "(sin descripción)"}
           </DialogDescription>
+          {movimiento && movimiento.valorAplicado > 0 && (
+            <p className="num pt-1 text-xs text-slate-500">
+              Pago de {money(movimiento.valorAbs)}, ya aplicado {money(movimiento.valorAplicado)}
+            </p>
+          )}
         </DialogHeader>
 
-        {movimiento && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-semibold text-slate-900">
-                {movimiento.descripcion || "(sin descripción)"}
-              </p>
-              <p className="font-mono text-slate-500">{formatFecha(movimiento.fecha)}</p>
-            </div>
-            <p className="mt-1 text-slate-600">
-              Abono{" "}
-              <span className="num font-bold text-slate-900">{money(movimiento.valorAbs)}</span> ·
-              ya aplicado <span className="num">{money(movimiento.valorAplicado)}</span> · pendiente{" "}
-              <span className="num font-bold text-slate-900">{money(pendiente)}</span>
-            </p>
-          </div>
-        )}
-
-        {/* Sugerencias */}
-        <section aria-label="Sugerencias">
-          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-            Sugerencias por coincidencia exacta
-          </h3>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {cargandoSug ? (
-            <p className="text-xs text-slate-500">Buscando coincidencias...</p>
-          ) : !sugerencias || sugerencias.resultado === "NINGUNO" ? (
-            <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-              Ninguna factura coincide exactamente con el valor. Busca abajo y relaciónala a mano
-              (puedes aplicar un pago parcial o repartirlo entre varias facturas).
-            </p>
+            <div
+              className="h-36 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none"
+              role="status"
+              aria-label="Buscando sugerencias"
+            />
+          ) : sugerencias && sugerencias.sugerencias.length > 0 ? (
+            <Sugerencias
+              key={movimiento?.id}
+              respuesta={sugerencias}
+              seleccion={lineas.map((l) => l.factura.id)}
+              onUsar={(s) => usarSugerencia(s, sugerencias)}
+            />
           ) : (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-600">
-                {sugerencias.resultado === "UNICO"
-                  ? "Hay una sugerencia. Revísala: la confirmas tú."
-                  : "Varias sugerencias: elige la correcta."}
-              </p>
-              {sugerencias.sugerencias
-                .filter((s) => !tercero || s.terceroRowId === tercero.rowId)
-                .map((s, i) => (
-                  <div
-                    key={`${s.facturaIds.join("-")}-${i}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2"
-                  >
-                    <div className="min-w-0 text-xs">
-                      <p className="font-bold text-slate-900">
-                        {s.terceroNombre ?? "Sin nombre"}{" "}
-                        {s.terceroNit && (
-                          <span className="font-mono font-normal text-slate-500">
-                            NIT {s.terceroNit}
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-slate-600">
-                        {s.tipo === "TOTAL_CLIENTE"
-                          ? `Todas sus facturas abiertas (${s.facturaIds.length})`
-                          : sugerencias.facturas
-                              .filter((f) => s.facturaIds.includes(f.id))
-                              .map(etiquetaFactura)
-                              .join(", ") || "1 factura"}{" "}
-                        · <span className="num font-semibold">{money(s.total)}</span>
-                      </p>
-                      <ul className="mt-1 flex flex-wrap gap-1">
-                        {s.senales.map((x) => (
-                          <li
-                            key={x.detalle}
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600"
-                          >
-                            {x.detalle}
-                          </li>
-                        ))}
-                      </ul>
-                      {!s.conIdentidad && (
-                        <p className="mt-1 text-xs text-estado-warning-fg">
-                          Solo coincide el valor: confirma que el cliente es el correcto.
-                        </p>
-                      )}
-                    </div>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      className="h-7 text-xs font-bold"
-                      onClick={() => usarSugerencia(s)}
-                    >
-                      Usar esta
-                    </Button>
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {tercero && validacion.sobrante > 0 && (
-            <div className="mt-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Sugerencias para el sobrante ({money(validacion.sobrante)}) ·{" "}
-                  {tercero.nombre ?? "Sin nombre"}
-                </h3>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="h-6 text-xs"
-                  onClick={() => {
-                    setTercero(null);
-                    setLineas([]);
-                    setOrigen("MANUAL");
-                  }}
-                >
-                  Cambiar de cliente
-                </Button>
-              </div>
-              {cargandoTercero ? (
-                <p className="text-xs text-slate-500">Buscando facturas del cliente...</p>
-              ) : (
-                (() => {
-                  const candidatas = facturasTercero
-                    .filter((f) => !idsSeleccionados.has(f.id) && f.saldoPorConciliar > 0)
-                    .sort((a, b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento));
-                  if (candidatas.length === 0) {
-                    return (
-                      <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-                        Este cliente no tiene más facturas abiertas con saldo por conciliar.
-                      </p>
-                    );
-                  }
-                  return (
-                    <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
-                      {candidatas.map((f) => {
-                        const exacta =
-                          Math.round(f.saldoPorConciliar * 100) ===
-                          Math.round(validacion.sobrante * 100);
-                        return (
-                          <li
-                            key={f.id}
-                            className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
-                          >
-                            <span className="min-w-0">
-                              <span className="font-mono text-slate-700">{etiquetaFactura(f)}</span>
-                              <span className="ml-2 text-slate-500">
-                                vence {formatFecha(f.fechaVencimiento)}
-                              </span>
-                              {exacta && (
-                                <span className="ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600">
-                                  Valor exacto del sobrante
-                                </span>
-                              )}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-2">
-                              <span className="num font-semibold text-slate-900">
-                                {money(f.saldoPorConciliar)}
-                              </span>
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                className="h-6 gap-1 text-xs"
-                                disabled={!puedeAgregar}
-                                onClick={() => agregar(f)}
-                              >
-                                <Plus className="h-3 w-3" aria-hidden="true" />
-                                Agregar
-                              </Button>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  );
-                })()
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Búsqueda manual */}
-        <section aria-label="Buscar facturas">
-          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-            Buscar facturas abiertas
-          </h3>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500"
-              aria-hidden="true"
-            />
-            <Input
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Cliente, NIT o número de factura..."
-              className="h-8 bg-white pl-8 text-xs"
-              aria-label="Buscar facturas abiertas"
-            />
-          </div>
-          {!puedeAgregar && (
-            <p className="mt-1 text-xs text-slate-500">
-              Solo puedes relacionar otra factura si el valor del pago supera el de las ya
-              relacionadas.
+            <p className="rounded-xl border border-dashed border-slate-300 px-4 py-3 text-xs text-slate-600">
+              No encontré una factura para este pago. Búscala abajo por cliente, NIT o número.
             </p>
           )}
-          {busqueda.trim().length >= 2 && (
-            <ul className="mt-2 max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
-              {buscando ? (
-                <li className="px-3 py-2 text-xs text-slate-500">Buscando...</li>
-              ) : resultados.length === 0 ? (
-                <li className="px-3 py-2 text-xs text-slate-500">Sin resultados.</li>
-              ) : (
-                resultados.map((f) => {
-                  const yaEsta = idsSeleccionados.has(f.id);
-                  const sinSaldo = f.saldoPorConciliar <= 0;
+
+          <section aria-label="Facturas a pagar">
+            <h3 className="mb-2 text-sm font-bold text-slate-900">Facturas a pagar</h3>
+            {lineas.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500">
+                Usa la sugerencia o agrega una factura.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                {lineas.map((l, i) => {
+                  const n = Number(l.valor);
+                  const excede =
+                    Number.isFinite(n) && n * 100 > l.factura.saldoPorConciliar * 100 + 0.5;
                   return (
                     <li
-                      key={f.id}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                      key={l.factura.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                     >
-                      <span className="min-w-0">
-                        <span className="font-semibold text-slate-900">
-                          {f.terceroNombre ?? "Sin nombre"}
-                        </span>{" "}
-                        <span className="font-mono text-slate-500">{etiquetaFactura(f)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-slate-900">
+                          {l.factura.terceroNombre ?? "Sin nombre"}
+                        </span>
+                        <span className="font-mono text-slate-700">
+                          {etiquetaFactura(l.factura)}
+                        </span>
                         <span className="ml-2 text-slate-500">
-                          vence {formatFecha(f.fechaVencimiento)}
+                          saldo <span className="num">{money(l.factura.saldoPorConciliar)}</span>
                         </span>
-                        {esMonedaExtranjera(f.monedaDocumento) && (
-                          <span className="ml-1 rounded border border-slate-300 px-1 text-xs text-slate-600">
-                            {f.monedaDocumento}
-                          </span>
-                        )}
                       </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="num font-semibold text-slate-900">
-                          {money(f.saldoPorConciliar)}
-                        </span>
+                      <span className="flex items-center gap-1">
+                        <label className="sr-only" htmlFor={`valor-${i}`}>
+                          Valor a aplicar a la factura {etiquetaFactura(l.factura)}
+                        </label>
+                        <Input
+                          id={`valor-${i}`}
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          value={l.valor}
+                          onChange={(e) => cambiarValor(l.factura.id, e.target.value)}
+                          aria-invalid={excede}
+                          className={cn(
+                            "num h-9 w-36 text-right text-sm font-semibold",
+                            excede && "border-estado-danger-border",
+                          )}
+                        />
                         <Button
-                          size="xs"
-                          variant="outline"
-                          className="h-6 gap-1 text-xs"
-                          disabled={yaEsta || sinSaldo || !puedeAgregar}
-                          onClick={() => agregar(f)}
-                          title={
-                            sinSaldo
-                              ? "No tiene saldo por conciliar"
-                              : !puedeAgregar
-                                ? "El pago no supera el valor de la factura ya relacionada"
-                                : undefined
-                          }
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 text-slate-500 hover:text-red-600"
+                          onClick={() => quitar(l.factura.id)}
+                          aria-label={`Quitar la factura ${etiquetaFactura(l.factura)}`}
                         >
-                          <Plus className="h-3 w-3" aria-hidden="true" />
-                          {yaEsta ? "Agregada" : "Agregar"}
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </span>
                     </li>
                   );
-                })
-              )}
-            </ul>
-          )}
-        </section>
+                })}
+              </ul>
+            )}
+            {lineas.length > 0 && !validacion.ok && (
+              <ul className="mt-2 space-y-0.5 text-xs text-estado-danger-fg" role="alert">
+                {validacion.errores.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-        {/* Reparto */}
-        <section aria-label="Reparto">
-          <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-            Reparto del abono ({origen === "SUGERIDA" ? "sugerencia aceptada" : "manual"})
-          </h3>
-          {lineas.length === 0 ? (
-            <p className="rounded-md border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500">
-              Aún no hay facturas seleccionadas.
-            </p>
-          ) : (
-            <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
-              {lineas.map((l, i) => {
-                const n = Number(l.valor);
-                const excede =
-                  Number.isFinite(n) && n * 100 > l.factura.saldoPorConciliar * 100 + 0.5;
-                return (
-                  <li
-                    key={l.factura.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                  >
-                    <span className="min-w-0">
-                      <span className="font-semibold text-slate-900">
-                        {l.factura.terceroNombre ?? "Sin nombre"}
-                      </span>{" "}
-                      <span className="font-mono text-slate-500">{etiquetaFactura(l.factura)}</span>
-                      <span className="ml-2 text-slate-500">
-                        por conciliar{" "}
-                        <span className="num">{money(l.factura.saldoPorConciliar)}</span>
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <label className="sr-only" htmlFor={`valor-${i}`}>
-                        Valor a aplicar a la factura {i + 1}
-                      </label>
-                      <Input
-                        id={`valor-${i}`}
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0"
-                        value={l.valor}
-                        onChange={(e) => cambiarValor(l.factura.id, e.target.value)}
-                        className={cn(
-                          "h-7 w-36 text-right text-xs",
-                          excede && "border-estado-danger-border",
-                        )}
-                      />
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-slate-500 hover:text-red-600"
-                        onClick={() => quitar(l.factura.id)}
-                        aria-label={`Quitar la factura ${i + 1}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <p className="text-slate-600">
-              Total a aplicar{" "}
-              <span className="num font-bold text-slate-900">{money(validacion.total)}</span>
-              {" · "}
-              {validacion.sobrante >= 0 ? (
-                <>
-                  sobrante del abono{" "}
-                  <span className="num font-bold text-slate-900">{money(validacion.sobrante)}</span>
-                </>
+          {tercero && validacion.sobrante > 0 && (cargandoTercero || delCliente.length > 0) && (
+            <section aria-label="Otras facturas del cliente">
+              <h3 className="mb-2 text-xs font-semibold text-slate-600">
+                Otras facturas de {tercero.nombre ?? "este cliente"}
+              </h3>
+              {cargandoTercero ? (
+                <p className="text-xs text-slate-500">Buscando facturas del cliente...</p>
               ) : (
-                <span className="font-semibold text-estado-danger-fg">
-                  te pasas del abono por {money(-validacion.sobrante)}
+                <ul className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+                  {delCliente.map((f) => (
+                    <FacturaDisponible
+                      key={f.id}
+                      factura={f}
+                      bloqueada={!puedeAgregar}
+                      onAgregar={() => agregar(f)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          <section aria-label="Buscar facturas">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <Input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar otra factura: cliente, NIT o número"
+                className="h-10 bg-white pl-9 text-xs"
+                aria-label="Buscar facturas abiertas"
+              />
+            </div>
+            {!puedeAgregar && busqueda.trim().length >= 2 && (
+              <p className="mt-1 text-xs text-slate-500">
+                El pago ya está cubierto. Quita una factura para agregar otra.
+              </p>
+            )}
+            {busqueda.trim().length >= 2 && (
+              <ul className="mt-2 max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+                {buscando ? (
+                  <li className="px-3 py-2 text-xs text-slate-500">Buscando...</li>
+                ) : resultados.length === 0 ? (
+                  <li className="px-3 py-2 text-xs text-slate-500">Sin resultados.</li>
+                ) : (
+                  resultados.map((f) => (
+                    <FacturaDisponible
+                      key={f.id}
+                      factura={f}
+                      conCliente
+                      agregada={idsSeleccionados.has(f.id)}
+                      bloqueada={!puedeAgregar}
+                      onAgregar={() => agregar(f)}
+                    />
+                  ))
+                )}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <div className="border-t border-slate-200 bg-white px-5 py-3">
+          {error && (
+            <p
+              role="alert"
+              className="mb-3 flex items-start gap-1.5 rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {error}
+            </p>
+          )}
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+            <div
+              className={cn(
+                "h-full rounded-full transition-all motion-reduce:transition-none",
+                validacion.sobrante < 0
+                  ? "bg-estado-danger-fg"
+                  : completo
+                    ? "bg-estado-success-fg"
+                    : "bg-blue-800",
+              )}
+              style={{ width: `${avance}%` }}
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-600" aria-live="polite">
+              {completo ? (
+                <span className="flex items-center gap-1 font-bold text-estado-success-fg">
+                  <CircleCheck className="h-4 w-4" aria-hidden="true" /> Pago asignado completo
                 </span>
+              ) : validacion.sobrante < 0 ? (
+                <span className="num font-bold text-estado-danger-fg">
+                  Te pasas del pago por {money(-validacion.sobrante)}
+                </span>
+              ) : (
+                <>
+                  Asignado{" "}
+                  <span className="num font-bold text-slate-900">{money(validacion.total)}</span> ·
+                  falta{" "}
+                  <span className="num font-bold text-slate-900">{money(validacion.sobrante)}</span>
+                  {validacion.total > 0 && (
+                    <span className="block text-slate-500">
+                      El archivo de Siesa solo incluye pagos asignados completos.
+                    </span>
+                  )}
+                </>
               )}
             </p>
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" size="sm" onClick={onCerrar} disabled={enviando}>
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                onClick={confirmar}
+                disabled={!validacion.ok || enviando}
+                className="gap-1.5"
+              >
+                {enviando && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                Confirmar
+              </Button>
+            </div>
           </div>
-          {lineas.length > 0 && !validacion.ok && (
-            <ul className="mt-2 space-y-0.5 text-xs text-estado-danger-fg" role="alert">
-              {validacion.errores.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {error && (
-          <p
-            role="alert"
-            className="flex items-start gap-1.5 rounded-md border border-estado-danger-border bg-estado-danger-bg px-3 py-2 text-xs text-estado-danger-fg"
-          >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {error}
-          </p>
-        )}
-
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={onCerrar} disabled={enviando}>
-            Cancelar
-          </Button>
-          <Button
-            size="sm"
-            onClick={confirmar}
-            disabled={!validacion.ok || enviando}
-            className="gap-1.5"
-          >
-            {enviando && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            Confirmar relación
-          </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -217,7 +217,7 @@ function DetalleSolicitud() {
                           verbo: "rechazar",
                         })
                       }
-                      className="gap-2 text-slate-900 border-slate-400 hover:bg-slate-100"
+                      className="gap-2"
                     >
                       <XCircle className="h-4 w-4" /> Rechazar
                     </Button>
@@ -252,7 +252,7 @@ function DetalleSolicitud() {
                   verbo: "marcar como comprada",
                 })
               }
-              className="gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+              className="gap-2"
             >
               <Package className="h-4 w-4" /> Marcar Comprado
             </Button>

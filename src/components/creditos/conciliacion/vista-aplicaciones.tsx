@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, ListChecks, Undo2 } from "lucide-react";
+import { CheckCircle2, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -12,39 +12,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { EstadoBadge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   conciliacionApi,
   useAplicaciones,
   type AplicacionConciliacion,
 } from "@/hooks/use-conciliacion-extractos";
-import {
-  infoAplicacion,
-  infoObservacion,
-  numeroDocumento,
-  requiereNotaReflejo,
-} from "@/lib/conciliacion-cartera";
+import { infoObservacion, numeroDocumento, requiereNotaReflejo } from "@/lib/conciliacion-cartera";
 import { money } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { Paginacion } from "../piezas-cartera";
+import { ArchivoSiesa } from "./archivo-siesa";
 import { DialogoMotivo } from "./dialogo-motivo";
-import { ENCABEZADO, formatFecha, formatFechaHora } from "./utilidades";
+import { ListaAplicaciones } from "./lista-aplicaciones";
+import { ListaPorEnviar } from "./lista-por-enviar";
 
 export type ModoAplicaciones = "LISTAS" | "MARCADAS" | "HISTORIAL";
 
@@ -56,17 +37,31 @@ interface Props {
 }
 
 type Accion = {
-  tipo: "marcar" | "devolver" | "verificar" | "anular" | "eliminar";
+  tipo: "devolver" | "verificar" | "anular" | "eliminar";
   app: AplicacionConciliacion;
 };
 
-const TEXTO_AYUDA: Record<ModoAplicaciones, string> = {
-  LISTAS:
-    "Relaciones confirmadas por una persona. Registra cada pago a mano en SIESA y luego márcalo aquí. RicoSoft nunca escribe en SIESA. Mientras tanto la aplicación descuenta del saldo por conciliar.",
-  MARCADAS:
-    "Pagos que ya se registraron en SIESA. Tras sincronizar, compara el saldo de SIESA con lo marcado: la sincronización solo observa y NUNCA verifica por sí sola. Hasta que una persona verifique el reflejo, la aplicación sigue descontando (puede verse el efecto doble).",
-  HISTORIAL: "Aplicaciones ya reflejadas en SIESA o anuladas. Se conservan como historial.",
+const ENCABEZADOS: Record<ModoAplicaciones, { titulo: string; ayuda: string }> = {
+  LISTAS: {
+    titulo: "Pagos por enviar",
+    ayuda:
+      "Al descargar el archivo quedan como enviados y no vuelven a salir. RicoSoft nunca escribe en SIESA.",
+  },
+  MARCADAS: {
+    titulo: "Enviados a Siesa, esperando confirmación",
+    ayuda:
+      "Pasan solos a Historial cuando «Traer de SIESA» ve que el saldo bajó. Si no coincide, dalos por registrados o devuélvelos a la lista.",
+  },
+  HISTORIAL: {
+    titulo: "Historial",
+    ayuda: "Pagos ya reflejados en SIESA o anulados.",
+  },
 };
+
+const FILTROS_HISTORIAL = [
+  { valor: "REFLEJADA", etiqueta: "Reflejadas" },
+  { valor: "ANULADA", etiqueta: "Anuladas" },
+];
 
 const etiquetaFactura = (a: AplicacionConciliacion) =>
   `${a.factura.tipoDocto ?? ""} ${numeroDocumento(a.factura.prefijo, a.factura.consecutivo)}`.trim();
@@ -112,13 +107,6 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
   const confirmarSimple = () => {
     if (!accion) return;
     const { tipo, app } = accion;
-    if (tipo === "marcar") {
-      return ejecutarSimple(
-        () => conciliacionApi.marcarAplicada(app.id),
-        "Marcada como registrada en SIESA. Sigue descontando hasta que verifiques su reflejo.",
-        "No fue posible marcar la aplicación.",
-      );
-    }
     if (tipo === "devolver") {
       return ejecutarSimple(
         () => conciliacionApi.devolverALista(app.id),
@@ -156,55 +144,73 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
 
   const verificarSinNota =
     accion?.tipo === "verificar" && !requiereNotaReflejo(accion.app.reflejo?.observacion);
-  const dialogoSimple =
-    accion && (accion.tipo === "marcar" || accion.tipo === "devolver" || verificarSinNota);
+  const dialogoSimple = accion && (accion.tipo === "devolver" || verificarSinNota);
 
   const textoSimple = () => {
     if (!accion) return { titulo: "", cuerpo: "", boton: "" };
     const a = accion.app;
     const detalle = `${money(a.valorAplicado)} a ${a.factura.terceroNombre ?? "cliente"} ${etiquetaFactura(a)}`;
-    if (accion.tipo === "marcar") {
-      return {
-        titulo: "Marcar como registrada en SIESA",
-        cuerpo: `Confirma que ya registraste este pago a mano en SIESA: ${detalle}. Quedará anotado el saldo de SIESA que ves ahora (${money(a.factura.saldoSiesa)}) para comparar tras sincronizar.`,
-        boton: "Sí, ya la registré",
-      };
-    }
     if (accion.tipo === "devolver") {
       return {
         titulo: "Devolver a «lista para SIESA»",
-        cuerpo: `Reconoces que este pago NO está (bien) registrado en SIESA: ${detalle}. Seguirá descontando. Podrás corregirlo en SIESA y volver a marcarlo.`,
+        cuerpo: `Reconoces que este pago NO está (bien) registrado en SIESA: ${detalle}. Seguirá descontando.`,
         boton: "Devolver a la lista",
       };
     }
     return {
-      titulo: "Verificar el reflejo en SIESA",
+      titulo: "Dar por registrado en SIESA",
       cuerpo: `El saldo de SIESA bajó exactamente lo marcado (${detalle}). Al verificar, la aplicación deja de descontar. Lo confirmas tú; el sistema nunca lo hace solo.`,
-      boton: "Verificar reflejo",
+      boton: "Dar por registrado",
     };
   };
   const t = textoSimple();
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-4 py-2">
-        <p className="max-w-3xl text-xs text-slate-600">{TEXTO_AYUDA[modo]}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">
+            {ENCABEZADOS[modo].titulo}
+            {modo === "MARCADAS" && lista.total > 0 && ` (${lista.total})`}
+          </h3>
+          <p className="max-w-3xl text-xs text-slate-500">{ENCABEZADOS[modo].ayuda}</p>
+        </div>
         {modo === "HISTORIAL" && (
-          <Select value={estadoHistorial} onValueChange={setEstadoHistorial}>
-            <SelectTrigger className="h-8 w-40 text-xs bg-white" aria-label="Estado del historial">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="REFLEJADA" className="text-xs">
-                Reflejadas
-              </SelectItem>
-              <SelectItem value="ANULADA" className="text-xs">
-                Anuladas
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <div
+            className="flex gap-1 rounded-lg bg-slate-100 p-1"
+            role="group"
+            aria-label="Estado del historial"
+          >
+            {FILTROS_HISTORIAL.map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                aria-pressed={estadoHistorial === f.valor}
+                onClick={() => setEstadoHistorial(f.valor)}
+                className={cn(
+                  "h-8 cursor-pointer rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-800",
+                  estadoHistorial === f.valor
+                    ? "bg-blue-800 text-white shadow-sm"
+                    : "text-slate-600 hover:text-blue-800",
+                )}
+              >
+                {f.etiqueta}
+              </button>
+            ))}
+          </div>
         )}
       </div>
+
+      {modo === "LISTAS" && puedeConciliar && lista.items.length > 0 && (
+        // La llave descarta un archivo ya generado cuando la lista cambia.
+        <ArchivoSiesa
+          key={`${lista.total}-${lista.items.map((a) => a.id).join()}`}
+          onEnviado={() => {
+            void lista.refresh(1);
+            onCambio();
+          }}
+        />
+      )}
 
       {lista.error && (
         <p role="alert" className="px-4 py-2 text-xs text-estado-danger-fg">
@@ -228,190 +234,33 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
               : undefined
           }
         />
+      ) : modo === "LISTAS" ? (
+        <ListaPorEnviar
+          items={lista.items}
+          listaCompleta={lista.totalPages <= 1}
+          puedeConciliar={puedeConciliar}
+          onEliminar={(app) => setAccion({ tipo: "eliminar", app })}
+          onAnular={(app) => setAccion({ tipo: "anular", app })}
+        />
       ) : (
-        <Table>
-          <TableHeader className="bg-slate-100/80">
-            <TableRow className="hover:bg-slate-100/80">
-              <TableHead className={ENCABEZADO}>Abono</TableHead>
-              <TableHead className={ENCABEZADO}>Cliente y factura</TableHead>
-              <TableHead className={cn(ENCABEZADO, "text-right")}>Valor aplicado</TableHead>
-              <TableHead className={ENCABEZADO}>Estado</TableHead>
-              <TableHead className={ENCABEZADO}>Detalle</TableHead>
-              <TableHead className={ENCABEZADO} />
-            </TableRow>
-          </TableHeader>
-          <TableBody className="text-slate-800 font-medium">
-            {lista.items.map((a) => {
-              const info = infoAplicacion(a.estado);
-              const obs = a.reflejo ? infoObservacion(a.reflejo.observacion) : null;
-              return (
-                <TableRow key={a.id}>
-                  <TableCell className="max-w-xs px-4 py-3 text-xs">
-                    <p className="font-mono text-slate-500">
-                      {formatFecha(a.movimiento.fecha)} · {a.movimiento.banco}
-                    </p>
-                    <p className="truncate text-slate-700" title={a.movimiento.descripcion}>
-                      {a.movimiento.descripcion || "(sin descripción)"}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      abono de {money(a.movimiento.valorAbs)}
-                    </p>
-                  </TableCell>
-                  <TableCell className="px-4 py-3 text-xs">
-                    <p className="font-bold text-slate-900">
-                      {a.factura.terceroNombre ?? "Sin nombre"}
-                    </p>
-                    <p className="font-mono text-slate-500">
-                      {a.factura.terceroNit && <>NIT {a.factura.terceroNit} · </>}
-                      {etiquetaFactura(a)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      saldo de SIESA {money(a.factura.saldoSiesa)}
-                      {a.factura.estadoSiesa !== "ABIERTA" &&
-                        ` · ${a.factura.estadoSiesa.toLowerCase().replace(/_/g, " ")}`}
-                    </p>
-                  </TableCell>
-                  <TableCell className="num px-4 py-3 text-right text-xs font-bold text-slate-900">
-                    {money(a.valorAplicado)}
-                    <span className="block text-xs font-normal text-slate-500">
-                      {a.origen === "SUGERIDA" ? "sugerencia" : "manual"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-4 py-3" title={info.descripcion}>
-                    <EstadoBadge estado={info.etiqueta} tono={info.tono} />
-                  </TableCell>
-                  <TableCell className="max-w-xs px-4 py-3 text-xs text-slate-600">
-                    {a.estado === "LISTA_PARA_SIESA" && (
-                      <>
-                        Confirmada por {a.confirmadaPorNombre ?? "—"} el{" "}
-                        {formatFechaHora(a.creadaEn)}
-                        {a.primeraMarcaEn && (
-                          <span className="block text-estado-warning-fg">
-                            Ya se marcó antes en SIESA: no se puede eliminar, solo anular.
-                          </span>
-                        )}
-                      </>
-                    )}
-                    {a.estado === "MARCADA_EN_SIESA" && (
-                      <>
-                        Marcada por {a.marcadaPorNombre ?? "—"} el {formatFechaHora(a.marcadaEn)}{" "}
-                        (saldo de SIESA entonces{" "}
-                        {a.saldoSiesaAlMarcar != null ? money(a.saldoSiesaAlMarcar) : "—"})
-                        {obs && a.reflejo && (
-                          <span className="mt-1 block" title={obs.descripcion}>
-                            <EstadoBadge estado={obs.etiqueta} tono={obs.tono} />
-                            {a.reflejo.bajaObservada != null && (
-                              <span className="mt-0.5 block text-xs text-slate-500">
-                                bajó {money(a.reflejo.bajaObservada)} de{" "}
-                                {money(a.reflejo.bajaEsperada)} marcados
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </>
-                    )}
-                    {a.estado === "REFLEJADA" && (
-                      <>
-                        Verificada por {a.reflejoVerificadoPorNombre ?? "—"} el{" "}
-                        {formatFechaHora(a.reflejoVerificadoEn)}
-                        {a.notaReflejo && <span className="block italic">«{a.notaReflejo}»</span>}
-                      </>
-                    )}
-                    {a.estado === "ANULADA" && (
-                      <>
-                        Anulada por {a.anuladaPorNombre ?? "—"} el {formatFechaHora(a.anuladaEn)}
-                        {a.motivoAnulacion && (
-                          <span className="block italic">«{a.motivoAnulacion}»</span>
-                        )}
-                      </>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-4 py-3 text-right">
-                    {puedeConciliar && a.estado === "LISTA_PARA_SIESA" && (
-                      <span className="flex flex-wrap justify-end gap-1.5">
-                        <Button
-                          size="xs"
-                          className="h-7 text-xs font-bold"
-                          onClick={() => setAccion({ tipo: "marcar", app: a })}
-                        >
-                          Marcar en SIESA
-                        </Button>
-                        {a.puedeEliminar && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            className="h-7 text-xs font-bold text-estado-danger-fg"
-                            onClick={() => setAccion({ tipo: "eliminar", app: a })}
-                          >
-                            Eliminar
-                          </Button>
-                        )}
-                        {a.puedeAnular && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            className="h-7 text-xs font-bold"
-                            onClick={() => setAccion({ tipo: "anular", app: a })}
-                          >
-                            Anular
-                          </Button>
-                        )}
-                      </span>
-                    )}
-                    {puedeConciliar && a.estado === "MARCADA_EN_SIESA" && (
-                      <span className="flex flex-wrap justify-end gap-1.5">
-                        <Button
-                          size="xs"
-                          className="h-7 text-xs font-bold"
-                          onClick={() => setAccion({ tipo: "verificar", app: a })}
-                        >
-                          Verificar reflejo
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          className="h-7 gap-1 text-xs font-bold"
-                          onClick={() => setAccion({ tipo: "devolver", app: a })}
-                        >
-                          <Undo2 className="h-3 w-3" aria-hidden="true" /> Devolver
-                        </Button>
-                      </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <div className="border-t border-slate-200">
+          <ListaAplicaciones
+            items={lista.items}
+            puedeConciliar={puedeConciliar}
+            onVerificar={(app) => setAccion({ tipo: "verificar", app })}
+            onDevolver={(app) => setAccion({ tipo: "devolver", app })}
+          />
+        </div>
       )}
 
       {lista.total > 0 && (
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-          <p className="text-xs font-semibold text-slate-500">
-            {lista.items.length} de {lista.total} aplicaciones — página {lista.page} de{" "}
-            {lista.totalPages}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={lista.page <= 1 || lista.loading}
-              onClick={() => lista.refresh(lista.page - 1)}
-              className="h-7 gap-1 text-xs font-bold"
-            >
-              <ChevronLeft className="h-3 w-3" /> Anterior
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={lista.page >= lista.totalPages || lista.loading}
-              onClick={() => lista.refresh(lista.page + 1)}
-              className="h-7 gap-1 text-xs font-bold"
-            >
-              Siguiente <ChevronRight className="h-3 w-3" />
-            </Button>
-          </div>
-        </div>
+        <Paginacion
+          texto={`${lista.items.length} de ${lista.total} aplicaciones`}
+          page={lista.page}
+          totalPages={lista.totalPages}
+          loading={lista.loading}
+          onPagina={(p) => void lista.refresh(p)}
+        />
       )}
 
       {/* Confirmaciones simples */}
@@ -463,14 +312,14 @@ export function VistaAplicaciones({ modo, puedeConciliar, onCambio }: Props) {
       />
       <DialogoMotivo
         abierto={accion?.tipo === "verificar" && !verificarSinNota}
-        titulo="Verificar reflejo con diferencia"
+        titulo="Dar por registrado con diferencia"
         descripcion={
           accion?.app.reflejo
             ? `${infoObservacion(accion.app.reflejo.observacion).etiqueta}. ${infoObservacion(accion.app.reflejo.observacion).descripcion} Si aun así lo verificas, explica por qué (p. ej. otro pago, retención distinta).`
             : "El saldo de SIESA no coincide con lo marcado. Explica por qué verificas igual."
         }
         etiqueta="Nota (obligatoria)"
-        confirmar="Verificar igual"
+        confirmar="Registrar igual"
         minimo={5}
         onCancelar={() => setAccion(null)}
         onConfirmar={conMotivo}

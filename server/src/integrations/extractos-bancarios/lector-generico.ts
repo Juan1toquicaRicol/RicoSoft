@@ -19,6 +19,10 @@ import type { ItemTexto, PaginaItems } from "./pdf-items";
  * única de valor. Cualquier otro caso (p. ej. un importe positivo en una columna
  * única de "Valor" sin marca) es NO_CLASIFICABLE y una persona debe verificarlo.
  *
+ * Excepción por banco (`positivoEsAbono`): en el extracto de Bancolombia los
+ * egresos vienen con signo negativo, así que un importe positivo es un pago
+ * recibido (verificado con un extracto real, 2026-12-11).
+ *
  * Límite honesto: validado SOLO con extractos sintéticos. El comportamiento con
  * los formatos reales de cada banco NO ESTÁ VERIFICADO; por eso ante cualquier
  * ambigüedad prefiere NO_CLASIFICABLE o contar la línea como no interpretada.
@@ -289,7 +293,15 @@ interface Borrador {
   motivo: string;
 }
 
-export function leerExtracto(paginas: PaginaItems[]): ResultadoLectura {
+export interface OpcionesLectura {
+  /** El banco marca los egresos con signo negativo: lo positivo es un abono. */
+  positivoEsAbono?: boolean;
+}
+
+export function leerExtracto(
+  paginas: PaginaItems[],
+  opciones: OpcionesLectura = {},
+): ResultadoLectura {
   const hayTexto = paginas.some((p) => p.items.length > 0);
   const borradores: Borrador[] = [];
   let lineasNoInterpretadas = 0;
@@ -401,6 +413,12 @@ export function leerExtracto(paginas: PaginaItems[]): ResultadoLectura {
           borrador = nuevo(a.monto.valor, "DEBITO", "Importe negativo");
         } else if (esDescripcionDeEgreso(descripcion)) {
           borrador = nuevo(a.monto.valor, "DEBITO", "Descripción de egreso (PAGO A / NÓMINA)");
+        } else if (opciones.positivoEsAbono) {
+          borrador = nuevo(
+            a.monto.valor,
+            "ABONO_CIERTO",
+            "Valor positivo (este banco marca los egresos en negativo)",
+          );
         } else {
           borrador = nuevo(
             a.monto.valor,

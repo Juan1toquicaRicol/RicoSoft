@@ -88,7 +88,12 @@ export interface FiltrosClientes {
 export interface RespuestaSincronizacion {
   ok: boolean;
   sincronizacionId: string;
-  resumen: ResumenSincronizacionVista & { saldoTotal: number; sinCambios: number };
+  resumen: ResumenSincronizacionVista & {
+    saldoTotal: number;
+    sinCambios: number;
+    /** Pagos enviados que SIESA ya registró y pasaron a Historial. */
+    reflejadas: number;
+  };
 }
 
 /** Factura de la copia tal como la devuelve la búsqueda (para relacionar un abono a mano). */

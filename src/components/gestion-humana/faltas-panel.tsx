@@ -57,7 +57,7 @@ const FORMULARIO_INICIAL: NuevaFalta = {
 };
 
 const CLASE_GRAVEDAD: Record<GravedadStrike, string> = {
-  "Muy Grave": "border-transparent bg-slate-900 text-white",
+  "Muy Grave": "border-transparent bg-blue-800 text-white",
   Grave: "border-slate-400 bg-slate-200 text-slate-900",
   Leve: "border-slate-200 bg-slate-50 text-slate-600",
 };

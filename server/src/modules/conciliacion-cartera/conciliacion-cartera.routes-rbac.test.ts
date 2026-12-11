@@ -30,7 +30,7 @@ const m = vi.hoisted(() => {
       updateMany: vi.fn(),
     },
     carteraConciliacionTerceroExcluido: { findMany: vi.fn() },
-    carteraConciliacionAplicacion: { findMany: vi.fn() },
+    carteraConciliacionAplicacion: { findMany: vi.fn(), updateMany: vi.fn() },
     auditoria: { create: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -318,6 +318,34 @@ describe("POST /sincronizar", () => {
       canceladaEnSiesa: fecha("2026-11-25"),
       saldoSiesa: 0,
     });
+  });
+
+  it("un pago enviado que SIESA ya registró pasa solo a REFLEJADA", async () => {
+    m.db.carteraConciliacionAplicacion.findMany.mockResolvedValue([
+      {
+        id: "a1",
+        facturaId: "f1",
+        estado: "MARCADA_EN_SIESA",
+        valorAplicado: 400,
+        saldoSiesaAlMarcar: 1000,
+        factura: { saldoSiesa: 600, estadoSiesa: "ABIERTA" },
+      },
+      {
+        id: "a2",
+        facturaId: "f2",
+        estado: "MARCADA_EN_SIESA",
+        valorAplicado: 400,
+        saldoSiesaAlMarcar: 1000,
+        factura: { saldoSiesa: 1000, estadoSiesa: "ABIERTA" }, // aún no se importó
+      },
+    ]);
+    m.db.carteraConciliacionAplicacion.updateMany.mockResolvedValue({ count: 1 });
+    const res = await request(app).post("/api/conciliacion-cartera/sincronizar");
+    expect(res.body.resumen.reflejadas).toBe(1);
+    expect(m.db.carteraConciliacionAplicacion.updateMany).toHaveBeenCalledTimes(1);
+    const cambio = m.db.carteraConciliacionAplicacion.updateMany.mock.calls[0][0];
+    expect(cambio.where).toEqual({ id: "a1", tenantId: "ten-A", estado: "MARCADA_EN_SIESA" });
+    expect(cambio.data.estado).toBe("REFLEJADA");
   });
 
   it("409 sin consultar SIESA si ya hay otra sincronización en curso, y cierra la propia como ERROR", async () => {

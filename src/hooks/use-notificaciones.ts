@@ -83,10 +83,10 @@ export function useNotificaciones(opciones: { archivadas?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listaQuery.data]);
 
-  const refrescarLista = useCallback(() => {
-    return queryClient.refetchQueries({ queryKey: qkLista });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryClient, tenantId, archivadas]);
+  // `refetch` de la propia consulta: `queryClient.refetchQueries` ignora las
+  // consultas con `enabled: false` y la lista nunca llegaba a cargarse.
+  const { refetch } = listaQuery;
+  const refrescarLista = useCallback(() => refetch(), [refetch]);
 
   const marcarLeida = useCallback(
     async (id: string) => {

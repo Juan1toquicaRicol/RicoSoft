@@ -139,7 +139,7 @@ function TarjetaEvento({ e, ultimo }: { e: EventoAuditoria; ultimo: boolean }) {
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-800 text-xs font-bold text-white">
               {iniciales(quien)}
             </span>
             {quien}
@@ -213,7 +213,7 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
           className={cn(
             "rounded-full border px-3 py-1 text-xs font-semibold",
             categoria === "todas"
-              ? "border-slate-800 bg-slate-800 text-white"
+              ? "border-blue-800 bg-blue-800 text-white"
               : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
           )}
         >
@@ -227,7 +227,7 @@ export function AuditoriaImportacion({ orden }: { orden: OrdenCompraIntl }) {
             className={cn(
               "rounded-full border px-3 py-1 text-xs font-semibold",
               categoria === c
-                ? "border-slate-800 bg-slate-800 text-white"
+                ? "border-blue-800 bg-blue-800 text-white"
                 : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
             )}
           >

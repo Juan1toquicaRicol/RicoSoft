@@ -1,5 +1,18 @@
-import { useEffect, useState } from "react";
-import { CheckCircle2, Download, FileText, Loader2, Plus, Trash2, XCircle } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Banknote,
+  Check,
+  CheckCircle2,
+  Download,
+  FileText,
+  Info,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+  UserRound,
+  XCircle,
+} from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -69,6 +82,63 @@ const chequeVacio = (clave: number): ChequeFormulario => ({
 const centavos = (v: string | number) => Math.round((Number(v) || 0) * 100);
 const SELECT = "block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs";
 const TH = "text-xs uppercase tracking-wider text-slate-600 font-bold";
+const fechaCorta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+
+/** Bloque numerado del formulario; el número se vuelve un chulo cuando está completo. */
+function Paso({
+  numero,
+  titulo,
+  ayuda,
+  listo,
+  children,
+}: {
+  numero: number;
+  titulo: string;
+  ayuda: string;
+  listo: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="panel overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
+      <header className="flex items-center gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3">
+        <span
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+            listo ? "bg-estado-success-fg text-white" : "bg-blue-800 text-white"
+          }`}
+        >
+          {listo ? <Check className="h-4 w-4" aria-label="Completo" /> : numero}
+        </span>
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">{titulo}</h3>
+          <p className="text-xs text-slate-500">{ayuda}</p>
+        </div>
+      </header>
+      <div className="space-y-3 p-4">{children}</div>
+    </section>
+  );
+}
+
+function Campo({
+  id,
+  etiqueta,
+  ayuda,
+  children,
+}: {
+  id: string;
+  etiqueta: string;
+  ayuda?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs font-semibold text-slate-700">
+        {etiqueta}
+      </Label>
+      {children}
+      {ayuda && <p className="text-[11px] leading-tight text-slate-500">{ayuda}</p>}
+    </div>
+  );
+}
 
 /**
  * Genera el archivo plano de cheques posfechados para importarlo a mano en Siesa.
@@ -137,11 +207,19 @@ export function PanelChequesPosfechados() {
   const totalFacturas = Object.values(aplicar).reduce((s, v) => s + centavos(v), 0);
   const totalCheques = cheques.reduce((s, c) => s + centavos(c.valor), 0);
   const diferencia = totalCheques - totalFacturas;
-  const completo =
-    cliente !== null &&
-    totalFacturas > 0 &&
-    diferencia === 0 &&
-    cheques.every((c) => c.banco && c.numero && c.cuenta && c.valor && c.fechaConsignacion);
+  const chequesLlenos = cheques.every(
+    (c) => c.banco && c.numero && c.cuenta && c.valor && c.fechaConsignacion,
+  );
+  const completo = cliente !== null && totalFacturas > 0 && diferencia === 0 && chequesLlenos;
+  const falta = !cliente
+    ? "Elige el cliente."
+    : totalFacturas <= 0
+      ? "Marca al menos una factura."
+      : !chequesLlenos
+        ? "Completa todos los datos de cada cheque."
+        : diferencia !== 0
+          ? "Los cheques deben sumar lo mismo que las facturas."
+          : "";
 
   const cambiarCheque = (clave: number, cambio: Partial<ChequeFormulario>) =>
     setCheques((lista) => lista.map((c) => (c.clave === clave ? { ...c, ...cambio } : c)));
@@ -190,23 +268,33 @@ export function PanelChequesPosfechados() {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-slate-600">
-        Genera el archivo para importar en Siesa. RicoSoft no registra nada en Siesa: el recibo
-        entra <strong>en elaboración</strong> cuando lo importes, y allá lo revisas y apruebas.
-      </p>
+      <div className="flex items-start gap-3 rounded-xl border border-estado-info-border bg-estado-info-bg p-3 text-xs text-estado-info-fg">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>
+          Genera el archivo para importar en Siesa. RicoSoft no registra nada en Siesa: el recibo
+          entra <strong>en elaboración</strong> cuando lo importes, y allá lo revisas y apruebas.
+        </p>
+      </div>
 
-      <section className="panel rounded-lg border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-bold text-slate-900">1. Cliente</h3>
+      <Paso numero={1} titulo="Cliente" ayuda="Quién entrega los cheques." listo={!!cliente}>
         {cliente ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span>
-              <strong>{cliente.nombre}</strong> · NIT {cliente.nit}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                <UserRound className="h-5 w-5" />
+              </span>
+              <div className="text-xs">
+                <p className="text-sm font-bold text-slate-900">{cliente.nombre}</p>
+                <p className="text-slate-500">
+                  NIT {cliente.nit} · {cliente.facturas} facturas · debe {money(cliente.saldo)}
+                </p>
+              </div>
+            </div>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 text-xs"
+              className="h-8 text-xs"
               onClick={() => {
                 setCliente(null);
                 setFacturas(null);
@@ -217,47 +305,56 @@ export function PanelChequesPosfechados() {
             </Button>
           </div>
         ) : (
-          <div className="mt-2 space-y-2">
-            <Input
-              aria-label="Buscar cliente"
-              placeholder="Escribe el nombre o NIT (mínimo 3 letras)"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className="h-9 max-w-md text-xs"
-            />
+          <div className="max-w-2xl space-y-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                aria-label="Buscar cliente"
+                placeholder="Escribe el nombre o NIT (mínimo 3 letras)"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="h-10 pl-9 text-xs"
+              />
+            </div>
             {clientes.map((c) => (
               <button
                 key={c.rowid}
                 type="button"
                 onClick={() => void elegirCliente(c)}
-                className="flex w-full max-w-2xl justify-between gap-3 rounded border border-slate-200 px-3 py-2 text-left text-xs hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs transition-colors hover:border-slate-400 hover:bg-slate-50"
               >
                 <span>
-                  {c.nombre} · {c.nit}
+                  <span className="block font-semibold text-slate-900">{c.nombre}</span>
+                  <span className="text-slate-500">NIT {c.nit}</span>
                 </span>
-                <span className="whitespace-nowrap text-slate-600">
-                  {c.facturas} fact. · {money(c.saldo)}
+                <span className="whitespace-nowrap text-right">
+                  <span className="block font-semibold text-slate-900">{money(c.saldo)}</span>
+                  <span className="text-slate-500">{c.facturas} fact.</span>
                 </span>
               </button>
             ))}
           </div>
         )}
-      </section>
+      </Paso>
 
       {cliente && (
-        <section className="panel rounded-lg border-slate-200 bg-white p-4">
-          <h3 className="text-sm font-bold text-slate-900">2. Facturas que paga</h3>
+        <Paso
+          numero={2}
+          titulo="Facturas que paga"
+          ayuda="Marca las facturas que cubren los cheques. Puedes cambiar el valor si es un abono."
+          listo={totalFacturas > 0}
+        >
           {!facturas ? (
-            <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+            <p className="flex items-center gap-2 text-xs text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> Consultando Siesa…
             </p>
           ) : facturas.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500">Este cliente no tiene facturas con saldo.</p>
+            <p className="text-xs text-slate-500">Este cliente no tiene facturas con saldo.</p>
           ) : (
-            <div className="mt-2 max-h-80 overflow-auto">
+            <div className="max-h-80 overflow-auto rounded-lg border border-slate-200">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="bg-slate-50">
                     <TableHead className="w-10" />
                     <TableHead className={TH}>Factura</TableHead>
                     <TableHead className={TH}>Vence</TableHead>
@@ -269,8 +366,9 @@ export function PanelChequesPosfechados() {
                   {facturas.map((f) => {
                     const nombre = `${f.tipoDocto}-${f.consecutivo}${f.cuota ? ` cuota ${f.cuota}` : ""}`;
                     const marcada = aplicar[f.rowid] !== undefined;
+                    const vencida = !!f.vence && f.vence.slice(0, 10) < hoyLocal();
                     return (
-                      <TableRow key={f.rowid}>
+                      <TableRow key={f.rowid} className={marcada ? "bg-estado-info-bg" : undefined}>
                         <TableCell>
                           <Checkbox
                             aria-label={`Pagar ${nombre}`}
@@ -287,9 +385,16 @@ export function PanelChequesPosfechados() {
                         </TableCell>
                         <TableCell className="text-xs font-semibold">{nombre}</TableCell>
                         <TableCell className="text-xs text-slate-600">
-                          {f.vence ? f.vence.slice(0, 10).split("-").reverse().join("/") : "—"}
+                          {f.vence ? fechaCorta(f.vence) : "—"}
+                          {vencida && (
+                            <span className="ml-2 rounded-full border border-estado-danger-border bg-estado-danger-bg px-2 py-0.5 text-[10px] font-semibold text-estado-danger-fg">
+                              Vencida
+                            </span>
+                          )}
                         </TableCell>
-                        <TableCell className="text-right text-xs">{money(f.saldo)}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {money(f.saldo)}
+                        </TableCell>
                         <TableCell className="text-right">
                           {marcada && (
                             <Input
@@ -301,7 +406,7 @@ export function PanelChequesPosfechados() {
                               onChange={(e) =>
                                 setAplicar((a) => ({ ...a, [f.rowid]: e.target.value }))
                               }
-                              className="ml-auto h-8 w-40 text-right text-xs"
+                              className="ml-auto h-8 w-40 bg-white text-right text-xs"
                             />
                           )}
                         </TableCell>
@@ -312,121 +417,138 @@ export function PanelChequesPosfechados() {
               </Table>
             </div>
           )}
-        </section>
+        </Paso>
       )}
 
-      <section className="panel rounded-lg border-slate-200 bg-white p-4 space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">3. Cheques</h3>
+      <Paso
+        numero={3}
+        titulo="Datos de los cheques"
+        ayuda="Copia lo que dice cada cheque que entregó el cliente. Si son varios, agrega uno por uno."
+        listo={chequesLlenos}
+      >
         {cheques.map((c, i) => (
-          <div
-            key={c.clave}
-            className="grid items-end gap-2 md:grid-cols-[2fr_1fr_1.3fr_1fr_1fr_auto]"
-          >
-            <div>
-              <Label htmlFor={`banco-${c.clave}`} className="text-xs">
-                Banco
-              </Label>
-              <select
+          <div key={c.clave} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                <Banknote className="h-4 w-4 text-slate-500" /> Cheque {i + 1}
+                {Number(c.valor) > 0 && (
+                  <span className="font-semibold text-slate-500">· {money(Number(c.valor))}</span>
+                )}
+              </p>
+              {cheques.length > 1 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 text-xs text-slate-500 hover:text-estado-danger-fg"
+                  aria-label={`Quitar cheque ${i + 1}`}
+                  onClick={() => setCheques((l) => l.filter((x) => x.clave !== c.clave))}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Quitar
+                </Button>
+              )}
+            </div>
+            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Campo
                 id={`banco-${c.clave}`}
-                value={c.banco}
-                onChange={(e) => cambiarCheque(c.clave, { banco: e.target.value })}
-                className={SELECT}
+                etiqueta="Banco del cheque"
+                ayuda="El banco cuyo nombre aparece en el cheque."
               >
-                <option value="">Elegir…</option>
-                {opciones?.bancos.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor={`numero-${c.clave}`} className="text-xs">
-                Nº cheque
-              </Label>
-              <Input
+                <select
+                  id={`banco-${c.clave}`}
+                  value={c.banco}
+                  onChange={(e) => cambiarCheque(c.clave, { banco: e.target.value })}
+                  className={SELECT}
+                >
+                  <option value="">Elegir…</option>
+                  {opciones?.bancos.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.nombre}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo
                 id={`numero-${c.clave}`}
-                inputMode="numeric"
-                maxLength={8}
-                value={c.numero}
-                onChange={(e) =>
-                  cambiarCheque(c.clave, { numero: e.target.value.replace(/\D/g, "") })
-                }
-                className="h-9 text-xs"
-              />
-            </div>
-            <div>
-              <Label htmlFor={`cuenta-${c.clave}`} className="text-xs">
-                Nº de cuenta
-              </Label>
-              <Input
+                etiqueta="Número del cheque"
+                ayuda="El consecutivo impreso en el cheque. Solo números, máximo 8."
+              >
+                <Input
+                  id={`numero-${c.clave}`}
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Ej. 0012345"
+                  value={c.numero}
+                  onChange={(e) =>
+                    cambiarCheque(c.clave, { numero: e.target.value.replace(/\D/g, "") })
+                  }
+                  className="h-9 bg-white text-xs"
+                />
+              </Campo>
+              <Campo
                 id={`cuenta-${c.clave}`}
-                maxLength={25}
-                value={c.cuenta}
-                onChange={(e) => cambiarCheque(c.clave, { cuenta: e.target.value })}
-                className="h-9 text-xs"
-              />
-            </div>
-            <div>
-              <Label htmlFor={`valor-${c.clave}`} className="text-xs">
-                Valor
-              </Label>
-              <Input
-                id={`valor-${c.clave}`}
-                type="number"
-                min="0"
-                step="0.01"
-                value={c.valor}
-                onChange={(e) => cambiarCheque(c.clave, { valor: e.target.value })}
-                className="h-9 text-right text-xs"
-              />
-            </div>
-            <div>
-              <Label htmlFor={`consignar-${c.clave}`} className="text-xs">
-                Consignar el
-              </Label>
-              <Input
+                etiqueta="Número de cuenta"
+                ayuda="La cuenta bancaria del cliente de donde sale la plata. También va impresa."
+              >
+                <Input
+                  id={`cuenta-${c.clave}`}
+                  maxLength={25}
+                  placeholder="Ej. 123456789012"
+                  value={c.cuenta}
+                  onChange={(e) => cambiarCheque(c.clave, { cuenta: e.target.value })}
+                  className="h-9 bg-white text-xs"
+                />
+              </Campo>
+              <Campo id={`valor-${c.clave}`} etiqueta="Valor del cheque">
+                <Input
+                  id={`valor-${c.clave}`}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0"
+                  value={c.valor}
+                  onChange={(e) => cambiarCheque(c.clave, { valor: e.target.value })}
+                  className="h-9 bg-white text-right text-xs"
+                />
+              </Campo>
+              <Campo
                 id={`consignar-${c.clave}`}
-                type="date"
-                min={fecha}
-                value={c.fechaConsignacion}
-                onChange={(e) => cambiarCheque(c.clave, { fechaConsignacion: e.target.value })}
-                className="h-9 text-xs"
-              />
+                etiqueta="Fecha para consignarlo"
+                ayuda="El día en que se puede llevar al banco: la fecha futura escrita en el cheque."
+              >
+                <Input
+                  id={`consignar-${c.clave}`}
+                  type="date"
+                  min={fecha}
+                  value={c.fechaConsignacion}
+                  onChange={(e) => cambiarCheque(c.clave, { fechaConsignacion: e.target.value })}
+                  className="h-9 bg-white text-xs"
+                />
+              </Campo>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9"
-              aria-label={`Quitar cheque ${i + 1}`}
-              disabled={cheques.length === 1}
-              onClick={() => setCheques((l) => l.filter((x) => x.clave !== c.clave))}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
           </div>
         ))}
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 gap-2 text-xs"
+          className="h-9 w-full gap-2 border-dashed text-xs"
           onClick={() =>
             setCheques((l) => [...l, chequeVacio(Math.max(...l.map((c) => c.clave)) + 1)])
           }
         >
-          <Plus className="h-3.5 w-3.5" /> Otro cheque
+          <Plus className="h-3.5 w-3.5" /> Agregar otro cheque
         </Button>
-      </section>
+      </Paso>
 
-      <section className="panel rounded-lg border-slate-200 bg-white p-4 space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">4. Recibo</h3>
-        <div className="grid gap-2 md:grid-cols-3">
-          <div>
-            <Label htmlFor="ch-fecha" className="text-xs">
-              Fecha del recibo
-            </Label>
+      <Paso
+        numero={4}
+        titulo="Recibo de caja"
+        ayuda="Datos del recibo que se va a crear en Siesa."
+        listo={completo}
+      >
+        <div className="grid gap-3 md:grid-cols-3">
+          <Campo id="ch-fecha" etiqueta="Fecha del recibo">
             <Input
               id="ch-fecha"
               type="date"
@@ -434,11 +556,8 @@ export function PanelChequesPosfechados() {
               onChange={(e) => setFecha(e.target.value)}
               className="h-9 text-xs"
             />
-          </div>
-          <div>
-            <Label htmlFor="ch-caja" className="text-xs">
-              Caja
-            </Label>
+          </Campo>
+          <Campo id="ch-caja" etiqueta="Caja">
             <select
               id="ch-caja"
               value={caja}
@@ -451,11 +570,8 @@ export function PanelChequesPosfechados() {
                 </option>
               ))}
             </select>
-          </div>
-          <div>
-            <Label htmlFor="ch-ref" className="text-xs">
-              Referencia (opcional)
-            </Label>
+          </Campo>
+          <Campo id="ch-ref" etiqueta="Referencia (opcional)">
             <Input
               id="ch-ref"
               maxLength={20}
@@ -463,12 +579,9 @@ export function PanelChequesPosfechados() {
               onChange={(e) => setReferencia(e.target.value)}
               className="h-9 text-xs"
             />
-          </div>
+          </Campo>
         </div>
-        <div>
-          <Label htmlFor="ch-notas" className="text-xs">
-            Observaciones (opcional)
-          </Label>
+        <Campo id="ch-notas" etiqueta="Observaciones (opcional)">
           <Input
             id="ch-notas"
             maxLength={255}
@@ -476,35 +589,59 @@ export function PanelChequesPosfechados() {
             onChange={(e) => setNotas(e.target.value)}
             className="h-9 text-xs"
           />
-        </div>
+        </Campo>
+      </Paso>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
-          <p className="text-xs text-slate-700">
-            Facturas <strong>{money(totalFacturas / 100)}</strong> · Cheques{" "}
-            <strong>{money(totalCheques / 100)}</strong>
-            {diferencia !== 0 && (
-              <span className="ml-2 font-semibold text-estado-danger-fg">
-                {diferencia > 0 ? "Sobran" : "Faltan"} {money(Math.abs(diferencia) / 100)} en
-                cheques
-              </span>
-            )}
-          </p>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg bg-slate-50 p-3">
+            <dt className="text-xs text-slate-500">Total facturas</dt>
+            <dd className="text-lg font-bold tabular-nums text-slate-900">
+              {money(totalFacturas / 100)}
+            </dd>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-3">
+            <dt className="text-xs text-slate-500">Total cheques</dt>
+            <dd className="text-lg font-bold tabular-nums text-slate-900">
+              {money(totalCheques / 100)}
+            </dd>
+          </div>
+          <div
+            className={`rounded-lg p-3 ${
+              diferencia !== 0
+                ? "bg-estado-danger-bg text-estado-danger-fg"
+                : totalFacturas > 0
+                  ? "bg-estado-success-bg text-estado-success-fg"
+                  : "bg-slate-50 text-slate-500"
+            }`}
+          >
+            <dt className="text-xs">
+              {diferencia > 0
+                ? "Sobra en cheques"
+                : diferencia < 0
+                  ? "Falta en cheques"
+                  : "Diferencia"}
+            </dt>
+            <dd className="text-lg font-bold tabular-nums">{money(Math.abs(diferencia) / 100)}</dd>
+          </div>
+        </dl>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-500">{falta || "Todo listo para generar el archivo."}</p>
           <Button
             type="button"
-            size="sm"
-            className="h-9 gap-2 text-xs"
+            className="h-10 gap-2 text-xs"
             disabled={!completo || generando}
             onClick={() => void generar()}
           >
             {generando ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <FileText className="h-3.5 w-3.5" />
+              <FileText className="h-4 w-4" />
             )}
             Generar vista previa
           </Button>
         </div>
-      </section>
+      </div>
 
       {error && (
         <Alert variant="destructive">
@@ -514,7 +651,7 @@ export function PanelChequesPosfechados() {
       )}
 
       {plano && (
-        <section className="panel rounded-lg border-slate-200 bg-white p-4 space-y-3">
+        <section className="panel space-y-3 rounded-xl border border-estado-success-border bg-white p-4 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Vista previa</h3>
@@ -557,7 +694,7 @@ export function PanelChequesPosfechados() {
               ))}
             </TableBody>
           </Table>
-          <pre className="max-h-48 overflow-auto rounded bg-slate-900 p-3 text-xs text-slate-100">
+          <pre className="max-h-48 overflow-auto rounded bg-blue-800 p-3 text-xs text-slate-100">
             {plano.contenido}
           </pre>
         </section>

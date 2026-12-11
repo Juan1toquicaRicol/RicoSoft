@@ -289,10 +289,7 @@ function FilaPerfil({
             </Badge>
           )}
           {!perfil.activo && (
-            <Badge
-              variant="outline"
-              className="shrink-0 border-transparent bg-slate-900 text-white"
-            >
+            <Badge variant="outline" className="shrink-0 border-transparent bg-blue-800 text-white">
               Inactivo
             </Badge>
           )}
@@ -314,7 +311,7 @@ function FilaPerfil({
           {puedeEliminar && perfil.usuariosCount === 0 && (
             <button
               onClick={onEliminar}
-              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-slate-900 transition-colors"
+              className="p-1.5 rounded-md text-slate-500 hover:text-white hover:bg-blue-800 transition-colors"
               title="Eliminar perfil"
             >
               <Trash2 className="h-3.5 w-3.5" />

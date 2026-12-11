@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchAuth, fetchAuthBlob, fetchAuthUpload } from "@/lib/session";
 import type {
   ClasificacionMovimiento,
+  ConfianzaCruce,
   CruceMovimiento,
   RevisionAbono,
 } from "@/lib/conciliacion-cartera";
@@ -86,6 +87,11 @@ export interface SugerenciaCruce {
   terceroNit: string | null;
   terceroNombre: string | null;
   total: number;
+  /** Cuánto propone aplicar a cada factura. */
+  reparto: { facturaId: string; valor: number }[];
+  /** Parte del pago que la propuesta deja sin asignar. */
+  sinAsignar: number;
+  confianza: ConfianzaCruce;
   senales: SenalCruce[];
   conIdentidad: boolean;
 }
@@ -145,7 +151,38 @@ export interface LineaConfirmacion {
 }
 
 /** Acciones. Todas exigen creditos.ver + creditos.conciliar en el servidor. */
+export interface ArchivoSiesa {
+  nombreArchivo: string;
+  /** Vacío si ningún pago pudo ir en el archivo. */
+  contenido: string;
+  total: number;
+  /** Aplicaciones incluidas en el archivo: se marcan como enviadas al descargarlo. */
+  aplicacionIds: string[];
+  recibos: {
+    movimientoId: string;
+    fecha: string;
+    cliente: string;
+    valor: number;
+    facturas: { numero: string; valor: number }[];
+  }[];
+  omitidas: {
+    movimientoId: string;
+    fecha: string;
+    descripcion: string;
+    valor: number;
+    motivo: string;
+  }[];
+}
+
 export const conciliacionApi = {
+  /** Arma el archivo de recibos de caja; no cambia el estado de ninguna aplicación. */
+  generarArchivoSiesa: () =>
+    fetchAuth(`${BASE}/aplicaciones/archivo-siesa`, { method: "POST" }) as Promise<ArchivoSiesa>,
+  marcarEnviadas: (aplicacionIds: string[]) =>
+    fetchAuth(`${BASE}/aplicaciones/marcar-enviadas`, {
+      method: "POST",
+      body: JSON.stringify({ aplicacionIds }),
+    }),
   subirExtracto: (formData: FormData) =>
     fetchAuthUpload(`${BASE}/extractos`, formData, 120_000) as Promise<{
       extracto: Omit<ExtractoConciliacion, "cuadre">;
