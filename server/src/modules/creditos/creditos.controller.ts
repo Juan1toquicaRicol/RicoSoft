@@ -18,6 +18,7 @@ import {
 } from "../../domain/creditos/clasificacion";
 import { construirDocumentosCartera } from "../../domain/creditos/documentos-cartera";
 import type { SaldoAbiertoSiesa } from "../integraciones-siesa/siesa-financiero.service";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 const ESTADOS_VALIDOS = ["Al día", "Por vencer", "Vencido", "Paz y Salvo"];
 const ESTADOS_FILTRO_VALIDOS = [...ESTADOS_VALIDOS, "Todos"];
@@ -157,11 +158,8 @@ const ESTADOS_SIESA_VALIDOS = ["Al día", "Por vencer", "Vencido"];
 export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const tenantId = req.user!.tenantId;
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant?.siesaCiaId) {
+    const siesaCiaId = await resolverCiaSiesa(tenantId);
+    if (!siesaCiaId) {
       return res.json({
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -183,7 +181,7 @@ export const listarCarteraSiesa = async (req: AuthenticatedRequest, res: Respons
       Math.max(1, Number.parseInt(String(req.query.pageSize ?? "25"), 10) || 25),
     );
 
-    const saldos = (await leerSaldosAbiertosSiesa(tenant.siesaCiaId)).filter((s) => s.saldo > 0);
+    const saldos = (await leerSaldosAbiertosSiesa(siesaCiaId)).filter((s) => s.saldo > 0);
 
     // Resumen (KPIs): calculado sobre CADA documento abierto individual, no
     // sobre un saldo ya consolidado por cliente — así una obligación
@@ -557,11 +555,8 @@ export const obtenerCarteraCliente = async (req: AuthenticatedRequest, res: Resp
       return res.status(400).json({ message: "clienteRowId inválido." });
     }
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant?.siesaCiaId) {
+    const siesaCiaId = await resolverCiaSiesa(tenantId);
+    if (!siesaCiaId) {
       return res.json({
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -570,7 +565,7 @@ export const obtenerCarteraCliente = async (req: AuthenticatedRequest, res: Resp
       });
     }
 
-    const saldos = (await leerSaldosAbiertosSiesa(tenant.siesaCiaId, clienteRowId)).filter(
+    const saldos = (await leerSaldosAbiertosSiesa(siesaCiaId, clienteRowId)).filter(
       (s) => s.saldo > 0,
     );
     const resumen = calcularResumenCartera(
@@ -614,23 +609,20 @@ export const obtenerCupoCliente = async (req: AuthenticatedRequest, res: Respons
     if (!Number.isInteger(clienteRowId)) {
       return res.status(400).json({ message: "clienteRowId inválido." });
     }
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user!.tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant?.siesaCiaId) {
+    const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
+    if (!siesaCiaId) {
       return res.json({
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
       });
     }
-    const cliente = await leerClienteSiesa(tenant.siesaCiaId, clienteRowId);
+    const cliente = await leerClienteSiesa(siesaCiaId, clienteRowId);
     if (!cliente) {
       return res.json({ disponible: false, motivo: "El cliente no existe en Siesa." });
     }
     const [saldosLeidos, pedidos] = await Promise.all([
-      leerSaldosAbiertosSiesa(tenant.siesaCiaId, clienteRowId),
-      leerPedidosPendientesCliente(tenant.siesaCiaId, clienteRowId),
+      leerSaldosAbiertosSiesa(siesaCiaId, clienteRowId),
+      leerPedidosPendientesCliente(siesaCiaId, clienteRowId),
     ]);
     const saldosCliente = saldosLeidos.filter(
       (s) => s.terceroRowId === clienteRowId && s.saldo > 0,
@@ -680,17 +672,14 @@ export const obtenerDetalleDocumentoCliente = async (req: AuthenticatedRequest, 
     if (tipo.length > 10 || prefijo.length > 10) {
       return res.status(400).json({ message: "Tipo o prefijo de documento inválido." });
     }
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user!.tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant?.siesaCiaId) {
+    const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
+    if (!siesaCiaId) {
       return res.json({
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
       });
     }
-    const detalle = await leerDetalleFacturaCliente(tenant.siesaCiaId, clienteRowId, {
+    const detalle = await leerDetalleFacturaCliente(siesaCiaId, clienteRowId, {
       tipoDocto: tipo,
       prefijo,
       consecutivo,
@@ -726,18 +715,15 @@ export const obtenerIndicadorCreditoCliente = async (req: AuthenticatedRequest, 
       return res.status(400).json({ message: "clienteRowId inválido." });
     }
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { siesaCiaId: true },
-    });
-    if (!tenant?.siesaCiaId) {
+    const siesaCiaId = await resolverCiaSiesa(tenantId);
+    if (!siesaCiaId) {
       return res.json({
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
       });
     }
 
-    const indicador = await leerIndicadorCreditoSiesa(tenant.siesaCiaId, clienteRowId);
+    const indicador = await leerIndicadorCreditoSiesa(siesaCiaId, clienteRowId);
     if (!indicador) {
       return res.json({
         disponible: false,

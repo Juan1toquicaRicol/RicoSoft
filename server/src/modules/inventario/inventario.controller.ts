@@ -32,6 +32,7 @@ import {
 import { conClasificacionSiesa } from "../integraciones-siesa/siesa-clasificacion-items.service";
 import { actualizarConfiguracionInventarioSchema } from "./inventario.schemas";
 import { CAMPOS_PARAMETROS_NEGOCIO, extraerParametrosNegocio } from "../../lib/parametros-negocio";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 /**
  * Umbrales configurables por tenant (Parte 16) — lee ConfiguracionInventario
@@ -84,12 +85,9 @@ async function obtenerUmbralesInventario(req: AuthenticatedRequest, tenantId: st
  */
 export const obtenerInventarioGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -98,7 +96,7 @@ export const obtenerInventarioGerencial = async (req: AuthenticatedRequest, res:
 
   try {
     const [existencias, umbrales] = await Promise.all([
-      leerExistenciasSiesa(tenant.siesaCiaId),
+      leerExistenciasSiesa(siesaCiaId),
       obtenerUmbralesInventario(req, tenantId),
     ]);
     return res.json({
@@ -128,12 +126,9 @@ export const obtenerPronosticoDemandaGerencial = async (
   res: Response,
 ) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -147,7 +142,7 @@ export const obtenerPronosticoDemandaGerencial = async (
 
   try {
     const [ventasMensuales, umbrales] = await Promise.all([
-      leerVentasMensualesPorProductoSiesa(tenant.siesaCiaId, desde),
+      leerVentasMensualesPorProductoSiesa(siesaCiaId, desde),
       obtenerUmbralesInventario(req, tenantId),
     ]);
     // `todos` es de uso interno (ver produccion-siesa.ts) — no se expone en
@@ -158,9 +153,9 @@ export const obtenerPronosticoDemandaGerencial = async (
       umbrales.demanda,
     );
     const [topDemanda, tendenciaFuerte, perdiendoRotacion] = await Promise.all([
-      conClasificacionSiesa(tenant.siesaCiaId, pronostico.topDemanda),
-      conClasificacionSiesa(tenant.siesaCiaId, pronostico.tendenciaFuerte),
-      conClasificacionSiesa(tenant.siesaCiaId, pronostico.perdiendoRotacion),
+      conClasificacionSiesa(siesaCiaId, pronostico.topDemanda),
+      conClasificacionSiesa(siesaCiaId, pronostico.tendenciaFuerte),
+      conClasificacionSiesa(siesaCiaId, pronostico.perdiendoRotacion),
     ]);
     return res.json({
       disponible: true,
@@ -191,12 +186,9 @@ export const obtenerProduccionRecomendadaGerencial = async (
   res: Response,
 ) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -208,15 +200,15 @@ export const obtenerProduccionRecomendadaGerencial = async (
 
   try {
     const [ventasMensuales, existencias, umbrales] = await Promise.all([
-      leerVentasMensualesPorProductoSiesa(tenant.siesaCiaId, desde),
-      leerExistenciasSiesa(tenant.siesaCiaId),
+      leerVentasMensualesPorProductoSiesa(siesaCiaId, desde),
+      leerExistenciasSiesa(siesaCiaId),
       obtenerUmbralesInventario(req, tenantId),
     ]);
     const pronostico = calcularPronosticoDemandaSiesa(ventasMensuales, ahora, umbrales.demanda);
     const recomendaciones = calcularProduccionRecomendadaSiesa(pronostico.todos, existencias);
     return res.json({
       disponible: true,
-      recomendaciones: await conClasificacionSiesa(tenant.siesaCiaId, recomendaciones),
+      recomendaciones: await conClasificacionSiesa(siesaCiaId, recomendaciones),
     });
   } catch (error) {
     console.error("Error al calcular la producción recomendada desde Siesa:", error);
@@ -239,12 +231,9 @@ export const obtenerOportunidadComercialGerencial = async (
   res: Response,
 ) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -256,8 +245,8 @@ export const obtenerOportunidadComercialGerencial = async (
 
   try {
     const [compras, existencias] = await Promise.all([
-      leerComprasPorClienteProductoSiesa(tenant.siesaCiaId, desde),
-      leerExistenciasSiesa(tenant.siesaCiaId),
+      leerComprasPorClienteProductoSiesa(siesaCiaId, desde),
+      leerExistenciasSiesa(siesaCiaId),
     ]);
     return res.json({
       disponible: true,
@@ -280,12 +269,9 @@ export const obtenerOportunidadComercialGerencial = async (
  */
 export const obtenerCoberturaGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -297,8 +283,8 @@ export const obtenerCoberturaGerencial = async (req: AuthenticatedRequest, res: 
 
   try {
     const [ventasMensuales, existencias, umbrales] = await Promise.all([
-      leerVentasMensualesPorProductoSiesa(tenant.siesaCiaId, desde),
-      leerExistenciasSiesa(tenant.siesaCiaId),
+      leerVentasMensualesPorProductoSiesa(siesaCiaId, desde),
+      leerExistenciasSiesa(siesaCiaId),
       obtenerUmbralesInventario(req, tenantId),
     ]);
     const pronostico = calcularPronosticoDemandaSiesa(ventasMensuales, ahora, umbrales.demanda);
@@ -325,12 +311,9 @@ export const obtenerCoberturaGerencial = async (req: AuthenticatedRequest, res: 
  */
 export const obtenerAbastecimientoGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -342,9 +325,9 @@ export const obtenerAbastecimientoGerencial = async (req: AuthenticatedRequest, 
 
   try {
     const [ventasMensuales, existencias, bom, umbrales] = await Promise.all([
-      leerVentasMensualesPorProductoSiesa(tenant.siesaCiaId, desde),
-      leerExistenciasSiesa(tenant.siesaCiaId),
-      leerListaMaterialesSiesa(tenant.siesaCiaId),
+      leerVentasMensualesPorProductoSiesa(siesaCiaId, desde),
+      leerExistenciasSiesa(siesaCiaId),
+      leerListaMaterialesSiesa(siesaCiaId),
       obtenerUmbralesInventario(req, tenantId),
     ]);
     const pronostico = calcularPronosticoDemandaSiesa(ventasMensuales, ahora, umbrales.demanda);
@@ -458,12 +441,9 @@ export async function construirContextoPlaneacionSiesa(
  */
 export const obtenerDecisionesPlaneacion = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -474,7 +454,7 @@ export const obtenerDecisionesPlaneacion = async (req: AuthenticatedRequest, res
     const { resumenInventario, decisiones, resumen } = await construirContextoPlaneacionSiesa(
       req,
       tenantId,
-      tenant.siesaCiaId,
+      siesaCiaId,
     );
 
     return res.json({
@@ -594,12 +574,9 @@ export const obtenerPedidosComprometidosItem = async (req: AuthenticatedRequest,
   }
 
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -607,7 +584,7 @@ export const obtenerPedidosComprometidosItem = async (req: AuthenticatedRequest,
   }
 
   try {
-    const pedidos = await leerPedidosComprometidosSiesa(tenant.siesaCiaId, itemRowId);
+    const pedidos = await leerPedidosComprometidosSiesa(siesaCiaId, itemRowId);
     const totalCantidadComprometida = pedidos.reduce((acc, p) => acc + p.cantidadComprometida, 0);
     return res.json({
       disponible: true,
@@ -641,12 +618,9 @@ export const obtenerPedidosComprometidosTodos = async (
   res: Response,
 ) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -654,7 +628,7 @@ export const obtenerPedidosComprometidosTodos = async (
   }
 
   try {
-    const pedidos = await leerPedidosComprometidosSiesa(tenant.siesaCiaId);
+    const pedidos = await leerPedidosComprometidosSiesa(siesaCiaId);
     const totalCantidadComprometida = pedidos.reduce((acc, p) => acc + p.cantidadComprometida, 0);
     return res.json({
       disponible: true,

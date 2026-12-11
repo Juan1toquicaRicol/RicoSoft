@@ -32,6 +32,7 @@ import {
   type ConfiguracionAnalisis,
 } from "./analitica-catalogo";
 import { ejecutarAnalisis } from "./analitica-analisis.service";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 // Estados de Factura que representan una obligación todavía por pagar
 // (Rechazada no cuenta: nunca llega a deberse; Pagada tampoco: ya se saldó).
@@ -638,10 +639,10 @@ export const obtenerResumenGerencial = async (req: AuthenticatedRequest, res: Re
     const tenantId = req.user!.tenantId;
     const ahora = new Date();
 
-    const [obligacionesTodas, creditosTodos, tenant] = await Promise.all([
+    const [obligacionesTodas, creditosTodos, siesaCiaId] = await Promise.all([
       obtenerObligacionesAbiertas(req, tenantId),
       obtenerCarteraAbierta(req, tenantId),
-      prisma.tenant.findUnique({ where: { id: tenantId }, select: { siesaCiaId: true } }),
+      resolverCiaSiesa(tenantId),
     ]);
     const obligaciones = obligacionesTodas.filter((o) => o.saldo > 0);
     const creditos = creditosTodos.filter((c) => c.saldo > 0);
@@ -766,14 +767,14 @@ export const obtenerResumenGerencial = async (req: AuthenticatedRequest, res: Re
       cartera?: ReturnType<typeof calcularResumenFinancieroSiesa>["cartera"];
       cuentasPorPagar?: ReturnType<typeof calcularResumenFinancieroSiesa>["cuentasPorPagar"];
     };
-    if (!tenant?.siesaCiaId) {
+    if (!siesaCiaId) {
       financieroSiesa = {
         disponible: false,
         motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
       };
     } else {
       try {
-        const saldos = await leerSaldosAbiertosSiesa(tenant.siesaCiaId);
+        const saldos = await leerSaldosAbiertosSiesa(siesaCiaId);
         const resumen = calcularResumenFinancieroSiesa(saldos, ahora);
         financieroSiesa = { disponible: true, ...resumen };
       } catch (error) {
@@ -850,12 +851,9 @@ function parseRangoVentasQuery(
 
 export const obtenerVentasGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -877,22 +875,17 @@ export const obtenerVentasGerencial = async (req: AuthenticatedRequest, res: Res
   // por defecto siguen siendo el mes actual, igual que antes de este filtro.
   const { desde: inicioMesActual, hasta: inicioMesSiguiente } = parseRangoVentasQuery(req, ahora);
 
-  const claveCache = `ventas:${tenant.siesaCiaId}:${desdeSerieMensual.toISOString()}:${inicioMesActual.toISOString()}:${inicioMesSiguiente.toISOString()}`;
+  const claveCache = `ventas:${siesaCiaId}:${desdeSerieMensual.toISOString()}:${inicioMesActual.toISOString()}:${inicioMesSiguiente.toISOString()}`;
   try {
     const { serie, topClientes, topProductosKilos, topClientesPorMargen } = await getOrSetCache(
       claveCache,
       CACHE_TTL_VENTAS_MS,
       async () => {
         const [serie, topClientes, topProductosKilos, topClientesPorMargen] = await Promise.all([
-          leerVentasMensualesSiesa(tenant.siesaCiaId!, desdeSerieMensual),
-          leerTopClientesVentaSiesa(tenant.siesaCiaId!, inicioMesActual, inicioMesSiguiente, 5),
-          leerTopProductosVentaKilosSiesa(
-            tenant.siesaCiaId!,
-            inicioMesActual,
-            inicioMesSiguiente,
-            10,
-          ),
-          leerTopClientesPorMargenSiesa(tenant.siesaCiaId!, inicioMesActual, inicioMesSiguiente, 5),
+          leerVentasMensualesSiesa(siesaCiaId!, desdeSerieMensual),
+          leerTopClientesVentaSiesa(siesaCiaId!, inicioMesActual, inicioMesSiguiente, 5),
+          leerTopProductosVentaKilosSiesa(siesaCiaId!, inicioMesActual, inicioMesSiguiente, 10),
+          leerTopClientesPorMargenSiesa(siesaCiaId!, inicioMesActual, inicioMesSiguiente, 5),
         ]);
         return { serie, topClientes, topProductosKilos, topClientesPorMargen };
       },
@@ -919,15 +912,12 @@ export const obtenerVentasGerencial = async (req: AuthenticatedRequest, res: Res
  */
 export const obtenerVentasAnualesGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
   const ahora = new Date();
   const { anio, aniosDisponibles } = resolverAnioSerie(req.query.anio, ahora);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -936,10 +926,10 @@ export const obtenerVentasAnualesGerencial = async (req: AuthenticatedRequest, r
 
   const desde = new Date(Date.UTC(anio, 0, 1));
   const hasta = new Date(Date.UTC(anio + 1, 0, 1));
-  const claveCache = `ventas-anual:${tenant.siesaCiaId}:${anio}`;
+  const claveCache = `ventas-anual:${siesaCiaId}:${anio}`;
   try {
     const serie = await getOrSetCache(claveCache, CACHE_TTL_VENTAS_MS, () =>
-      leerVentasMensualesSiesa(tenant.siesaCiaId!, desde, hasta),
+      leerVentasMensualesSiesa(siesaCiaId!, desde, hasta),
     );
     const meses = construirSerieAnual(serie, anio, ahora);
     const totalNeto = meses.reduce((s, m) => s + (m.neto ?? 0), 0);
@@ -965,12 +955,9 @@ export const obtenerVentasPorVendedorGerencial = async (
   res: Response,
 ) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -995,30 +982,25 @@ export const obtenerVentasPorVendedorGerencial = async (
     Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() + 1),
   );
 
-  const claveCache = `ventas-vendedores:${tenant.siesaCiaId}:${inicioHoy.toISOString()}`;
+  const claveCache = `ventas-vendedores:${siesaCiaId}:${inicioHoy.toISOString()}`;
   try {
     const { filas, detalleHoy, topVendedoresPorMargen, resumenHoy, resumenMes } =
       await getOrSetCache(claveCache, CACHE_TTL_VENTAS_MS, async () => {
         const [filas, detalleHoy, topVendedoresPorMargen, resumenHoy, resumenMes] =
           await Promise.all([
-            leerVentasDiariasPorVendedorSiesa(tenant.siesaCiaId!, desde, hasta),
+            leerVentasDiariasPorVendedorSiesa(siesaCiaId!, desde, hasta),
             // Detalle de hoy con hora real (f461_ts) — ver leerVentasDeHoyConHoraSiesa.
-            leerVentasDeHoyConHoraSiesa(tenant.siesaCiaId!, inicioHoy, hasta),
-            leerTopVendedoresPorMargenSiesa(
-              tenant.siesaCiaId!,
-              inicioMesActual,
-              inicioMesSiguiente,
-              10,
-            ),
+            leerVentasDeHoyConHoraSiesa(siesaCiaId!, inicioHoy, hasta),
+            leerTopVendedoresPorMargenSiesa(siesaCiaId!, inicioMesActual, inicioMesSiguiente, 10),
             // Total del día — $ y kg — para los indicadores superiores de
             // Analítica ("Total ventas hoy"). Mismo rango [inicioHoy, hasta)
             // ya usado para detalleHoy, un solo total en vez de sumar en
             // frontend las filas de detalleHoy (que no traen kilos).
-            leerResumenVentaDiaSiesa(tenant.siesaCiaId!, inicioHoy, hasta),
+            leerResumenVentaDiaSiesa(siesaCiaId!, inicioHoy, hasta),
             // Mismo total, pero para el mes actual completo — usado para
             // "kg/Toneladas del mes" en Analítica (mismo criterio de kilos
             // que resumenHoy, solo cambia el rango).
-            leerResumenVentaDiaSiesa(tenant.siesaCiaId!, inicioMesActual, inicioMesSiguiente),
+            leerResumenVentaDiaSiesa(siesaCiaId!, inicioMesActual, inicioMesSiguiente),
           ]);
         return { filas, detalleHoy, topVendedoresPorMargen, resumenHoy, resumenMes };
       });
@@ -1054,12 +1036,9 @@ export const obtenerVentasPorVendedorGerencial = async (
  */
 export const obtenerClientesVentaGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -1074,10 +1053,10 @@ export const obtenerClientesVentaGerencial = async (req: AuthenticatedRequest, r
     Math.max(1, Number.parseInt(String(req.query.limite ?? "50"), 10) || 50),
   );
 
-  const claveCache = `ventas-clientes:${tenant.siesaCiaId}:${desde.toISOString()}:${hasta.toISOString()}:${limite}`;
+  const claveCache = `ventas-clientes:${siesaCiaId}:${desde.toISOString()}:${hasta.toISOString()}:${limite}`;
   try {
     const consolidado = await getOrSetCache(claveCache, CACHE_TTL_VENTAS_MS, () =>
-      leerVentasPorClienteConsolidadoSiesa(tenant.siesaCiaId!, desde, hasta, limite),
+      leerVentasPorClienteConsolidadoSiesa(siesaCiaId!, desde, hasta, limite),
     );
     return res.json({
       disponible: true,
@@ -1105,12 +1084,9 @@ export const obtenerClientesVentaGerencial = async (req: AuthenticatedRequest, r
  */
 export const obtenerHistoricoVentasGerencial = async (req: AuthenticatedRequest, res: Response) => {
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
 
-  if (!tenant?.siesaCiaId) {
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -1149,7 +1125,7 @@ export const obtenerHistoricoVentasGerencial = async (req: AuthenticatedRequest,
   const clienteRowId = Number.parseInt(String(req.query.clienteRowId ?? ""), 10);
   const itemRowId = Number.parseInt(String(req.query.itemRowId ?? ""), 10);
   const filtros = {
-    ciaId: tenant.siesaCiaId,
+    ciaId: siesaCiaId,
     desde,
     hasta,
     search: typeof search === "string" && search.trim() ? search.trim() : undefined,
@@ -1252,11 +1228,8 @@ export const ejecutarAnalisisConstructor = async (req: AuthenticatedRequest, res
   }
 
   const tenantId = req.user!.tenantId;
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { siesaCiaId: true },
-  });
-  if (!tenant?.siesaCiaId) {
+  const siesaCiaId = await resolverCiaSiesa(tenantId);
+  if (!siesaCiaId) {
     return res.json({
       disponible: false,
       motivo: "Este tenant no tiene una compañía de Siesa (siesaCiaId) configurada.",
@@ -1266,7 +1239,7 @@ export const ejecutarAnalisisConstructor = async (req: AuthenticatedRequest, res
   }
 
   try {
-    const resultado = await ejecutarAnalisis(tenant.siesaCiaId, config);
+    const resultado = await ejecutarAnalisis(siesaCiaId, config);
     return res.json(resultado);
   } catch (error) {
     console.error("Error al ejecutar análisis del constructor:", error);

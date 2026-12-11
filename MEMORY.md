@@ -1081,3 +1081,7 @@ El formulario de proforma y la creación desde una cotización usan `registrarPr
 ## Importaciones: pantallas de detalle y nueva orden por piezas (2026-12-10)
 
 `importaciones.$id.tsx` reparte sus pestañas y diálogos en `src/components/importaciones/detalle/`; `importaciones.nueva.tsx` reparte sus etapas en `src/components/importaciones/nueva-orden/`. Las reglas de revisión antes de crear una orden están en `verificar-orden.ts`. Cambios de una pestaña o etapa van en su archivo, no en la ruta.
+
+## Compañía de Siesa: una sola función (2026-12-10)
+
+La compañía de Siesa del tenant autenticado se obtiene solo con `resolverCiaSiesa` (`server/src/lib/siesa-tenant.ts`); dentro de una transacción se le pasa `tx`. No consultar `siesaCiaId` del tenant desde los módulos.

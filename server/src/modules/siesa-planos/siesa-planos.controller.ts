@@ -5,6 +5,7 @@ import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { generarChequePosfechado } from "./cheque-posfechado";
 import { ErrorPlano } from "./motor";
 import { buscarClientes, facturasAbiertas, listarBancosYCajas } from "./siesa-planos.datos";
+import { resolverCiaSiesa } from "../../lib/siesa-tenant";
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const valor = z.number().positive("Los valores deben ser mayores que cero.").max(999_999_999_999);
@@ -39,15 +40,12 @@ export const chequePosfechadoSchema = z.object({
 
 /** La compañía de Siesa sale siempre del tenant autenticado, nunca del cliente. */
 async function ciaDelTenant(req: AuthenticatedRequest, res: Response): Promise<number | null> {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: req.user!.tenantId },
-    select: { siesaCiaId: true },
-  });
-  if (!tenant?.siesaCiaId) {
+  const siesaCiaId = await resolverCiaSiesa(req.user!.tenantId);
+  if (!siesaCiaId) {
     res.status(409).json({ message: "Esta empresa no tiene una compañía de Siesa configurada." });
     return null;
   }
-  return tenant.siesaCiaId;
+  return siesaCiaId;
 }
 
 function fallo(res: Response, error: unknown, contexto: string) {
