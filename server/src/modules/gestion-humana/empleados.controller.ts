@@ -4,12 +4,7 @@ import { prisma } from "../../config/prisma";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { normalizarNombreCargo, validarCorreoColaborador } from "../../lib/cargos";
 import { empresaIdDelTenant } from "../../lib/dominios";
-import {
-  fechaValida,
-  hoyColombiaComoDia,
-  textoObligatorio,
-  textoOpcional,
-} from "./validacion";
+import { fechaValida, hoyColombiaComoDia, textoObligatorio, textoOpcional } from "./validacion";
 
 export const MENSAJE_COLABORADOR_LIQUIDADO =
   "El colaborador está liquidado: se conserva su historial, pero no admite registros nuevos.";
