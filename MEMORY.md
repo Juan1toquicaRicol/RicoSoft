@@ -1061,3 +1061,7 @@ fechas; la causa, solo de frases literales de los correos. Sin evidencia se dice
 ## Importaciones: lector de correos con contexto y segunda lectura (2026-12-10)
 
 Aprobado por el responsable. El lector envía a Gemini, junto al correo, proveedor, pedido, BL y contenedores de la orden; extrae además contenedor/BL, buque y valor (solo si están en el texto); los correos difíciles se releen con un modelo más capaz del mismo proveedor. Sigue usando `generateContent` (no la API Interactions, que guarda las conversaciones). Al cambiar el prompt, medir con `server/scripts/evaluar-lector-correo.ts`. Pendiente: medir con correos reales revisados por una persona (hoy solo casos sintéticos). Detalle en `server/docs/bandeja-importaciones.md`.
+
+## Importaciones: una sola secuencia tras leer los correos (2026-12-10)
+
+La tarea automática y el botón "Consultar estado" usan `completarOrdenTrasCorreos` (`server/src/modules/importaciones/importaciones-pasos-correo.ts`): IA, avisos del correo, reconocer documentos guardados, conciliar aduana e hito de tránsito. Un paso nuevo se agrega ahí, no en los llamadores. Cada llamador pide solo lo que sus permisos permiten (documentos: `importaciones.crear`; aduana: `importaciones.gestionar_transito`). Desde la pantalla los avisos se leen de máximo 5 correos.

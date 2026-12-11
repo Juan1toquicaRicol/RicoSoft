@@ -10,8 +10,6 @@ import {
   crearLectorCorreoIa,
   leerConfigExtractorIa,
 } from "../../integrations/document-extraction/ia-config";
-import { enriquecerDocumentosConIa } from "./importaciones-ia-enriquecimiento";
-import { registrarHitoTransitoDesdeIa } from "./importaciones-hito-transito-ia";
 import {
   adjuntarDocumentosDeCorreo,
   type ResultadoAdjuntos,
@@ -21,10 +19,7 @@ import {
   type ResultadoDistribucion,
 } from "./importaciones-distribucion-correo";
 import { aplicarTablaProveedor, type FilaConFecha } from "./importaciones-tabla-proveedor";
-import { conciliarAduana } from "./importaciones-conciliacion-aduana";
-import { reconocerDocumentosGuardados } from "./importaciones-reconocer-guardados";
-import { leerAvisosDeCorreos, type TextoCorreo } from "./importaciones-avisos-correo";
-import type { ContextoCorreo } from "../../integrations/document-extraction/gemini-lector-correo";
+import { capturarCorreos, completarOrdenTrasCorreos } from "./importaciones-pasos-correo";
 import {
   buscarHallazgosEnGmail,
   LIMITES_REVISION_COMPLETA,
@@ -1027,7 +1022,6 @@ export interface ResultadoRevisionCorreos {
 }
 
 const MAX_CORREOS_IA_POR_CICLO = 15;
-const unicos = (xs: Array<string | null>) => [...new Set(xs.filter((x): x is string => !!x))];
 
 export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCorreos> {
   const resultado: ResultadoRevisionCorreos = {
@@ -1057,49 +1051,30 @@ export async function revisarCorreosImportaciones(): Promise<ResultadoRevisionCo
         resultado.omitidas += 1;
         continue;
       }
-      let textos: TextoCorreo[] = [];
-      let contexto: ContextoCorreo | undefined;
+      const correos = capturarCorreos(LIMITES_REVISION_COMPLETA);
       const r = await aplicarDocumentacionOrden(o.tenantId, o.id, null, email, {
-        buscarEnGmail: async (buzon, datos, lotes) => {
-          const hallado = await buscarHallazgosEnGmail(buzon, datos, lotes, {
-            limites: LIMITES_REVISION_COMPLETA,
-          });
-          textos = hallado?.textos ?? [];
-          contexto = {
-            proveedor: datos.proveedorExtranjero,
-            pedidos: datos.referencias?.pedidos,
-            bls: unicos([...(datos.referencias?.bls ?? []), ...lotes.map((l) => l.blAwb)]),
-            contenedores: unicos([
-              ...(datos.referencias?.contenedores ?? []),
-              ...lotes.map((l) => l.contenedor),
-            ]),
-          };
-          return hallado;
-        },
+        buscarEnGmail: correos.buscarEnGmail,
         adjuntar: { actorNombre: "Sistema", transito: true, pagos: true },
       });
       if (!r.ok) {
         resultado.omitidas += 1;
         continue;
       }
-      if (extractorIa && presupuestoIa.restantes > 0) {
-        await enriquecerDocumentosConIa(o.tenantId, o.id, {
+      const pasos = await completarOrdenTrasCorreos(o.tenantId, o.id, {
+        ia: extractorIa && {
           extractor: extractorIa,
           maxIntentos: configIa.maxIntentos,
           presupuesto: presupuestoIa,
-        });
-      }
-      if (lectorCorreo) {
-        await leerAvisosDeCorreos(o.tenantId, o.id, textos, {
+        },
+        avisos: lectorCorreo && {
           lector: lectorCorreo,
           presupuesto: presupuestoCorreos,
-          contexto,
-        });
-      }
-      await reconocerDocumentosGuardados(o.tenantId, o.id);
-      await conciliarAduana(o.tenantId, o.id);
-      // Independiente del presupuesto de IA: usa lecturas ya guardadas y la fecha de levante vigente.
-      await registrarHitoTransitoDesdeIa(o.tenantId, o.id);
+          ...correos.leidos(),
+        },
+        documentos: true,
+        transito: true,
+      });
+      if (pasos.fallidos.length > 0) resultado.errores += 1;
       if (r.documentos.adjuntados.length > 0 || r.estadosActualizados || r.aplicados.length > 0) {
         resultado.conCambios += 1;
       }

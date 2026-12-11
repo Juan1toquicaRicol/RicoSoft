@@ -10,12 +10,20 @@ import {
   obtenerOpcionesCorreoSeguimiento,
 } from "./importaciones-documentacion-correo";
 import { refrescarDatosOrden } from "./importaciones-refresco-orden";
+import { capturarCorreos, completarOrdenTrasCorreos } from "./importaciones-pasos-correo";
+import {
+  crearLectorCorreoIa,
+  leerConfigExtractorIa,
+} from "../../integrations/document-extraction/ia-config";
 import { asociarDocumentoAlEmbarque } from "./importaciones-asociacion-ia";
 import { confirmarSoporteIa } from "./importaciones-soporte-ia";
 import { obtenerCorreoDeDocumento } from "./importaciones-correo-completo";
 import { listarAvisosCorreo } from "./importaciones-avisos-correo";
 import { consultarConIa, mensajeErrorConsultaIa } from "./importaciones-consulta-ia";
 import { TIPOS_DOCUMENTO_LOTE } from "../../domain/importaciones/documentos-lote";
+
+/** Con una persona esperando se leen solo los correos más recientes; la tarea automática sigue. */
+const MAX_CORREOS_IA_DESDE_PANTALLA = 5;
 
 export const correoSeguimientoSchema = z.object({
   correo: z.string().trim().email("El correo no es válido.").max(320).nullable(),
@@ -49,12 +57,14 @@ export const aplicarDocumentacionCorreo = async (req: AuthenticatedRequest, res:
     Boolean(isSuperadmin) || permisos.includes(PERMISOS_SISTEMA.IMPORTACIONES_CREAR);
   const { correoResponsable } = req.body as z.infer<typeof documentacionCorreoSchema>;
   try {
+    const correos = capturarCorreos();
     const resultado = await aplicarDocumentacionOrden(
       tenantId,
       req.params.id,
       usuarioId,
       correoResponsable,
       {
+        buscarEnGmail: correos.buscarEnGmail,
         adjuntar: puedeAdjuntar
           ? {
               actorNombre: nombre,
@@ -69,6 +79,16 @@ export const aplicarDocumentacionCorreo = async (req: AuthenticatedRequest, res:
     );
     if (!resultado.ok) return res.status(resultado.status).json({ message: resultado.message });
     const { ok: _ok, ...datos } = resultado;
+    const lector = crearLectorCorreoIa(leerConfigExtractorIa());
+    if (lector) {
+      await completarOrdenTrasCorreos(tenantId, req.params.id, {
+        avisos: {
+          lector,
+          presupuesto: { restantes: MAX_CORREOS_IA_DESDE_PANTALLA },
+          ...correos.leidos(),
+        },
+      });
+    }
     // Asunto/remitente de los correos de Gmail solo con el permiso de ver correos.
     const mensajes = datos.busquedaGeneral.mensajes.map((m) =>
       verCorreos ? m : { ...m, asunto: "", remitente: "" },
